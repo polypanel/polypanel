@@ -1,6 +1,7 @@
 import { Link, router } from '@inertiajs/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { ActionButton, ActionGroup } from '../components/actions';
 import { Button, ButtonLink } from '../components/Button';
 import { CellValue, get } from '../components/format';
 import { Icon } from '../components/Icon';
@@ -30,7 +31,8 @@ export default function ListRecords({ panel, resource, table, records, query }: 
     const key = resource.primaryKey;
     const columns = table.columns.filter((column) => !hidden.includes(column.name));
     const activeFilters = Object.values(query.filters).filter(Boolean).length;
-    const selectable = table.bulkDelete && resource.canDelete;
+    const canBulkDelete = table.bulkDelete && resource.canDelete;
+    const selectable = canBulkDelete || table.bulkActions.length > 0;
     const pageIds = useMemo(() => records.data.map((record) => record[key]), [records.data, key]);
     const allSelected = pageIds.length > 0 && pageIds.every((id) => selected.includes(id));
 
@@ -102,17 +104,33 @@ export default function ListRecords({ panel, resource, table, records, query }: 
             title={resource.pluralLabel}
             breadcrumbs={[{ label: resource.pluralLabel, url: resource.url }, { label: 'List' }]}
             actions={
-                resource.canCreate && (
-                    <ButtonLink href={`${resource.url}/create`} icon="plus">
-                        New {resource.label.toLowerCase()}
-                    </ButtonLink>
-                )
+                <>
+                    {table.headerActions.map((action) => (
+                        <ActionButton key={action.name} action={action} url={resource.url} scope="header" />
+                    ))}
+                    {resource.canCreate && (
+                        <ButtonLink href={`${resource.url}/create`} icon="plus">
+                            New {resource.label.toLowerCase()}
+                        </ButtonLink>
+                    )}
+                </>
             }
         >
             <div className="overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-4 py-3">
                     <div className="flex items-center gap-3">
-                        {selectable && selected.length > 0 && (
+                        {selected.length > 0 &&
+                            table.bulkActions.map((action) => (
+                                <ActionButton
+                                    key={action.name}
+                                    action={action}
+                                    url={resource.url}
+                                    scope="bulk"
+                                    payload={{ _ids: selected }}
+                                    onDone={() => action.deselect && setSelected([])}
+                                />
+                            ))}
+                        {canBulkDelete && selected.length > 0 && (
                             <Button
                                 variant="danger"
                                 icon="trash"
@@ -328,6 +346,11 @@ export default function ListRecords({ panel, resource, table, records, query }: 
                                                         Delete
                                                     </button>
                                                 )}
+                                                <ActionGroup
+                                                    actions={table.actions.filter((action) => !((record._hiddenActions as string[] | undefined) ?? []).includes(action.name))}
+                                                    url={resource.url}
+                                                    payload={{ _record: id }}
+                                                />
                                             </div>
                                         </td>
                                     </tr>

@@ -8,6 +8,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::{Map, Value, json};
 
+use crate::actions::{self, ActionScope};
 use crate::forms::{FieldKind, Form};
 use crate::infolists::{self, Infolist};
 use crate::panel::Panel;
@@ -110,6 +111,10 @@ pub async fn index(
                 let mut record = Record(std::mem::take(map));
                 query::rename(&mut record);
                 record::coerce_booleans(&mut record, booleans.iter().copied());
+                let hidden = actions::hidden_for(&table.actions, &record.0);
+                if !hidden.is_empty() {
+                    record.0.insert("_hiddenActions".to_owned(), json!(hidden));
+                }
                 *map = record.0;
             }
         }
@@ -235,12 +240,16 @@ pub async fn view(panel: Inject<Panel>, Params((slug, id)): Params<(String, Stri
     }
 
     let title = record_title(resource.as_ref(), &record);
+    let table = resource.table(Table::make());
+    let hidden = actions::hidden_for(&table.actions, &record.0);
     Ok(inertia::render(
         "Frs/ViewRecord",
         props! {
             panel => panel.shell(Some(&slug)),
             resource => resource_props(&panel, resource.as_ref()),
             infolist => infolist.to_json().await?,
+            actions => actions::to_json(&table.actions).await?,
+            hiddenActions => hidden,
             record => record.0,
             recordTitle => title,
             recordUrl => panel.url(&[&slug, &id]),
@@ -379,4 +388,61 @@ pub async fn bulk_destroy(
         resource.plural_model_label().to_lowercase()
     ))?;
     Ok(Redirect::to(panel.url(&[&slug])))
+}
+
+/// `POST /{panel}/{resource}/actions/{scope}/{action}`: run a custom action.
+///
+/// The body holds the action's form values, plus `_record` (the key a record action runs on) or
+/// `_ids` (the keys a bulk action runs on).
+pub async fn run_action(
+    panel: Inject<Panel>,
+    Params((slug, scope, name)): Params<(String, String, String)>,
+    request: Request,
+) -> laravel::Result<Redirect> {
+    let resource = find(&panel, &slug)?;
+    let scope = match scope.as_str() {
+        "record" => ActionScope::Record,
+        "bulk" => ActionScope::Bulk,
+        "header" => ActionScope::Header,
+        _ => return Err(laravel::abort(404)),
+    };
+    let table = resource.table(Table::make());
+    let action = table.action(scope, &name).or_abort(404)?;
+
+    let mut data: Map<String, Value> = request.parse()?;
+    let record_key = data.remove("_record");
+    let selected = data.remove("_ids");
+
+    let (record, ids) = match scope {
+        ActionScope::Record => {
+            let key = record_key.as_ref().and_then(|key| match key {
+                Value::String(text) => Some(text.clone()),
+                Value::Number(number) => Some(number.to_string()),
+                _ => None,
+            });
+            let record = find_record(resource.as_ref(), &key.or_abort(404)?).await?;
+            if !action.is_visible_for(&record.0) {
+                return Err(laravel::abort(403));
+            }
+            let id = record.0.get(resource.primary_key()).cloned().unwrap_or(Value::Null);
+            (Some(record.0), vec![id])
+        }
+        ActionScope::Bulk => match selected {
+            Some(Value::Array(ids)) if !ids.is_empty() => (None, ids),
+            _ => return Err(laravel::abort(422)),
+        },
+        ActionScope::Header => (None, Vec::new()),
+    };
+
+    let form = action.form_schema();
+    form.validate(&data, resource.model_table(), None).await?;
+    let names: Vec<&str> = form.visible(false).map(|field| field.name()).collect();
+    data.retain(|key, _| names.contains(&key.as_str()));
+
+    action
+        .run(resource.model_table(), resource.primary_key(), record, ids, data)
+        .await?;
+
+    notify(action.success_message())?;
+    Ok(Redirect::back())
 }

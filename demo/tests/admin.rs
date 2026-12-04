@@ -348,3 +348,97 @@ async fn the_view_page_mirrors_the_form_when_there_is_no_infolist(app: Applicati
         .equals("infolist.fields.0.schema.1.schema.1.entry.format.type", "boolean")
         .equals("infolist.fields.0.schema.0.schema.0.required", false);
 }
+
+async fn product_id(app: &Application, search: &str) -> serde_json::Value {
+    let page = app.get(format!("/admin/products?search={search}")).await;
+    page.assert_inertia().prop("records.data.0.id").cloned().unwrap()
+}
+
+#[laravel::test]
+async fn record_actions_respect_visibility_and_validate_their_forms(app: Application) {
+    app.get("/admin/products?sort=name")
+        .await
+        .assert_inertia()
+        .equals("table.actions.0.name", "publish")
+        .equals("table.actions.0.requiresConfirmation", true)
+        .equals("table.actions.1.form.fields.0.name", "quantity")
+        .equals("table.headerActions.0.color", "danger")
+        // "4K Monitor" is a draft; "Gaming Mouse" (third by name) is published, so it can't be published again.
+        .missing("records.data.0._hiddenActions")
+        .equals("records.data.2._hiddenActions", json!(["publish"]));
+
+    let monitor = product_id(&app, "4k").await;
+    app.post("/admin/products/actions/record/publish")
+        .from("/admin/products")
+        .json(json!({ "_record": monitor }))
+        .await
+        .assert_redirect_to("/admin/products");
+    app.assert_database_has("products", json!({ "sku": "MN-003", "status": "published" }))
+        .await;
+
+    app.post("/admin/products/actions/record/publish")
+        .json(json!({ "_record": monitor }))
+        .await
+        .assert_status(403);
+
+    app.post("/admin/products/actions/record/restock")
+        .from("/admin/products")
+        .json(json!({ "_record": monitor, "quantity": 0 }))
+        .header("X-Inertia", "true")
+        .header("Accept", INERTIA_ACCEPT)
+        .await
+        .assert_redirect_back_with_errors(&["quantity"]);
+
+    app.post("/admin/products/actions/record/restock")
+        .json(json!({ "_record": monitor, "quantity": "5" }))
+        .await
+        .assert_redirect();
+    app.assert_database_has("products", json!({ "sku": "MN-003", "stock": 13 }))
+        .await;
+
+    app.get(format!("/admin/products/{monitor}"))
+        .await
+        .assert_inertia()
+        .equals("actions.1.name", "restock")
+        .equals("hiddenActions", json!(["publish"]));
+}
+
+#[laravel::test]
+async fn bulk_and_header_actions_run_on_their_records(app: Application) {
+    let mouse = product_id(&app, "wireless").await;
+    let keyboard = product_id(&app, "ergonomic").await;
+
+    app.post("/admin/products/actions/bulk/change_status")
+        .json(json!({ "_ids": [mouse, keyboard], "status": "draft" }))
+        .await
+        .assert_redirect();
+    app.assert_database_has("products", json!({ "sku": "MS-002", "status": "draft" }))
+        .await;
+    app.assert_database_has("products", json!({ "sku": "KB-004", "status": "draft" }))
+        .await;
+
+    app.post("/admin/products/actions/bulk/feature")
+        .json(json!({ "_ids": [] }))
+        .await
+        .assert_status(422);
+
+    app.post("/admin/products/actions/header/archive_drafts")
+        .json(json!({}))
+        .await
+        .assert_redirect();
+    for sku in ["MS-002", "KB-004", "MN-003"] {
+        app.assert_database_has("products", json!({ "sku": sku, "status": "archived" }))
+            .await;
+    }
+    app.assert_database_has("products", json!({ "sku": "KB-001", "status": "published" }))
+        .await;
+
+    app.post("/admin/products/actions/header/missing")
+        .json(json!({}))
+        .await
+        .assert_not_found();
+    app.post("/admin/products/actions/elsewhere/publish")
+        .json(json!({}))
+        .await
+        .assert_not_found();
+}

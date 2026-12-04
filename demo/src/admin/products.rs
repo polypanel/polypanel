@@ -1,4 +1,5 @@
 use frs::prelude::*;
+use laravel::db::{Values, col};
 
 pub struct ProductResource;
 
@@ -169,5 +170,86 @@ impl Resource for ProductResource {
                 TernaryFilter::make("is_featured").label("Featured"),
             ])
             .default_sort("name", false)
+            .actions([
+                Action::make("publish")
+                    .icon("check-circle")
+                    .color("success")
+                    .requires_confirmation()
+                    .modal_description("The product will show in the storefront right away.")
+                    .visible(|record| record.get("status").and_then(|status| status.as_str()) != Some("published"))
+                    .success_notification("Product published.")
+                    .action(|context| async move {
+                        context.query().update(Values::new().set("status", "published")).await?;
+                        Ok(())
+                    }),
+                Action::make("restock")
+                    .icon("archive-box")
+                    .color("gray")
+                    .modal_submit_label("Restock")
+                    .form([TextInput::make("quantity")
+                        .numeric()
+                        .required()
+                        .min_value(1.0)
+                        .max_value(10000.0)])
+                    .success_notification("Stock updated.")
+                    .action(|context| async move {
+                        let current = context
+                            .record()
+                            .and_then(|record| record.get("stock")?.as_i64())
+                            .unwrap_or(0);
+                        let added = context.get("quantity").and_then(number).unwrap_or(0);
+                        context
+                            .query()
+                            .update(Values::new().set("stock", current + added))
+                            .await?;
+                        Ok(())
+                    }),
+            ])
+            .bulk_actions([
+                Action::make("feature")
+                    .label("Mark as featured")
+                    .icon("check-circle")
+                    .success_notification("Products featured.")
+                    .action(|context| async move {
+                        context.query().update(Values::new().set("is_featured", true)).await?;
+                        Ok(())
+                    }),
+                Action::make("change_status")
+                    .icon("pencil-square")
+                    .color("gray")
+                    .form([Select::make("status").options(STATUSES).required()])
+                    .action(|context| async move {
+                        let status = context
+                            .get("status")
+                            .and_then(|status| status.as_str())
+                            .unwrap_or("draft")
+                            .to_owned();
+                        context.query().update(Values::new().set("status", status)).await?;
+                        Ok(())
+                    }),
+            ])
+            .header_actions([Action::make("archive_drafts")
+                .icon("archive-box")
+                .color("danger")
+                .requires_confirmation()
+                .modal_description("Every draft product will be archived.")
+                .success_notification("Drafts archived.")
+                .action(|context| async move {
+                    context
+                        .table()
+                        .filter(col("status").eq("draft"))
+                        .update(Values::new().set("status", "archived"))
+                        .await?;
+                    Ok(())
+                })])
+    }
+}
+
+/// A whole number from a JSON number or numeric string.
+fn number(value: &serde_json::Value) -> Option<i64> {
+    match value {
+        serde_json::Value::Number(number) => number.as_i64().or_else(|| number.as_f64().map(|float| float as i64)),
+        serde_json::Value::String(text) => text.trim().parse::<f64>().ok().map(|float| float as i64),
+        _ => None,
     }
 }

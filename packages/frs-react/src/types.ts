@@ -55,6 +55,19 @@ export type Filter =
     | { name: string; column: string; label: string; type: 'select'; options: SelectOption[] }
     | { name: string; column: string; label: string; type: 'ternary' };
 
+export type ActionSchema = {
+    name: string;
+    label: string;
+    icon: string | null;
+    color: string;
+    requiresConfirmation: boolean;
+    modalHeading: string;
+    modalDescription: string | null;
+    modalSubmitLabel: string;
+    deselect: boolean;
+    form: FormSchema | null;
+};
+
 export type TableSchema = {
     columns: Column[];
     filters: Filter[];
@@ -62,6 +75,9 @@ export type TableSchema = {
     perPageOptions: number[];
     bulkDelete: boolean;
     striped: boolean;
+    actions: ActionSchema[];
+    bulkActions: ActionSchema[];
+    headerActions: ActionSchema[];
 };
 
 export type LayoutKind = 'section' | 'grid' | 'fieldset' | 'tabs' | 'tab';

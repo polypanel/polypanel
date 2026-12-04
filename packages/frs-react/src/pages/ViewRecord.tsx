@@ -1,12 +1,13 @@
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { ActionButton } from '../components/actions';
 import { Button, ButtonLink } from '../components/Button';
 import { Entry } from '../components/entries';
 import { Layout } from '../components/Layout';
 import { ConfirmModal } from '../components/Modal';
 import { Components } from '../components/Schema';
-import type { FormSchema, PanelProps, RecordData, ResourceProps } from '../types';
+import type { ActionSchema, FormSchema, PanelProps, RecordData, ResourceProps } from '../types';
 
 type Props = {
     panel: PanelProps;
@@ -15,9 +16,11 @@ type Props = {
     record: RecordData;
     recordTitle: string | null;
     recordUrl: string;
+    actions: ActionSchema[];
+    hiddenActions: string[];
 };
 
-export default function ViewRecord({ panel, resource, infolist, record, recordTitle, recordUrl }: Props) {
+export default function ViewRecord({ panel, resource, infolist, record, recordTitle, recordUrl, actions, hiddenActions }: Props) {
     const [confirming, setConfirming] = useState(false);
     const [deleting, setDeleting] = useState(false);
     const name = recordTitle ?? `${resource.label} #${String(record[resource.primaryKey])}`;
@@ -29,6 +32,11 @@ export default function ViewRecord({ panel, resource, infolist, record, recordTi
             breadcrumbs={[{ label: resource.pluralLabel, url: resource.url }, { label: name }, { label: 'View' }]}
             actions={
                 <>
+                    {actions
+                        .filter((action) => !hiddenActions.includes(action.name))
+                        .map((action) => (
+                            <ActionButton key={action.name} action={action} url={resource.url} scope="record" payload={{ _record: record[resource.primaryKey] }} />
+                        ))}
                     {resource.canEdit && (
                         <ButtonLink href={`${recordUrl}/edit`} icon="pencil-square">
                             Edit

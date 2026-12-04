@@ -14,6 +14,7 @@
 //! })
 //! ```
 
+pub mod actions;
 pub mod forms;
 pub mod handlers;
 pub mod infolists;
@@ -36,6 +37,7 @@ pub use resource::Resource;
 /// Everything a resource file needs, in one import.
 pub mod prelude {
     pub use crate::FrsServiceProvider;
+    pub use crate::actions::{Action, ActionContext};
     pub use crate::forms::{
         Checkbox, CheckboxList, ColorPicker, DatePicker, DateTimePicker, Field, FieldKind, Fieldset, Form, Grid,
         Hidden, KeyValue, MarkdownEditor, Placeholder, Radio, Repeater, Section, Select, Tab, Tabs, TagsInput,
@@ -83,6 +85,7 @@ fn routes(route: &mut Router) {
     route.post("/{resource}", handlers::store);
     route.get("/{resource}/create", handlers::create);
     route.post("/{resource}/bulk-delete", handlers::bulk_destroy);
+    route.post("/{resource}/actions/{scope}/{action}", handlers::run_action);
     route.get("/{resource}/{record}", handlers::view);
     route.get("/{resource}/{record}/edit", handlers::edit);
     route.put("/{resource}/{record}", handlers::update);

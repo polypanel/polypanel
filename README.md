@@ -130,6 +130,21 @@ Application::configure().with_providers(|providers| {
 - **Tables**: searchable and sortable columns (against an allowlist), text, badge, boolean, date,
   money and number formats, descriptions under a value, toggleable columns, select and ternary
   filters, per-page options, and pagination.
+- **Actions**: custom record actions (in each row's menu and on the view page), bulk actions, and
+  header actions, each running an async Rust closure. An action can ask for confirmation, collect
+  validated input in a modal form, and hide itself per record:
+
+    ```rust
+    Action::make("restock")
+        .form([TextInput::make("quantity").numeric().required().min_value(1.0)])
+        .visible(|record| record["status"] != "archived")
+        .action(|context| async move {
+            let quantity = context.get("quantity").and_then(|value| value.as_i64()).unwrap_or(0);
+            context.query().update(Values::new().set("stock", quantity)).await?;
+            Ok(())
+        })
+    ```
+
 - **Dashboard**: `Stat::count`, `Stat::sum`, and `Stat::avg` cards with optional conditions.
 - **Notifications**: success toasts through Inertia flash data.
 
@@ -167,7 +182,7 @@ validation, creating, editing, deleting, and bulk deleting.
 
 - Relationships: `Select::make("category_id").relationship("categories", "name")` and related
   columns.
-- Custom table and record actions, and per-user authorization through policies.
+- Per-user authorization through policies.
 - File uploads and rich text.
 - More widgets (charts, recent records) and global search.
 - A `frs:install` command that writes the page stubs, and a published npm package.

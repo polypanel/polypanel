@@ -3,6 +3,7 @@
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::actions::{self, Action, ActionScope};
 use crate::forms::{SelectOption, options};
 use crate::relationships::OptionsSource;
 
@@ -265,6 +266,9 @@ pub struct Table {
     pub(crate) per_page_options: Vec<u64>,
     pub(crate) bulk_delete: bool,
     pub(crate) striped: bool,
+    pub(crate) actions: Vec<Action>,
+    pub(crate) bulk_actions: Vec<Action>,
+    pub(crate) header_actions: Vec<Action>,
 }
 
 impl Table {
@@ -277,6 +281,9 @@ impl Table {
             per_page_options: vec![10, 25, 50, 100],
             bulk_delete: true,
             striped: false,
+            actions: Vec::new(),
+            bulk_actions: Vec::new(),
+            header_actions: Vec::new(),
         }
     }
 
@@ -322,6 +329,37 @@ impl Table {
         self
     }
 
+    /// Actions on each row, also shown on the view page.
+    #[must_use]
+    pub fn actions(mut self, actions: impl IntoIterator<Item = Action>) -> Self {
+        self.actions = actions.into_iter().collect();
+        self
+    }
+
+    /// Actions on the selected rows, next to "Delete selected".
+    #[must_use]
+    pub fn bulk_actions(mut self, actions: impl IntoIterator<Item = Action>) -> Self {
+        self.bulk_actions = actions.into_iter().collect();
+        self
+    }
+
+    /// Actions in the list page's header, next to "New".
+    #[must_use]
+    pub fn header_actions(mut self, actions: impl IntoIterator<Item = Action>) -> Self {
+        self.header_actions = actions.into_iter().collect();
+        self
+    }
+
+    /// The action called `name` in `scope`.
+    pub(crate) fn action(&self, scope: ActionScope, name: &str) -> Option<&Action> {
+        let list = match scope {
+            ActionScope::Record => &self.actions,
+            ActionScope::Bulk => &self.bulk_actions,
+            ActionScope::Header => &self.header_actions,
+        };
+        list.iter().find(|action| action.name == name)
+    }
+
     pub(crate) async fn to_json(&self) -> laravel::Result<Value> {
         let columns: Vec<Value> = self
             .columns
@@ -348,6 +386,9 @@ impl Table {
             "perPageOptions": self.per_page_options,
             "bulkDelete": self.bulk_delete,
             "striped": self.striped,
+            "actions": actions::to_json(&self.actions).await?,
+            "bulkActions": actions::to_json(&self.bulk_actions).await?,
+            "headerActions": actions::to_json(&self.header_actions).await?,
         }))
     }
 }
