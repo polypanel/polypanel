@@ -1,0 +1,507 @@
+import { type ReactNode, useState } from 'react';
+
+import type { Field } from '../types';
+import { Icon } from './Icon';
+
+export type FieldValue = string | number | boolean | null | FieldValue[] | { [key: string]: FieldValue };
+
+export const inputClasses =
+    'block w-full rounded-lg border-0 px-3 py-2 text-sm text-gray-950 shadow-sm ring-1 ring-gray-300 ring-inset placeholder:text-gray-400 focus:ring-2 focus:ring-(--frs-primary-600) disabled:bg-gray-50 disabled:text-gray-500';
+
+const checkClasses = 'size-4 rounded border-gray-300 text-(--frs-primary-600) focus:ring-(--frs-primary-600)';
+
+type Errors = Record<string, string | undefined>;
+
+/** Whether a field, or anything nested under it (such as a repeater item), has an error. */
+export function hasError(errors: Errors, name: string): boolean {
+    return Object.keys(errors).some((key) => errors[key] && (key === name || key.startsWith(`${name}.`)));
+}
+
+/** The value a new field (or repeater item) starts with. */
+export function emptyValue(field: Field): FieldValue {
+    switch (field.kind) {
+        case 'checkbox_list':
+        case 'tags_input':
+        case 'repeater':
+            return [];
+        case 'key_value':
+            return {};
+        case 'toggle':
+        case 'checkbox':
+            return false;
+        default:
+            return null;
+    }
+}
+
+function leaves(fields: Field[]): Field[] {
+    return fields.flatMap((field) => (field.schema && field.kind !== 'repeater' ? leaves(field.schema) : [field]));
+}
+
+type FieldProps = {
+    field: Field;
+    value: unknown;
+    error?: string;
+    errors?: Errors;
+    /** Prefixes the name used for element ids, to keep repeater items apart. */
+    path?: string;
+    onChange: (value: FieldValue) => void;
+};
+
+export function FieldInput({ field, value, error, errors = {}, path, onChange }: FieldProps) {
+    const id = `field-${(path ?? field.name).replace(/\./g, '-')}`;
+    const describedBy = error ? `${id}-error` : field.helperText ? `${id}-help` : undefined;
+    const invalid = error ? 'ring-rose-500 focus:ring-rose-500' : '';
+
+    if (field.kind === 'hidden') return null;
+
+    if (field.kind === 'placeholder') {
+        return (
+            <div>
+                <p className="text-sm font-medium text-gray-950">{field.label}</p>
+                <p className="mt-1 text-sm text-gray-500">{field.content ?? (value === null || value === undefined ? '—' : String(value))}</p>
+            </div>
+        );
+    }
+
+    if (field.kind === 'toggle' || field.kind === 'checkbox') {
+        const checked = Boolean(value);
+        return (
+            <div className="flex items-start gap-3">
+                {field.kind === 'toggle' ? (
+                    <button
+                        id={id}
+                        type="button"
+                        role="switch"
+                        aria-checked={checked}
+                        aria-describedby={describedBy}
+                        disabled={field.disabled}
+                        onClick={() => onChange(!checked)}
+                        className={`relative mt-0.5 inline-flex h-6 w-11 shrink-0 rounded-full transition-colors ${checked ? 'bg-(--frs-primary-600)' : 'bg-gray-200'}`}
+                    >
+                        <span className={`inline-block size-5 translate-y-0.5 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-5.5' : 'translate-x-0.5'}`} />
+                    </button>
+                ) : (
+                    <input id={id} type="checkbox" checked={checked} disabled={field.disabled} aria-describedby={describedBy} onChange={(event) => onChange(event.target.checked)} className={`mt-0.5 ${checkClasses}`} />
+                )}
+                <div>
+                    <label htmlFor={id} className="text-sm font-medium text-gray-950">
+                        {field.label}
+                        {field.required && <span className="ml-0.5 text-rose-600">*</span>}
+                    </label>
+                    <Hint id={id} field={field} error={error} />
+                </div>
+            </div>
+        );
+    }
+
+    if (field.kind === 'repeater') {
+        return <Repeater field={field} value={Array.isArray(value) ? (value as Record<string, FieldValue>[]) : []} errors={errors} path={path ?? field.name} error={error} onChange={onChange} />;
+    }
+
+    const text = value === null || value === undefined ? '' : String(value);
+    const common = {
+        id,
+        name: field.name,
+        required: field.required,
+        disabled: field.disabled,
+        placeholder: field.placeholder,
+        'aria-invalid': Boolean(error),
+        'aria-describedby': describedBy,
+    };
+
+    let control: ReactNode;
+    switch (field.kind) {
+        case 'textarea':
+            control = <textarea {...common} rows={field.rows ?? 4} maxLength={field.maxLength} value={text} onChange={(event) => onChange(event.target.value)} className={`${inputClasses} ${invalid}`} />;
+            break;
+        case 'markdown_editor':
+            control = <MarkdownEditor common={common} rows={field.rows ?? 8} value={text} invalid={invalid} onChange={onChange} />;
+            break;
+        case 'select':
+            control = (
+                <select
+                    {...common}
+                    value={text}
+                    onChange={(event) => onChange(event.target.value === '' ? null : field.numericOptions ? Number(event.target.value) : event.target.value)}
+                    className={`${inputClasses} ${invalid}`}
+                >
+                    <option value="">Select an option</option>
+                    {field.options?.map((option) => (
+                        <option key={option.value} value={option.value}>
+                            {option.label}
+                        </option>
+                    ))}
+                </select>
+            );
+            break;
+        case 'radio':
+            control = (
+                <div role="radiogroup" aria-describedby={describedBy} className={field.inline ? 'flex flex-wrap gap-x-6 gap-y-2' : 'space-y-2'}>
+                    {field.options?.map((option) => (
+                        <label key={option.value} className="flex items-center gap-2 text-sm text-gray-950">
+                            <input
+                                type="radio"
+                                name={id}
+                                value={option.value}
+                                checked={text === option.value}
+                                disabled={field.disabled}
+                                onChange={() => onChange(field.numericOptions ? Number(option.value) : option.value)}
+                                className="size-4 border-gray-300 text-(--frs-primary-600) focus:ring-(--frs-primary-600)"
+                            />
+                            {option.label}
+                        </label>
+                    ))}
+                </div>
+            );
+            break;
+        case 'checkbox_list': {
+            const selected = Array.isArray(value) ? value.map(String) : [];
+            const toggle = (option: string, on: boolean) => {
+                const next = on ? [...selected, option] : selected.filter((item) => item !== option);
+                onChange(field.numericOptions ? next.map(Number) : next);
+            };
+            control = (
+                <div aria-describedby={describedBy} className={field.inline ? 'flex flex-wrap gap-x-6 gap-y-2' : 'grid gap-2 sm:grid-cols-2'}>
+                    {field.options?.map((option) => (
+                        <label key={option.value} className="flex items-center gap-2 text-sm text-gray-950">
+                            <input type="checkbox" checked={selected.includes(option.value)} disabled={field.disabled} onChange={(event) => toggle(option.value, event.target.checked)} className={checkClasses} />
+                            {option.label}
+                        </label>
+                    ))}
+                </div>
+            );
+            break;
+        }
+        case 'tags_input':
+            control = <TagsInput id={id} field={field} value={Array.isArray(value) ? value.map(String) : []} invalid={invalid} onChange={onChange} />;
+            break;
+        case 'key_value':
+            control = <KeyValue field={field} value={value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, FieldValue>) : {}} onChange={onChange} />;
+            break;
+        case 'color_picker':
+            control = (
+                <div className="flex items-center gap-2">
+                    <input
+                        type="color"
+                        aria-label={`${field.label} swatch`}
+                        value={/^#[0-9a-f]{6}$/i.test(text) ? text : '#000000'}
+                        disabled={field.disabled}
+                        onChange={(event) => onChange(event.target.value)}
+                        className="h-9 w-12 shrink-0 cursor-pointer rounded-lg border-0 bg-transparent p-0"
+                    />
+                    <input {...common} type="text" value={text} placeholder={field.placeholder ?? '#000000'} onChange={(event) => onChange(event.target.value)} className={`${inputClasses} ${invalid} font-mono`} />
+                </div>
+            );
+            break;
+        default: {
+            const inputTypes: Partial<Record<string, string>> = { email: 'email', password: 'password', number: 'number', date: 'date', date_time: 'datetime-local', time: 'time' };
+            const type = inputTypes[field.kind] ?? 'text';
+            control = (
+                <div className={`flex rounded-lg ${field.prefix || field.suffix ? 'shadow-sm' : ''}`}>
+                    {field.prefix && <span className="inline-flex items-center rounded-l-lg bg-gray-50 px-3 text-sm text-gray-500 ring-1 ring-gray-300 ring-inset">{field.prefix}</span>}
+                    <input
+                        {...common}
+                        type={type}
+                        value={field.kind === 'date' ? text.slice(0, 10) : field.kind === 'time' ? text.slice(0, 5) : text}
+                        min={field.min}
+                        max={field.max}
+                        step={field.step ?? (field.kind === 'number' ? 'any' : undefined)}
+                        minLength={field.minLength}
+                        maxLength={field.maxLength}
+                        autoComplete={field.kind === 'password' ? 'new-password' : undefined}
+                        onChange={(event) => onChange(field.kind === 'number' && event.target.value !== '' ? Number(event.target.value) : event.target.value)}
+                        className={`${inputClasses} ${invalid} ${field.prefix ? 'rounded-l-none' : ''} ${field.suffix ? 'rounded-r-none' : ''}`}
+                    />
+                    {field.suffix && <span className="inline-flex items-center rounded-r-lg bg-gray-50 px-3 text-sm text-gray-500 ring-1 ring-gray-300 ring-inset">{field.suffix}</span>}
+                </div>
+            );
+        }
+    }
+
+    const grouped = field.kind === 'radio' || field.kind === 'checkbox_list';
+    const Label = grouped ? 'p' : 'label';
+
+    return (
+        <div>
+            <Label {...(grouped ? {} : { htmlFor: id })} className="mb-2 block text-sm font-medium text-gray-950">
+                {field.label}
+                {field.required && <span className="ml-0.5 text-rose-600">*</span>}
+            </Label>
+            {control}
+            <Hint id={id} field={field} error={error} />
+        </div>
+    );
+}
+
+function Hint({ id, field, error }: { id: string; field: Field; error?: string }) {
+    if (error) {
+        return (
+            <p id={`${id}-error`} className="mt-2 text-sm text-rose-600">
+                {error}
+            </p>
+        );
+    }
+    return field.helperText ? (
+        <p id={`${id}-help`} className="mt-2 text-sm text-gray-500">
+            {field.helperText}
+        </p>
+    ) : null;
+}
+
+function TagsInput({ id, field, value, invalid, onChange }: { id: string; field: Field; value: string[]; invalid: string; onChange: (value: FieldValue) => void }) {
+    const [draft, setDraft] = useState('');
+    const full = field.maxItems !== undefined && value.length >= field.maxItems;
+
+    function add() {
+        const tag = draft.trim();
+        if (tag && !value.includes(tag) && !full) onChange([...value, tag]);
+        setDraft('');
+    }
+
+    return (
+        <div className={`flex flex-wrap items-center gap-1.5 rounded-lg px-2 py-1.5 shadow-sm ring-1 ring-gray-300 ring-inset focus-within:ring-2 focus-within:ring-(--frs-primary-600) ${invalid}`}>
+            {value.map((tag) => (
+                <span key={tag} className="inline-flex items-center gap-1 rounded-md bg-(--frs-primary-50) px-2 py-0.5 text-xs font-medium text-(--frs-primary-700) ring-1 ring-(--frs-primary-600)/20 ring-inset">
+                    {tag}
+                    {!field.disabled && (
+                        <button type="button" onClick={() => onChange(value.filter((item) => item !== tag))} className="rounded hover:bg-(--frs-primary-100)">
+                            <span className="sr-only">Remove {tag}</span>
+                            <Icon name="x-mark" className="size-3.5" />
+                        </button>
+                    )}
+                </span>
+            ))}
+            <input
+                id={id}
+                type="text"
+                value={draft}
+                disabled={field.disabled || full}
+                placeholder={field.placeholder ?? (value.length ? '' : 'Add a tag…')}
+                onChange={(event) => setDraft(event.target.value)}
+                onBlur={add}
+                onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ',') {
+                        event.preventDefault();
+                        add();
+                    } else if (event.key === 'Backspace' && draft === '' && value.length) {
+                        onChange(value.slice(0, -1));
+                    }
+                }}
+                className="min-w-24 flex-1 border-0 bg-transparent p-1 text-sm text-gray-950 placeholder:text-gray-400 focus:ring-0"
+            />
+        </div>
+    );
+}
+
+function KeyValue({ field, value, onChange }: { field: Field; value: Record<string, FieldValue>; onChange: (value: FieldValue) => void }) {
+    const [rows, setRows] = useState<[string, string][]>(() => Object.entries(value).map(([key, item]) => [key, item === null ? '' : String(item)]));
+
+    function update(next: [string, string][]) {
+        setRows(next);
+        onChange(Object.fromEntries(next.filter(([key]) => key.trim() !== '')));
+    }
+
+    return (
+        <div className="overflow-hidden rounded-lg ring-1 ring-gray-300">
+            <table className="w-full text-sm">
+                <thead className="bg-gray-50 text-left text-gray-500">
+                    <tr>
+                        <th className="px-3 py-2 font-medium">Key</th>
+                        <th className="px-3 py-2 font-medium">Value</th>
+                        <th className="w-10" />
+                    </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-200">
+                    {rows.map(([key, item], index) => (
+                        <tr key={index}>
+                            {[key, item].map((cell, column) => (
+                                <td key={column} className="p-1">
+                                    <input
+                                        type="text"
+                                        aria-label={`${column === 0 ? 'Key' : 'Value'} ${index + 1}`}
+                                        value={cell}
+                                        disabled={field.disabled}
+                                        onChange={(event) => update(rows.map((row, i) => (i === index ? (column === 0 ? [event.target.value, row[1]] : [row[0], event.target.value]) : row)))}
+                                        className="block w-full rounded-md border-0 px-2 py-1.5 text-sm focus:ring-2 focus:ring-(--frs-primary-600)"
+                                    />
+                                </td>
+                            ))}
+                            <td className="p-1 text-center">
+                                <button type="button" disabled={field.disabled} onClick={() => update(rows.filter((_, i) => i !== index))} className="rounded p-1 text-gray-400 hover:text-rose-600">
+                                    <span className="sr-only">Remove row</span>
+                                    <Icon name="trash" className="size-4" />
+                                </button>
+                            </td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+            {!field.disabled && (
+                <button type="button" onClick={() => setRows([...rows, ['', '']])} className="w-full border-t border-gray-200 px-3 py-2 text-left text-sm font-medium text-(--frs-primary-600) hover:bg-gray-50">
+                    {field.addActionLabel ?? 'Add row'}
+                </button>
+            )}
+        </div>
+    );
+}
+
+type Common = Record<string, unknown> & { id: string };
+
+function MarkdownEditor({ common, rows, value, invalid, onChange }: { common: Common; rows: number; value: string; invalid: string; onChange: (value: FieldValue) => void }) {
+    const [preview, setPreview] = useState(false);
+    const tab = (active: boolean) => `px-3 py-1.5 text-sm font-medium rounded-md ${active ? 'bg-white text-gray-950 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`;
+    return (
+        <div>
+            <div className="mb-2 inline-flex gap-1 rounded-lg bg-gray-100 p-1">
+                <button type="button" className={tab(!preview)} onClick={() => setPreview(false)}>
+                    Write
+                </button>
+                <button type="button" className={tab(preview)} onClick={() => setPreview(true)}>
+                    Preview
+                </button>
+            </div>
+            {preview ? (
+                <div className="min-h-24 rounded-lg px-3 py-2 text-sm text-gray-950 ring-1 ring-gray-300">{value.trim() ? <Markdown source={value} /> : <span className="text-gray-400">Nothing to preview</span>}</div>
+            ) : (
+                <textarea {...common} rows={rows} value={value} onChange={(event) => onChange(event.target.value)} className={`${inputClasses} ${invalid} font-mono`} />
+            )}
+        </div>
+    );
+}
+
+/** A small, safe Markdown renderer: headings, lists, paragraphs, bold, italic and inline code. */
+export function Markdown({ source }: { source: string }) {
+    const blocks = source.replace(/\r\n/g, '\n').split(/\n{2,}/);
+    return (
+        <div className="space-y-3">
+            {blocks.map((block, index) => {
+                const lines = block.split('\n');
+                const heading = /^(#{1,3})\s+(.*)$/.exec(block);
+                if (heading && lines.length === 1) {
+                    const sizes = ['text-xl', 'text-lg', 'text-base'];
+                    return (
+                        <p key={index} className={`${sizes[heading[1].length - 1]} font-semibold`}>
+                            {inline(heading[2])}
+                        </p>
+                    );
+                }
+                if (lines.every((line) => /^\s*[-*]\s+/.test(line))) {
+                    return (
+                        <ul key={index} className="list-disc space-y-1 pl-5">
+                            {lines.map((line, i) => (
+                                <li key={i}>{inline(line.replace(/^\s*[-*]\s+/, ''))}</li>
+                            ))}
+                        </ul>
+                    );
+                }
+                if (lines.every((line) => /^\s*\d+\.\s+/.test(line))) {
+                    return (
+                        <ol key={index} className="list-decimal space-y-1 pl-5">
+                            {lines.map((line, i) => (
+                                <li key={i}>{inline(line.replace(/^\s*\d+\.\s+/, ''))}</li>
+                            ))}
+                        </ol>
+                    );
+                }
+                return (
+                    <p key={index}>
+                        {lines.map((line, i) => (
+                            <span key={i}>
+                                {i > 0 && <br />}
+                                {inline(line)}
+                            </span>
+                        ))}
+                    </p>
+                );
+            })}
+        </div>
+    );
+}
+
+function inline(text: string): ReactNode[] {
+    return text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g).map((part, index) => {
+        if (/^\*\*[^*]+\*\*$/.test(part)) return <strong key={index}>{part.slice(2, -2)}</strong>;
+        if (/^\*[^*]+\*$/.test(part)) return <em key={index}>{part.slice(1, -1)}</em>;
+        if (/^`[^`]+`$/.test(part)) return <code key={index} className="rounded bg-gray-100 px-1 font-mono text-xs">{part.slice(1, -1)}</code>;
+        return part;
+    });
+}
+
+type RepeaterProps = {
+    field: Field;
+    value: Record<string, FieldValue>[];
+    errors: Errors;
+    path: string;
+    error?: string;
+    onChange: (value: FieldValue) => void;
+};
+
+function Repeater({ field, value, errors, path, error, onChange }: RepeaterProps) {
+    const children = leaves(field.schema ?? []);
+    const columns = field.columns ?? 2;
+    const full = field.maxItems !== undefined && value.length >= field.maxItems;
+
+    const add = () => onChange([...value, Object.fromEntries(children.map((child) => [child.name, emptyValue(child)]))]);
+    const remove = (index: number) => onChange(value.filter((_, i) => i !== index));
+    const move = (index: number, by: number) => {
+        const next = [...value];
+        [next[index], next[index + by]] = [next[index + by], next[index]];
+        onChange(next);
+    };
+    const set = (index: number, name: string, item: FieldValue) => onChange(value.map((row, i) => (i === index ? { ...row, [name]: item } : row)));
+
+    return (
+        <div>
+            <p className="mb-2 block text-sm font-medium text-gray-950">
+                {field.label}
+                {field.required && <span className="ml-0.5 text-rose-600">*</span>}
+            </p>
+            <div className="space-y-3">
+                {value.map((row, index) => (
+                    <div key={index} className="rounded-lg ring-1 ring-gray-950/10">
+                        <div className="flex items-center justify-between border-b border-gray-200 bg-gray-50 px-3 py-1.5">
+                            <span className="text-xs font-medium text-gray-500">#{index + 1}</span>
+                            {!field.disabled && (
+                                <div className="flex gap-1 text-gray-400">
+                                    <button type="button" disabled={index === 0} onClick={() => move(index, -1)} className="rounded p-1 hover:text-gray-700 disabled:opacity-30">
+                                        <span className="sr-only">Move up</span>
+                                        <Icon name="chevron-up" className="size-4" />
+                                    </button>
+                                    <button type="button" disabled={index === value.length - 1} onClick={() => move(index, 1)} className="rounded p-1 hover:text-gray-700 disabled:opacity-30">
+                                        <span className="sr-only">Move down</span>
+                                        <Icon name="chevron-down" className="size-4" />
+                                    </button>
+                                    <button type="button" onClick={() => remove(index)} className="rounded p-1 hover:text-rose-600">
+                                        <span className="sr-only">Remove item {index + 1}</span>
+                                        <Icon name="trash" className="size-4" />
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                        <div className={`grid grid-cols-1 gap-4 p-4 ${columns >= 2 ? 'sm:grid-cols-2' : ''}`}>
+                            {children
+                                .filter((child) => child.kind !== 'hidden')
+                                .map((child) => {
+                                    const key = `${path}.${index}.${child.name}`;
+                                    return (
+                                        <div key={child.name} className={child.columnSpan >= columns ? 'sm:col-span-full' : ''}>
+                                            <FieldInput field={child} value={row[child.name]} error={errors[key]} errors={errors} path={key} onChange={(item) => set(index, child.name, item)} />
+                                        </div>
+                                    );
+                                })}
+                        </div>
+                    </div>
+                ))}
+            </div>
+            {!field.disabled && !full && (
+                <button type="button" onClick={add} className="mt-3 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-(--frs-primary-600) ring-1 ring-gray-300 hover:bg-gray-50">
+                    <Icon name="plus" className="size-4" />
+                    {field.addActionLabel ?? 'Add item'}
+                </button>
+            )}
+            {error && <p className="mt-2 text-sm text-rose-600">{error}</p>}
+            {!error && field.helperText && <p className="mt-2 text-sm text-gray-500">{field.helperText}</p>}
+        </div>
+    );
+}

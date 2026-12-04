@@ -36,8 +36,9 @@ pub use resource::Resource;
 pub mod prelude {
     pub use crate::FrsServiceProvider;
     pub use crate::forms::{
-        DatePicker, DateTimePicker, Field, FieldKind, Fieldset, Form, Grid, Section, Select, Tab, Tabs, TextInput,
-        TextInputExt as _, Textarea, Toggle,
+        Checkbox, CheckboxList, ColorPicker, DatePicker, DateTimePicker, Field, FieldKind, Fieldset, Form, Grid,
+        Hidden, KeyValue, MarkdownEditor, Placeholder, Radio, Repeater, Section, Select, Tab, Tabs, TagsInput,
+        TextInput, TextInputExt as _, Textarea, TimePicker, Toggle,
     };
     pub use crate::panel::Panel;
     pub use crate::relationships::BelongsTo;

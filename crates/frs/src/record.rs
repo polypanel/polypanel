@@ -83,11 +83,20 @@ pub(crate) async fn values(
 ) -> laravel::Result<Values> {
     let mut values = Values::new();
     for field in fields.filter(|field| field.dehydrated) {
-        let submitted = input.get(field.name()).cloned().unwrap_or(Value::Null);
+        // A field left out of the request keeps its stored value on edit, and gets its default on create.
+        let submitted = match input.get(field.name()) {
+            Some(value) => value.clone(),
+            None if editing => continue,
+            None => field.default.clone().unwrap_or(Value::Null),
+        };
         let value = match field.kind() {
             FieldKind::Number => number(&submitted),
             FieldKind::Select if field.has_numeric_options() => number(&submitted),
-            FieldKind::Toggle => DbValue::Boolean(Some(truthy(&submitted))),
+            FieldKind::Toggle | FieldKind::Checkbox => DbValue::Boolean(Some(truthy(&submitted))),
+            kind if kind.is_json() => match submitted {
+                Value::Null => DbValue::Text(None),
+                value => DbValue::Text(Some(Cow::Owned(value.to_string()))),
+            },
             FieldKind::Password => match text(&submitted) {
                 Some(password) => {
                     let hash = laravel::hash::make(&password).await?;
@@ -145,4 +154,16 @@ pub(crate) fn now() -> DbValue<'static> {
 
 pub(crate) fn table(name: &str) -> db::Builder {
     db::table(name.to_owned())
+}
+
+/// Parse JSON stored as text back into lists and objects, for fields that hold JSON.
+pub(crate) fn decode_json<'a>(record: &mut Record, columns: impl IntoIterator<Item = &'a str>) {
+    for column in columns {
+        if let Some(value) = record.0.get_mut(column)
+            && let Value::String(text) = value
+            && let Ok(parsed) = serde_json::from_str::<Value>(text)
+        {
+            *value = parsed;
+        }
+    }
 }

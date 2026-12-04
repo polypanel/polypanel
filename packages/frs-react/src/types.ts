@@ -75,6 +75,17 @@ export type FieldKind =
     | 'toggle'
     | 'date'
     | 'date_time'
+    | 'time'
+    | 'checkbox'
+    | 'radio'
+    | 'checkbox_list'
+    | 'tags_input'
+    | 'key_value'
+    | 'color_picker'
+    | 'markdown_editor'
+    | 'repeater'
+    | 'hidden'
+    | 'placeholder'
     | LayoutKind;
 
 export type Field = {
@@ -100,6 +111,11 @@ export type Field = {
     columns?: number;
     collapsible: boolean;
     collapsed: boolean;
+    inline: boolean;
+    content?: string;
+    minItems?: number;
+    maxItems?: number;
+    addActionLabel?: string;
     schema?: Field[];
 };
 

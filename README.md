@@ -116,9 +116,12 @@ Application::configure().with_providers(|providers| {
 - **Resources**: list, create, edit, delete and bulk delete, with labels and slugs derived from the
   table name.
 - **Forms**: `TextInput` (text, email, password, numeric), `Textarea`, `Select`, `Toggle`,
-  `DatePicker`, `DateTimePicker`. Required fields, length and value limits, select options, and
-  `unique()` (ignoring the record being edited) become validation rules automatically. Passwords are
-  hashed, and left unchanged when blank on edit.
+  `Checkbox`, `Radio`, `CheckboxList`, `TagsInput`, `KeyValue`, `ColorPicker`, `MarkdownEditor`,
+  `Repeater`, `DatePicker`, `DateTimePicker`, `TimePicker`, `Hidden`, and `Placeholder`, laid out with
+  `Section`, `Grid`, `Fieldset`, and `Tabs`. Required fields, length, value and item limits, select
+  options, and `unique()` (ignoring the record being edited) become validation rules automatically,
+  including the fields inside each repeater item. Lists and objects are stored as JSON text.
+  Passwords are hashed, and left unchanged when blank on edit.
 - **Tables**: searchable and sortable columns (against an allowlist), text, badge, boolean, date,
   money and number formats, descriptions under a value, toggleable columns, select and ternary
   filters, per-page options, and pagination.
@@ -161,7 +164,7 @@ validation, creating, editing, deleting, and bulk deleting.
   columns.
 - Custom table and record actions, and per-user authorization through policies.
 - View (read-only) pages and infolists.
-- File uploads, rich text, repeaters.
+- File uploads and rich text.
 - More widgets (charts, recent records) and global search.
 - A `frs:install` command that writes the page stubs, and a published npm package.
 

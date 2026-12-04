@@ -141,7 +141,7 @@ pub async fn create(panel: Inject<Panel>, Params(slug): Params<String>) -> larav
 
     let mut defaults = Map::new();
     for field in form.visible(false) {
-        defaults.insert(field.name.clone(), field.default.clone().unwrap_or(Value::Null));
+        defaults.insert(field.name.clone(), field.empty_value());
     }
 
     Ok(inertia::render(
@@ -163,7 +163,7 @@ pub async fn store(panel: Inject<Panel>, Params(slug): Params<String>, request: 
     }
     let form = resource.form(Form::make());
     let input: Map<String, Value> = request.parse()?;
-    form.rules(resource.model_table(), None).validate(&input).await?;
+    form.validate(&input, resource.model_table(), None).await?;
 
     let mut values = record::values(form.visible(false), &input, false).await?;
     if resource.timestamps() {
@@ -192,10 +192,16 @@ pub async fn edit(panel: Inject<Panel>, Params((slug, id)): Params<(String, Stri
 
     let toggles: Vec<&str> = form
         .visible(true)
-        .filter(|field| field.kind() == FieldKind::Toggle)
+        .filter(|field| field.kind().is_boolean())
         .map(|field| field.name())
         .collect();
     record::coerce_booleans(&mut record, toggles);
+    let json_fields: Vec<&str> = form
+        .visible(true)
+        .filter(|field| field.kind().is_json())
+        .map(|field| field.name())
+        .collect();
+    record::decode_json(&mut record, json_fields);
 
     let title = resource
         .record_title_attribute()
@@ -208,7 +214,12 @@ pub async fn edit(panel: Inject<Panel>, Params((slug, id)): Params<(String, Stri
     for field in form.visible(true) {
         let value = match field.kind() {
             FieldKind::Password => Value::Null,
-            _ => record.0.get(field.name()).cloned().unwrap_or(Value::Null),
+            _ => record
+                .0
+                .get(field.name())
+                .cloned()
+                .filter(|value| !value.is_null())
+                .unwrap_or_else(|| field.empty_value()),
         };
         values.insert(field.name.clone(), value);
     }
@@ -239,8 +250,7 @@ pub async fn update(
     let form = resource.form(Form::make());
     let key = resource.primary_key();
     let input: Map<String, Value> = request.parse()?;
-    form.rules(resource.model_table(), Some(&Value::String(id.clone())))
-        .validate(&input)
+    form.validate(&input, resource.model_table(), Some(&Value::String(id.clone())))
         .await?;
 
     let mut values = record::values(form.visible(true), &input, true).await?;

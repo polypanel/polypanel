@@ -4,14 +4,13 @@ import { type FormEvent, type ReactNode, useState } from 'react';
 import type { Field, FormSchema, LayoutKind, RecordData } from '../types';
 import { Icon } from './Icon';
 import { Button, ButtonLink } from './Button';
+import { FieldInput, hasError } from './fields';
 
-type FieldValue = string | number | boolean | null;
+/** Flat on purpose: a recursive value type is too deep for `useForm` to infer. */
+type FormValue = string | number | boolean | null | string[] | number[] | Record<string, string>[] | Record<string, string>;
 
 const spans: Record<number, string> = { 1: 'sm:col-span-1', 2: 'sm:col-span-2', 3: 'sm:col-span-3', 4: 'sm:col-span-4' };
 const grids: Record<number, string> = { 1: 'sm:grid-cols-1', 2: 'sm:grid-cols-2', 3: 'sm:grid-cols-3', 4: 'sm:grid-cols-4' };
-
-const inputClasses =
-    'block w-full rounded-lg border-0 px-3 py-2 text-sm text-gray-950 shadow-sm ring-1 ring-gray-300 ring-inset placeholder:text-gray-400 focus:ring-2 focus:ring-(--frs-primary-600) disabled:bg-gray-50 disabled:text-gray-500';
 
 type Props = {
     schema: FormSchema;
@@ -24,7 +23,7 @@ type Props = {
 };
 
 export function RecordForm({ schema, record, action, method, submitLabel, cancelUrl, extraActions }: Props) {
-    const form = useForm<Record<string, FieldValue>>(record as Record<string, FieldValue>);
+    const form = useForm<Record<string, FormValue>>(record as Record<string, FormValue>);
 
     const errors = form.errors as Record<string, string | undefined>;
 
@@ -44,7 +43,8 @@ export function RecordForm({ schema, record, action, method, submitLabel, cancel
                         field={field}
                         value={form.data[field.name]}
                         error={errors[field.name]}
-                        onChange={(value) => form.setData(field.name, value as FieldValue)}
+                        errors={errors}
+                        onChange={(value) => form.setData(field.name, value as FormValue)}
                     />
                 )}
                 errors={errors}
@@ -88,6 +88,7 @@ type ComponentsProps = {
 function Components({ fields, columns, card = false, errors, render }: ComponentsProps) {
     const groups: { layout: boolean; fields: Field[] }[] = [];
     for (const field of fields) {
+        if (field.kind === 'hidden') continue;
         const layout = isLayout(field);
         const last = groups[groups.length - 1];
         if (card && last && !last.layout && !layout) last.fields.push(field);
@@ -96,7 +97,7 @@ function Components({ fields, columns, card = false, errors, render }: Component
 
     const grid = (items: Field[]) => (
         <div className={`grid grid-cols-1 gap-6 ${grids[columns] ?? grids[2]}`}>
-            {items.map((field) => (
+            {items.filter((field) => field.kind !== 'hidden').map((field) => (
                 <div key={field.name} className={spanClass(field, columns)}>
                     {isLayout(field) ? <Layout field={field} errors={errors} render={render} /> : render(field)}
                 </div>
@@ -161,7 +162,7 @@ function Layout({ field, errors, render }: { field: Field; errors: Record<string
                 <div className="rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5">
                     <nav className="flex gap-1 overflow-x-auto border-b border-gray-200 px-4" role="tablist" aria-label={field.label}>
                         {children.map((tab, index) => {
-                            const invalid = leafNames(tab).some((name) => errors[name]);
+                            const invalid = leafNames(tab).some((name) => hasError(errors, name));
                             return (
                                 <button
                                     key={tab.name}
@@ -191,117 +192,3 @@ function Layout({ field, errors, render }: { field: Field; errors: Record<string
     }
 }
 
-type FieldProps = { field: Field; value: unknown; error?: string; onChange: (value: unknown) => void };
-
-function FieldInput({ field, value, error, onChange }: FieldProps) {
-    const id = `field-${field.name}`;
-    const describedBy = error ? `${id}-error` : field.helperText ? `${id}-help` : undefined;
-    const invalid = error ? 'ring-rose-500 focus:ring-rose-500' : '';
-
-    if (field.kind === 'toggle') {
-        const checked = Boolean(value);
-        return (
-            <div className="flex items-start gap-3">
-                <button
-                    id={id}
-                    type="button"
-                    role="switch"
-                    aria-checked={checked}
-                    aria-describedby={describedBy}
-                    disabled={field.disabled}
-                    onClick={() => onChange(!checked)}
-                    className={`relative mt-0.5 inline-flex h-6 w-11 shrink-0 rounded-full transition-colors ${checked ? 'bg-(--frs-primary-600)' : 'bg-gray-200'}`}
-                >
-                    <span className={`inline-block size-5 translate-y-0.5 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-5.5' : 'translate-x-0.5'}`} />
-                </button>
-                <div>
-                    <label htmlFor={id} className="text-sm font-medium text-gray-950">
-                        {field.label}
-                    </label>
-                    <Hint id={id} field={field} error={error} />
-                </div>
-            </div>
-        );
-    }
-
-    const text = value === null || value === undefined ? '' : String(value);
-    const common = {
-        id,
-        name: field.name,
-        required: field.required,
-        disabled: field.disabled,
-        placeholder: field.placeholder,
-        'aria-invalid': Boolean(error),
-        'aria-describedby': describedBy,
-    };
-
-    let control: ReactNode;
-    switch (field.kind) {
-        case 'textarea':
-            control = (
-                <textarea {...common} rows={field.rows ?? 4} maxLength={field.maxLength} value={text} onChange={(event) => onChange(event.target.value)} className={`${inputClasses} ${invalid}`} />
-            );
-            break;
-        case 'select':
-            control = (
-                <select {...common} value={text} onChange={(event) => onChange(event.target.value === '' ? null : field.numericOptions ? Number(event.target.value) : event.target.value)} className={`${inputClasses} ${invalid}`}>
-                    <option value="">Select an option</option>
-                    {field.options?.map((option) => (
-                        <option key={option.value} value={option.value}>
-                            {option.label}
-                        </option>
-                    ))}
-                </select>
-            );
-            break;
-        default: {
-            const inputTypes: Partial<Record<string, string>> = { email: 'email', password: 'password', number: 'number', date: 'date', date_time: 'datetime-local' };
-            const type = inputTypes[field.kind] ?? 'text';
-            control = (
-                <div className={`flex rounded-lg ${field.prefix || field.suffix ? 'shadow-sm' : ''}`}>
-                    {field.prefix && <span className="inline-flex items-center rounded-l-lg bg-gray-50 px-3 text-sm text-gray-500 ring-1 ring-gray-300 ring-inset">{field.prefix}</span>}
-                    <input
-                        {...common}
-                        type={type}
-                        value={field.kind === 'date' ? text.slice(0, 10) : text}
-                        min={field.min}
-                        max={field.max}
-                        step={field.step ?? (field.kind === 'number' ? 'any' : undefined)}
-                        minLength={field.minLength}
-                        maxLength={field.maxLength}
-                        autoComplete={field.kind === 'password' ? 'new-password' : undefined}
-                        onChange={(event) => onChange(field.kind === 'number' && event.target.value !== '' ? Number(event.target.value) : event.target.value)}
-                        className={`${inputClasses} ${invalid} ${field.prefix ? 'rounded-l-none' : ''} ${field.suffix ? 'rounded-r-none' : ''}`}
-                    />
-                    {field.suffix && <span className="inline-flex items-center rounded-r-lg bg-gray-50 px-3 text-sm text-gray-500 ring-1 ring-gray-300 ring-inset">{field.suffix}</span>}
-                </div>
-            );
-        }
-    }
-
-    return (
-        <div>
-            <label htmlFor={id} className="mb-2 block text-sm font-medium text-gray-950">
-                {field.label}
-                {field.required && <span className="ml-0.5 text-rose-600">*</span>}
-            </label>
-            {control}
-            <Hint id={id} field={field} error={error} />
-        </div>
-    );
-}
-
-function Hint({ id, field, error }: { id: string; field: Field; error?: string }) {
-    if (error) {
-        return (
-            <p id={`${id}-error`} className="mt-2 text-sm text-rose-600">
-                {error}
-            </p>
-        );
-    }
-    return field.helperText ? (
-        <p id={`${id}-help`} className="mt-2 text-sm text-gray-500">
-            {field.helperText}
-        </p>
-    ) : null;
-}

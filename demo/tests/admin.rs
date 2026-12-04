@@ -236,3 +236,68 @@ async fn fields_inside_tabs_are_validated_and_saved(app: Application) {
     app.assert_database_has("customers", json!({ "email": "mona@example.com", "country": "EG" }))
         .await;
 }
+
+#[laravel::test]
+async fn list_and_repeater_fields_are_validated_and_round_trip_as_json(app: Application) {
+    app.post("/admin/products")
+        .from("/admin/products/create")
+        .json(json!({
+            "name": "Desk Lamp",
+            "sku": "DL-001",
+            "price": 30,
+            "stock": 4,
+            "status": "draft",
+            "color": "yellow",
+            "channels": ["web", "space"],
+            "shipping": "teleport",
+            "variants": [{ "name": "Small", "sku": "DL-001-S" }, { "name": "", "sku": "DL-001-L", "price": -5 }],
+        }))
+        .header("X-Inertia", "true")
+        .header("Accept", INERTIA_ACCEPT)
+        .await
+        .assert_redirect_back_with_errors(&["color", "channels.1", "shipping", "variants.1.name", "variants.1.price"]);
+
+    app.post("/admin/products")
+        .json(json!({
+            "name": "Desk Lamp",
+            "sku": "DL-001",
+            "price": 30,
+            "stock": 4,
+            "status": "draft",
+            "color": "#f59e0b",
+            "tags": ["lighting", "office"],
+            "channels": ["web", "retail"],
+            "shipping": "express",
+            "requires_age_check": true,
+            "attributes": { "Wattage": "8W", "Cable": "1.5m" },
+            "variants": [{ "name": "Small", "sku": "DL-001-S", "price": 25 }],
+            "notes": "**Fragile**",
+        }))
+        .await
+        .assert_redirect_to("/admin/products");
+
+    app.assert_database_has(
+        "products",
+        json!({ "sku": "DL-001", "color": "#f59e0b", "shipping": "express", "requires_age_check": true }),
+    )
+    .await;
+
+    let page = app.get("/admin/products?search=desk+lamp").await;
+    let id = page.assert_inertia().prop("records.data.0.id").cloned().unwrap();
+
+    app.get(format!("/admin/products/{id}/edit"))
+        .await
+        .assert_inertia()
+        .equals("record.tags", json!(["lighting", "office"]))
+        .equals("record.channels.1", "retail")
+        .equals("record.attributes.Wattage", "8W")
+        .equals("record.variants.0.sku", "DL-001-S")
+        .equals("record.requires_age_check", true);
+
+    app.get("/admin/products/create")
+        .await
+        .assert_inertia()
+        .equals("record.tags", json!([]))
+        .equals("record.attributes", json!({}))
+        .equals("record.shipping", "standard");
+}

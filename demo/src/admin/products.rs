@@ -2,6 +2,12 @@ use frs::prelude::*;
 
 pub struct ProductResource;
 
+const CHANNELS: [(&str, &str); 3] = [
+    ("web", "Web store"),
+    ("retail", "Retail"),
+    ("marketplace", "Marketplace"),
+];
+
 const STATUSES: [(&str, &str); 3] = [("draft", "Draft"), ("published", "Published"), ("archived", "Archived")];
 
 impl Resource for ProductResource {
@@ -38,6 +44,8 @@ impl Resource for ProductResource {
                         .label("Category")
                         .relationship("categories", "name"),
                     Textarea::make("description").column_span_full(),
+                    ColorPicker::make("color"),
+                    TagsInput::make("tags").max_items(10),
                 ]),
             Grid::make(1).column_span(1).schema([
                 Section::make("Pricing").schema([
@@ -56,6 +64,36 @@ impl Resource for ProductResource {
                         .label("Featured")
                         .helper_text("Show on the storefront's home page."),
                 ]),
+            ]),
+            Tabs::make("Details").column_span_full().tabs([
+                Tab::make("Sales").columns(2).schema([
+                    CheckboxList::make("channels")
+                        .label("Sales channels")
+                        .options(CHANNELS)
+                        .min_items(1),
+                    Radio::make("shipping")
+                        .options([
+                            ("standard", "Standard"),
+                            ("express", "Express"),
+                            ("pickup", "Pickup only"),
+                        ])
+                        .default("standard"),
+                    Checkbox::make("requires_age_check")
+                        .label("Requires an age check")
+                        .helper_text("Customers confirm their age at checkout."),
+                ]),
+                Tab::make("Variants").schema([Repeater::make("variants")
+                    .columns(3)
+                    .add_action_label("Add variant")
+                    .max_items(20)
+                    .schema([
+                        TextInput::make("name").required().max_length(64),
+                        TextInput::make("sku").label("SKU").required().max_length(64),
+                        TextInput::make("price").numeric().min_value(0.0).prefix("$"),
+                    ])]),
+                Tab::make("Attributes")
+                    .schema([KeyValue::make("attributes").helper_text("Shown in the product's specification table.")]),
+                Tab::make("Notes").schema([MarkdownEditor::make("notes").label("Internal notes")]),
             ]),
         ])
     }
