@@ -36,17 +36,11 @@ impl Resource for CustomerResource {
     fn table(&self, table: Table) -> Table {
         table
             .columns([
-                TextColumn::make("name")
-                    .searchable()
-                    .sortable()
-                    .description("email"),
+                TextColumn::make("name").searchable().sortable().description("email"),
                 TextColumn::make("phone").searchable(),
                 TextColumn::make("country").badge().sortable(),
                 IconColumn::make("is_active").label("Active").boolean(),
-                TextColumn::make("created_at")
-                    .label("Joined")
-                    .date()
-                    .sortable(),
+                TextColumn::make("created_at").label("Joined").date().sortable(),
             ])
             .filters([
                 SelectFilter::make("country").options(COUNTRIES),

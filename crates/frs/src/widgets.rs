@@ -44,19 +44,11 @@ impl Stat {
         Self::new(label, table, Aggregate::Count)
     }
 
-    pub fn sum(
-        label: impl Into<String>,
-        table: impl Into<String>,
-        column: impl Into<String>,
-    ) -> Self {
+    pub fn sum(label: impl Into<String>, table: impl Into<String>, column: impl Into<String>) -> Self {
         Self::new(label, table, Aggregate::Sum(column.into()))
     }
 
-    pub fn avg(
-        label: impl Into<String>,
-        table: impl Into<String>,
-        column: impl Into<String>,
-    ) -> Self {
+    pub fn avg(label: impl Into<String>, table: impl Into<String>, column: impl Into<String>) -> Self {
         Self::new(label, table, Aggregate::Avg(column.into()))
     }
 
@@ -99,12 +91,8 @@ impl Stat {
         }
         let value = match &self.aggregate {
             Aggregate::Count => json!(query.count().await?),
-            Aggregate::Sum(column) => {
-                aggregate(query.select((col(column.clone()).sum().alias("aggregate"),))).await?
-            }
-            Aggregate::Avg(column) => {
-                aggregate(query.select((col(column.clone()).avg().alias("aggregate"),))).await?
-            }
+            Aggregate::Sum(column) => aggregate(query.select((col(column.clone()).sum().alias("aggregate"),))).await?,
+            Aggregate::Avg(column) => aggregate(query.select((col(column.clone()).avg().alias("aggregate"),))).await?,
         };
         Ok(json!({
             "label": self.label,
@@ -124,9 +112,7 @@ async fn aggregate(query: laravel::db::Builder) -> laravel::Result<Value> {
     let value = record.0.get("aggregate").cloned().unwrap_or(Value::Null);
     Ok(match value {
         Value::Null => json!(0),
-        Value::String(text) => text
-            .parse::<f64>()
-            .map_or(Value::String(text), |number| json!(number)),
+        Value::String(text) => text.parse::<f64>().map_or(Value::String(text), |number| json!(number)),
         other => other,
     })
 }

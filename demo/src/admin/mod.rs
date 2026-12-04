@@ -28,9 +28,7 @@ pub fn panel() -> Panel {
             Stat::sum("Units in stock", "products", "stock")
                 .color("info")
                 .icon("archive-box"),
-            Stat::count("Customers", "customers")
-                .color("warning")
-                .icon("users"),
+            Stat::count("Customers", "customers").color("warning").icon("users"),
         ])
         .build()
 }

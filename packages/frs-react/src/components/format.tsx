@@ -1,4 +1,4 @@
-import type { Column } from '../types';
+import type { Column, RecordData } from '../types';
 import { Icon } from './Icon';
 import { badgeClasses, isColor } from './theme';
 
@@ -46,4 +46,9 @@ export function CellValue({ column, value }: { column: Column; value: unknown })
 function formatDate(value: string, options: Intl.DateTimeFormatOptions): string {
     const date = new Date(value.includes('T') || value.length <= 10 ? value : value.replace(' ', 'T'));
     return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(undefined, options).format(date);
+}
+
+/** Read `category.name` from `{ category: { name } }`. */
+export function get(record: RecordData, path: string): unknown {
+    return path.split('.').reduce<unknown>((value, key) => (value && typeof value === 'object' ? (value as RecordData)[key] : undefined), record);
 }

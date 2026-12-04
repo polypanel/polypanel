@@ -13,10 +13,7 @@ pub fn configure() -> ApplicationBuilder {
             ("APP_ENV", "testing"),
             ("APP_DEBUG", "true"),
             ("DB_CONNECTION", "sqlite"),
-            (
-                "DATABASE_URL",
-                "sqlite://storage/app/testing.sqlite?mode=rwc",
-            ),
+            ("DATABASE_URL", "sqlite://storage/app/testing.sqlite?mode=rwc"),
             ("BCRYPT_ROUNDS", "4"),
             ("BROADCAST_CONNECTION", "discard"),
             ("CACHE_STORE", "memory"),

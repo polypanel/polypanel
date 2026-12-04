@@ -32,9 +32,7 @@ impl Resource for CategoryResource {
                 .unique()
                 .helper_text("Used in storefront URLs."),
             Textarea::make("description").column_span_full(),
-            Toggle::make("is_visible")
-                .label("Visible to customers")
-                .default(true),
+            Toggle::make("is_visible").label("Visible to customers").default(true),
         ])
     }
 

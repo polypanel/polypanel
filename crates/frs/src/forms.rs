@@ -4,6 +4,8 @@ use laravel::validation::{DatabaseRules as _, Rule, Rules};
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::relationships::OptionsSource;
+
 /// The kind of input a [`Field`] renders as, which also decides how its submitted value is cast.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -52,7 +54,10 @@ pub struct Field {
     #[serde(skip_serializing_if = "Option::is_none")]
     helper_text: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    options: Vec<SelectOption>,
+    pub(crate) options: Vec<SelectOption>,
+    #[serde(skip)]
+    pub(crate) relationship: Option<OptionsSource>,
+    numeric_options: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) default: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -91,6 +96,8 @@ impl Field {
             placeholder: None,
             helper_text: None,
             options: Vec::new(),
+            relationship: None,
+            numeric_options: false,
             default: None,
             min_length: None,
             max_length: None,
@@ -231,18 +238,44 @@ impl Field {
     }
 
     #[must_use]
-    pub fn options<V: Into<String>, L: Into<String>>(
-        mut self,
-        list: impl IntoIterator<Item = (V, L)>,
-    ) -> Self {
+    pub fn options<V: Into<String>, L: Into<String>>(mut self, list: impl IntoIterator<Item = (V, L)>) -> Self {
         self.options = options(list);
         self
     }
 
+    /// Load the options from another table, as `Select::make("category_id").relationship("categories", "name")`.
+    /// Values are integer keys; call [`string_keys`](Self::string_keys) for UUIDs or other text keys.
+    #[must_use]
+    pub fn relationship(mut self, table: impl Into<String>, title: impl Into<String>) -> Self {
+        self.relationship = Some(OptionsSource::new(table, title));
+        self.numeric_options = true;
+        self
+    }
+
+    /// The related table's key column, when it isn't `id`.
+    #[must_use]
+    pub fn relationship_key(mut self, column: impl Into<String>) -> Self {
+        if let Some(source) = &mut self.relationship {
+            source.key = column.into();
+        }
+        self
+    }
+
+    #[must_use]
+    pub fn string_keys(mut self) -> Self {
+        if let Some(source) = &mut self.relationship {
+            source.numeric_keys = false;
+        }
+        self.numeric_options = false;
+        self
+    }
+
+    pub(crate) fn has_numeric_options(&self) -> bool {
+        self.numeric_options
+    }
+
     pub(crate) fn resolved_label(&self) -> String {
-        self.label
-            .clone()
-            .unwrap_or_else(|| crate::headline(&self.name))
+        self.label.clone().unwrap_or_else(|| crate::headline(&self.name))
     }
 
     pub(crate) fn rules(&self, table: &str, ignore_id: Option<&Value>) -> Vec<Rule> {
@@ -254,10 +287,16 @@ impl Field {
             FieldKind::Email => rules.push(Rule::email()),
             FieldKind::Date => rules.push(Rule::date()),
             FieldKind::DateTime => rules.push(Rule::datetime()),
+            FieldKind::Select if self.relationship.is_some() => {
+                let source = self.relationship.as_ref().expect("checked above");
+                rules.push(if source.numeric_keys {
+                    Rule::exists_in::<i64>(source.table.clone(), source.key.clone()).into()
+                } else {
+                    Rule::exists_in::<String>(source.table.clone(), source.key.clone()).into()
+                });
+            }
             FieldKind::Select if !self.options.is_empty() => {
-                rules.push(Rule::one_of(
-                    self.options.iter().map(|option| option.value.clone()),
-                ));
+                rules.push(Rule::one_of(self.options.iter().map(|option| option.value.clone())));
             }
             _ => {}
         }
@@ -398,24 +437,22 @@ impl Form {
             .filter(move |field| !(editing && field.hidden_on_edit))
     }
 
-    pub(crate) fn to_json(&self, editing: bool) -> Value {
-        let fields: Vec<Value> = self
-            .visible(editing)
-            .map(|field| {
-                let mut value = serde_json::to_value(field).unwrap_or(Value::Null);
-                value["label"] = json!(field.resolved_label());
-                value
-            })
-            .collect();
-        json!({ "columns": self.columns, "fields": fields })
+    pub(crate) async fn to_json(&self, editing: bool) -> laravel::Result<Value> {
+        let mut fields = Vec::new();
+        for field in self.visible(editing) {
+            let mut value = serde_json::to_value(field)?;
+            value["label"] = json!(field.resolved_label());
+            if let Some(source) = &field.relationship {
+                value["options"] = serde_json::to_value(source.load().await?)?;
+            }
+            fields.push(value);
+        }
+        Ok(json!({ "columns": self.columns, "fields": fields }))
     }
 
     pub(crate) fn rules(&self, table: &str, editing: Option<&Value>) -> Rules {
         let mut rules = Rules::new();
-        for field in self
-            .visible(editing.is_some())
-            .filter(|field| field.dehydrated)
-        {
+        for field in self.visible(editing.is_some()).filter(|field| field.dehydrated) {
             rules = rules
                 .field(field.name.clone(), field.rules(table, editing))
                 .label(field.name.clone(), field.resolved_label().to_lowercase());

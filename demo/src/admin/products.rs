@@ -2,11 +2,7 @@ use frs::prelude::*;
 
 pub struct ProductResource;
 
-const STATUSES: [(&str, &str); 3] = [
-    ("draft", "Draft"),
-    ("published", "Published"),
-    ("archived", "Archived"),
-];
+const STATUSES: [(&str, &str); 3] = [("draft", "Draft"), ("published", "Published"), ("archived", "Archived")];
 
 impl Resource for ProductResource {
     fn model_table(&self) -> &str {
@@ -25,14 +21,17 @@ impl Resource for ProductResource {
         Some("name")
     }
 
+    fn relations(&self) -> Vec<BelongsTo> {
+        vec![BelongsTo::make("category", "categories")]
+    }
+
     fn form(&self, form: Form) -> Form {
         form.columns(2).schema([
             TextInput::make("name").required().max_length(255),
-            TextInput::make("sku")
-                .label("SKU")
-                .required()
-                .max_length(64)
-                .unique(),
+            TextInput::make("sku").label("SKU").required().max_length(64).unique(),
+            Select::make("category_id")
+                .label("Category")
+                .relationship("categories", "name"),
             Textarea::make("description").column_span_full(),
             TextInput::make("price")
                 .numeric()
@@ -40,15 +39,8 @@ impl Resource for ProductResource {
                 .min_value(0.0)
                 .step(0.01)
                 .prefix("$"),
-            TextInput::make("stock")
-                .numeric()
-                .required()
-                .min_value(0.0)
-                .default(0),
-            Select::make("status")
-                .options(STATUSES)
-                .required()
-                .default("draft"),
+            TextInput::make("stock").numeric().required().min_value(0.0).default(0),
+            Select::make("status").options(STATUSES).required().default("draft"),
             DatePicker::make("published_at").label("Publish date"),
             Toggle::make("is_featured")
                 .label("Featured")
@@ -59,18 +51,15 @@ impl Resource for ProductResource {
     fn table(&self, table: Table) -> Table {
         table
             .columns([
-                TextColumn::make("name")
+                TextColumn::make("name").searchable().sortable().description("sku"),
+                TextColumn::make("category.name")
+                    .label("Category")
                     .searchable()
-                    .sortable()
-                    .description("sku"),
+                    .sortable(),
                 TextColumn::make("price").money("USD").sortable(),
                 TextColumn::make("stock").numeric(0).sortable(),
                 TextColumn::make("status")
-                    .colors([
-                        ("draft", "gray"),
-                        ("published", "success"),
-                        ("archived", "danger"),
-                    ])
+                    .colors([("draft", "gray"), ("published", "success"), ("archived", "danger")])
                     .sortable(),
                 IconColumn::make("is_featured").label("Featured").boolean(),
                 TextColumn::make("published_at")
@@ -81,6 +70,9 @@ impl Resource for ProductResource {
             ])
             .filters([
                 SelectFilter::make("status").options(STATUSES),
+                SelectFilter::make("category_id")
+                    .label("Category")
+                    .relationship("categories", "name"),
                 TernaryFilter::make("is_featured").label("Featured"),
             ])
             .default_sort("name", false)

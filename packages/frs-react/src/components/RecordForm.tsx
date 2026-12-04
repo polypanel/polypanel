@@ -110,7 +110,7 @@ function FieldInput({ field, value, error, onChange }: FieldProps) {
             break;
         case 'select':
             control = (
-                <select {...common} value={text} onChange={(event) => onChange(event.target.value || null)} className={`${inputClasses} ${invalid}`}>
+                <select {...common} value={text} onChange={(event) => onChange(event.target.value === '' ? null : field.numericOptions ? Number(event.target.value) : event.target.value)} className={`${inputClasses} ${invalid}`}>
                     <option value="">Select an option</option>
                     {field.options?.map((option) => (
                         <option key={option.value} value={option.value}>

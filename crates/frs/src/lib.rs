@@ -17,7 +17,9 @@
 pub mod forms;
 pub mod handlers;
 pub mod panel;
+mod query;
 pub mod record;
+pub mod relationships;
 pub mod resource;
 pub mod tables;
 pub mod widgets;
@@ -34,14 +36,12 @@ pub use resource::Resource;
 pub mod prelude {
     pub use crate::FrsServiceProvider;
     pub use crate::forms::{
-        DatePicker, DateTimePicker, Field, FieldKind, Form, Select, TextInput, TextInputExt as _,
-        Textarea, Toggle,
+        DatePicker, DateTimePicker, Field, FieldKind, Form, Select, TextInput, TextInputExt as _, Textarea, Toggle,
     };
     pub use crate::panel::Panel;
+    pub use crate::relationships::BelongsTo;
     pub use crate::resource::Resource;
-    pub use crate::tables::{
-        Column, Filter, IconColumn, SelectFilter, Table, TernaryFilter, TextColumn,
-    };
+    pub use crate::tables::{Column, Filter, IconColumn, SelectFilter, Table, TernaryFilter, TextColumn};
     pub use crate::widgets::Stat;
 }
 

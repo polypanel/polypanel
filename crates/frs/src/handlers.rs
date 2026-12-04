@@ -3,16 +3,17 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use laravel::db::{Condition, Value as DbValue, col};
+use laravel::db::{Value as DbValue, col};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::{Map, Value, json};
 
 use crate::forms::{FieldKind, Form};
 use crate::panel::Panel;
+use crate::query::{self, ListRequest};
 use crate::record::{self, Record};
 use crate::resource::Resource;
-use crate::tables::{FilterKind, Table};
+use crate::tables::Table;
 
 #[laravel::query]
 #[derive(serde::Serialize)]
@@ -50,10 +51,7 @@ fn resource_props(panel: &Panel, resource: &dyn Resource) -> Value {
 }
 
 fn notify(message: impl Into<String>) -> laravel::Result<()> {
-    inertia::flash(
-        "frs",
-        json!({ "type": "success", "message": message.into() }),
-    )
+    inertia::flash("frs", json!({ "type": "success", "message": message.into() }))
 }
 
 /// `GET /{panel}`: the dashboard with the panel's stat widgets.
@@ -80,66 +78,16 @@ pub async fn index(
 ) -> laravel::Result<Page> {
     let resource = find(&panel, &slug)?;
     let table = resource.table(Table::make());
-    let key = resource.primary_key().to_owned();
 
-    let mut builder = record::table(resource.model_table());
-
-    let search = query.search.trim();
-    if !search.is_empty() {
-        let matches = table
-            .columns
-            .iter()
-            .filter(|column| column.searchable)
-            .map(|column| col(column.name.clone()).contains(search))
-            .reduce(|left, right| left | right);
-        if let Some(matches) = matches {
-            builder = builder.filter(matches);
-        }
-    }
-
-    for filter in &table.filters {
-        let Some(value) = query
-            .filters
-            .get(&filter.name)
-            .filter(|value| !value.is_empty())
-        else {
-            continue;
-        };
-        let condition: Condition = match &filter.kind {
-            FilterKind::Select { .. } => col(filter.column.clone()).eq(value.clone()),
-            FilterKind::Ternary => col(filter.column.clone()).eq(value == "true" || value == "1"),
-        };
-        builder = builder.filter(condition);
-    }
-
-    let requested = query
-        .sort
-        .as_deref()
-        .filter(|sort| {
-            table
-                .columns
-                .iter()
-                .any(|column| column.sortable && column.name == *sort)
-        })
-        .map(|sort| (sort.to_owned(), query.direction.as_deref() == Some("desc")));
-    let (sort, descending) = requested
-        .or_else(|| table.default_sort.clone())
-        .unwrap_or_else(|| (key.clone(), true));
-    builder = builder.order_by(if descending {
-        col(sort.clone()).desc()
-    } else {
-        col(sort.clone()).asc()
-    });
-
-    let mut columns = vec![key.clone()];
-    for column in &table.columns {
-        for name in std::iter::once(column.name.as_str()).chain(column.extra_columns()) {
-            if !columns.iter().any(|existing| existing == name) {
-                columns.push(name.to_owned());
-            }
-        }
-    }
-    builder = builder.select(columns);
+    let request = ListRequest {
+        search: &query.search,
+        sort: query
+            .sort
+            .clone()
+            .map(|sort| (sort, query.direction.as_deref() == Some("desc"))),
+        filters: &query.filters,
+    };
+    let (builder, (sort, descending)) = query::build(resource.as_ref(), &table, &request);
 
     let per_page = query
         .per_page
@@ -158,6 +106,7 @@ pub async fn index(
         for row in rows {
             if let Value::Object(map) = row {
                 let mut record = Record(std::mem::take(map));
+                query::rename(&mut record);
                 record::coerce_booleans(&mut record, booleans.iter().copied());
                 *map = record.0;
             }
@@ -169,7 +118,7 @@ pub async fn index(
         props! {
             panel => panel.shell(Some(&slug)),
             resource => resource_props(&panel, resource.as_ref()),
-            table => table.to_json(),
+            table => table.to_json().await?,
             records,
             query => json!({
                 "search": query.search,
@@ -192,10 +141,7 @@ pub async fn create(panel: Inject<Panel>, Params(slug): Params<String>) -> larav
 
     let mut defaults = Map::new();
     for field in form.visible(false) {
-        defaults.insert(
-            field.name.clone(),
-            field.default.clone().unwrap_or(Value::Null),
-        );
+        defaults.insert(field.name.clone(), field.default.clone().unwrap_or(Value::Null));
     }
 
     Ok(inertia::render(
@@ -203,33 +149,25 @@ pub async fn create(panel: Inject<Panel>, Params(slug): Params<String>) -> larav
         props! {
             panel => panel.shell(Some(&slug)),
             resource => resource_props(&panel, resource.as_ref()),
-            form => form.to_json(false),
+            form => form.to_json(false).await?,
             record => defaults,
         },
     ))
 }
 
 /// `POST /{panel}/{resource}`
-pub async fn store(
-    panel: Inject<Panel>,
-    Params(slug): Params<String>,
-    request: Request,
-) -> laravel::Result<Redirect> {
+pub async fn store(panel: Inject<Panel>, Params(slug): Params<String>, request: Request) -> laravel::Result<Redirect> {
     let resource = find(&panel, &slug)?;
     if !resource.can_create() {
         return Err(laravel::abort(403));
     }
     let form = resource.form(Form::make());
     let input: Map<String, Value> = request.parse()?;
-    form.rules(resource.model_table(), None)
-        .validate(&input)
-        .await?;
+    form.rules(resource.model_table(), None).validate(&input).await?;
 
     let mut values = record::values(form.visible(false), &input, false).await?;
     if resource.timestamps() {
-        values = values
-            .set("created_at", record::now())
-            .set("updated_at", record::now());
+        values = values.set("created_at", record::now()).set("updated_at", record::now());
     }
     record::table(resource.model_table()).insert(values).await?;
 
@@ -238,10 +176,7 @@ pub async fn store(
 }
 
 /// `GET /{panel}/{resource}/{record}/edit`
-pub async fn edit(
-    panel: Inject<Panel>,
-    Params((slug, id)): Params<(String, String)>,
-) -> laravel::Result<Page> {
+pub async fn edit(panel: Inject<Panel>, Params((slug, id)): Params<(String, String)>) -> laravel::Result<Page> {
     let resource = find(&panel, &slug)?;
     if !resource.can_edit() {
         return Err(laravel::abort(403));
@@ -269,10 +204,7 @@ pub async fn edit(
         .map(str::to_owned);
 
     let mut values = Map::new();
-    values.insert(
-        key.to_owned(),
-        record.0.get(key).cloned().unwrap_or(Value::Null),
-    );
+    values.insert(key.to_owned(), record.0.get(key).cloned().unwrap_or(Value::Null));
     for field in form.visible(true) {
         let value = match field.kind() {
             FieldKind::Password => Value::Null,
@@ -286,7 +218,7 @@ pub async fn edit(
         props! {
             panel => panel.shell(Some(&slug)),
             resource => resource_props(&panel, resource.as_ref()),
-            form => form.to_json(true),
+            form => form.to_json(true).await?,
             record => values,
             recordTitle => title,
             recordUrl => panel.url(&[&slug, &id]),
@@ -328,10 +260,7 @@ pub async fn update(
 }
 
 /// `DELETE /{panel}/{resource}/{record}`
-pub async fn destroy(
-    panel: Inject<Panel>,
-    Params((slug, id)): Params<(String, String)>,
-) -> laravel::Result<Redirect> {
+pub async fn destroy(panel: Inject<Panel>, Params((slug, id)): Params<(String, String)>) -> laravel::Result<Redirect> {
     let resource = find(&panel, &slug)?;
     if !resource.can_delete() {
         return Err(laravel::abort(403));

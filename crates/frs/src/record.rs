@@ -29,9 +29,7 @@ fn decode(row: &AnyRow, name: &str) -> Value {
         return value.map_or(Value::Null, Value::from);
     }
     if let Ok(value) = row.try_get::<Option<f64>>(name) {
-        return value
-            .and_then(Number::from_f64)
-            .map_or(Value::Null, Value::Number);
+        return value.and_then(Number::from_f64).map_or(Value::Null, Value::Number);
     }
     if let Ok(value) = row.try_get::<Option<bool>>(name) {
         return value.map_or(Value::Null, Value::Bool);
@@ -45,10 +43,7 @@ fn decode(row: &AnyRow, name: &str) -> Value {
     if let Ok(value) = row.try_get::<Option<laravel::numeric::Decimal>>(name) {
         return value.map_or(Value::Null, |value| Value::String(value.to_string()));
     }
-    row.try_get::<Option<Value>>(name)
-        .ok()
-        .flatten()
-        .unwrap_or(Value::Null)
+    row.try_get::<Option<Value>>(name).ok().flatten().unwrap_or(Value::Null)
 }
 
 /// Turn databases that store booleans as integers (SQLite, MySQL) into JSON booleans.
@@ -91,6 +86,7 @@ pub(crate) async fn values(
         let submitted = input.get(field.name()).cloned().unwrap_or(Value::Null);
         let value = match field.kind() {
             FieldKind::Number => number(&submitted),
+            FieldKind::Select if field.has_numeric_options() => number(&submitted),
             FieldKind::Toggle => DbValue::Boolean(Some(truthy(&submitted))),
             FieldKind::Password => match text(&submitted) {
                 Some(password) => {

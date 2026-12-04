@@ -4,6 +4,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::forms::{SelectOption, options};
+use crate::relationships::OptionsSource;
 
 /// How the React table formats a column's value.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -99,10 +100,7 @@ impl Column {
 
     /// Color badges by value, as in `.colors([("draft", "gray"), ("published", "success")])`.
     #[must_use]
-    pub fn colors<V: Into<String>, C: Into<String>>(
-        mut self,
-        colors: impl IntoIterator<Item = (V, C)>,
-    ) -> Self {
+    pub fn colors<V: Into<String>, C: Into<String>>(mut self, colors: impl IntoIterator<Item = (V, C)>) -> Self {
         self.format = ColumnFormat::Badge {
             colors: colors
                 .into_iter()
@@ -149,9 +147,7 @@ impl Column {
     }
 
     pub(crate) fn resolved_label(&self) -> String {
-        self.label
-            .clone()
-            .unwrap_or_else(|| crate::headline(&self.name))
+        self.label.clone().unwrap_or_else(|| crate::headline(&self.name))
     }
 
     pub(crate) fn extra_columns(&self) -> impl Iterator<Item = &str> {
@@ -190,6 +186,8 @@ pub struct Filter {
     label: Option<String>,
     #[serde(flatten)]
     pub(crate) kind: FilterKind,
+    #[serde(skip)]
+    relationship: Option<OptionsSource>,
 }
 
 impl Filter {
@@ -200,6 +198,7 @@ impl Filter {
             name,
             label: None,
             kind,
+            relationship: None,
         }
     }
 
@@ -217,20 +216,26 @@ impl Filter {
     }
 
     #[must_use]
-    pub fn options<V: Into<String>, L: Into<String>>(
-        mut self,
-        list: impl IntoIterator<Item = (V, L)>,
-    ) -> Self {
+    pub fn options<V: Into<String>, L: Into<String>>(mut self, list: impl IntoIterator<Item = (V, L)>) -> Self {
         if let FilterKind::Select { options: existing } = &mut self.kind {
             *existing = options(list);
         }
         self
     }
 
+    /// Load the options from another table, as `SelectFilter::make("category_id").relationship("categories", "name")`.
+    #[must_use]
+    pub fn relationship(mut self, table: impl Into<String>, title: impl Into<String>) -> Self {
+        self.relationship = Some(OptionsSource::new(table, title));
+        self
+    }
+
+    pub(crate) fn has_relationship(&self) -> bool {
+        self.relationship.is_some()
+    }
+
     pub(crate) fn resolved_label(&self) -> String {
-        self.label
-            .clone()
-            .unwrap_or_else(|| crate::headline(&self.name))
+        self.label.clone().unwrap_or_else(|| crate::headline(&self.name))
     }
 }
 
@@ -238,12 +243,7 @@ pub struct SelectFilter;
 
 impl SelectFilter {
     pub fn make(name: impl Into<String>) -> Filter {
-        Filter::new(
-            name,
-            FilterKind::Select {
-                options: Vec::new(),
-            },
-        )
+        Filter::new(name, FilterKind::Select { options: Vec::new() })
     }
 }
 
@@ -322,7 +322,7 @@ impl Table {
         self
     }
 
-    pub(crate) fn to_json(&self) -> Value {
+    pub(crate) async fn to_json(&self) -> laravel::Result<Value> {
         let columns: Vec<Value> = self
             .columns
             .iter()
@@ -332,22 +332,22 @@ impl Table {
                 value
             })
             .collect();
-        let filters: Vec<Value> = self
-            .filters
-            .iter()
-            .map(|filter| {
-                let mut value = serde_json::to_value(filter).unwrap_or(Value::Null);
-                value["label"] = json!(filter.resolved_label());
-                value
-            })
-            .collect();
-        json!({
+        let mut filters = Vec::new();
+        for filter in &self.filters {
+            let mut value = serde_json::to_value(filter)?;
+            value["label"] = json!(filter.resolved_label());
+            if let Some(source) = &filter.relationship {
+                value["options"] = serde_json::to_value(source.load().await?)?;
+            }
+            filters.push(value);
+        }
+        Ok(json!({
             "columns": columns,
             "filters": filters,
             "searchable": self.columns.iter().any(|column| column.searchable),
             "perPageOptions": self.per_page_options,
             "bulkDelete": self.bulk_delete,
             "striped": self.striped,
-        })
+        }))
     }
 }

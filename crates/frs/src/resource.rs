@@ -1,6 +1,7 @@
 //! The `Resource` trait: one database table managed through a list, create, and edit page.
 
 use crate::forms::Form;
+use crate::relationships::BelongsTo;
 use crate::tables::Table;
 
 /// A table that a panel manages. Implement [`form`](Self::form) and [`table`](Self::table); every
@@ -38,6 +39,11 @@ pub trait Resource: Send + Sync + 'static {
     fn form(&self, form: Form) -> Form;
 
     fn table(&self, table: Table) -> Table;
+
+    /// Relationships that table columns may read through, as `category.name`.
+    fn relations(&self) -> Vec<BelongsTo> {
+        Vec::new()
+    }
 
     /// The URL segment, such as `products` in `/admin/products`.
     fn slug(&self) -> String {

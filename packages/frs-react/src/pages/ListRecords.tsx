@@ -2,7 +2,7 @@ import { Link, router } from '@inertiajs/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Button, ButtonLink } from '../components/Button';
-import { CellValue } from '../components/format';
+import { CellValue, get } from '../components/format';
 import { Icon } from '../components/Icon';
 import { Layout } from '../components/Layout';
 import { ConfirmModal } from '../components/Modal';
@@ -93,7 +93,7 @@ export default function ListRecords({ panel, resource, table, records, query }: 
     }
 
     function title(record: RecordData): string {
-        return String(record[table.columns[0]?.name ?? key] ?? record[key]);
+        return String(get(record, table.columns[0]?.name ?? key) ?? record[key]);
     }
 
     return (
@@ -291,10 +291,10 @@ export default function ListRecords({ panel, resource, table, records, query }: 
                                         {columns.map((column) => (
                                             <td key={column.name} className="px-4 py-3 whitespace-nowrap text-gray-700">
                                                 <div className="text-gray-950">
-                                                    <CellValue column={column} value={record[column.name]} />
+                                                    <CellValue column={column} value={get(record, column.name)} />
                                                 </div>
                                                 {column.description && (
-                                                    <div className="text-xs text-gray-500">{String(record[column.description] ?? '')}</div>
+                                                    <div className="text-xs text-gray-500">{String(get(record, column.description) ?? '')}</div>
                                                 )}
                                             </td>
                                         ))}

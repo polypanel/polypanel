@@ -55,9 +55,7 @@ async fn the_list_page_searches_filters_and_ignores_unknown_sorts(app: Applicati
 #[laravel::test]
 async fn unknown_resources_are_not_found(app: Application) {
     app.get("/admin/nothing").await.assert_not_found();
-    app.get("/admin/products/999999/edit")
-        .await
-        .assert_not_found();
+    app.get("/admin/products/999999/edit").await.assert_not_found();
 }
 
 #[laravel::test]
@@ -154,4 +152,57 @@ async fn records_can_be_deleted_one_at_a_time_or_in_bulk(app: Application) {
         .await
         .assert_redirect_to("/admin/products");
     app.assert_database_count("products", 2).await;
+}
+
+#[laravel::test]
+async fn related_columns_are_joined_searched_sorted_and_filtered(app: Application) {
+    app.get("/admin/products?sort=category.name&direction=desc")
+        .await
+        .assert_inertia()
+        .equals("records.data.0.category.name", "Monitors")
+        .has_count("table.filters.1.options", 3)
+        .equals("table.filters.1.options.0.label", "Keyboards");
+
+    app.get("/admin/products?search=mice")
+        .await
+        .assert_inertia()
+        .equals("records.total", 2);
+
+    let page = app.get("/admin/categories?search=monitors").await;
+    let monitors = page.assert_inertia().prop("records.data.0.id").cloned().unwrap();
+
+    app.get(format!("/admin/products?filters[category_id]={monitors}"))
+        .await
+        .assert_inertia()
+        .equals("records.total", 1)
+        .equals("records.data.0.sku", "MN-003");
+}
+
+#[laravel::test]
+async fn relationship_selects_load_options_and_validate_keys(app: Application) {
+    app.get("/admin/products/create")
+        .await
+        .assert_inertia()
+        .equals("form.fields.2.name", "category_id")
+        .equals("form.fields.2.numericOptions", true)
+        .has_count("form.fields.2.options", 3);
+
+    let page = app.get("/admin/categories?search=mice").await;
+    let mice = page.assert_inertia().prop("records.data.0.id").cloned().unwrap();
+
+    app.post("/admin/products")
+        .from("/admin/products/create")
+        .json(json!({ "name": "Trackball", "sku": "TB-1", "category_id": 999999, "price": 1, "stock": 1, "status": "draft" }))
+        .header("X-Inertia", "true")
+        .header("Accept", INERTIA_ACCEPT)
+        .await
+        .assert_redirect_back_with_errors(&["category_id"]);
+
+    app.post("/admin/products")
+        .json(json!({ "name": "Trackball", "sku": "TB-1", "category_id": mice, "price": 1, "stock": 1, "status": "draft" }))
+        .await
+        .assert_redirect_to("/admin/products");
+
+    app.assert_database_has("products", json!({ "sku": "TB-1", "category_id": mice }))
+        .await;
 }

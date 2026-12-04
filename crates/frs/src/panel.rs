@@ -66,10 +66,7 @@ impl Panel {
     }
 
     pub fn resource(&self, slug: &str) -> Option<&Arc<dyn Resource>> {
-        self.inner
-            .resources
-            .iter()
-            .find(|resource| resource.slug() == slug)
+        self.inner.resources.iter().find(|resource| resource.slug() == slug)
     }
 
     pub(crate) fn url(&self, segments: &[&str]) -> String {

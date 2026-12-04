@@ -73,6 +73,7 @@ export type Field = {
     placeholder?: string;
     helperText?: string;
     options?: SelectOption[];
+    numericOptions: boolean;
     minLength?: number;
     maxLength?: number;
     min?: number;
