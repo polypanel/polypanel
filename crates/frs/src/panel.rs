@@ -4,6 +4,10 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
+use laravel::auth::Authenticatable;
+use laravel::prelude::Request;
+
+use crate::auth::{UserLoader, Viewer};
 use crate::resource::Resource;
 use crate::widgets::Stat;
 
@@ -19,6 +23,7 @@ struct PanelInner {
     brand_name: String,
     primary_color: String,
     authenticated: bool,
+    user: Option<UserLoader>,
     resources: Vec<Arc<dyn Resource>>,
     widgets: Vec<Stat>,
 }
@@ -38,6 +43,7 @@ impl Panel {
                 brand_name: "Admin".into(),
                 primary_color: "amber".into(),
                 authenticated: false,
+                user: None,
                 resources: Vec::new(),
                 widgets: Vec::new(),
             },
@@ -78,9 +84,23 @@ impl Panel {
         url
     }
 
-    /// The props every panel page receives: branding and navigation.
-    pub(crate) fn shell(&self, active: Option<&str>) -> Value {
-        let mut resources: Vec<&Arc<dyn Resource>> = self.inner.resources.iter().collect();
+    /// The user viewing the panel, read with the type given to [`PanelBuilder::user`].
+    pub async fn viewer(&self, request: &Request) -> laravel::Result<Viewer> {
+        match &self.inner.user {
+            Some(loader) => loader.load(request).await,
+            None => Ok(Viewer::default()),
+        }
+    }
+
+    /// The props every panel page receives: branding, and navigation to the resources `viewer`
+    /// may list.
+    pub(crate) fn shell(&self, active: Option<&str>, viewer: &Viewer) -> Value {
+        let mut resources: Vec<&Arc<dyn Resource>> = self
+            .inner
+            .resources
+            .iter()
+            .filter(|resource| resource.can_view_any(viewer))
+            .collect();
         resources.sort_by_key(|resource| {
             (
                 resource.navigation_group().map(str::to_owned),
@@ -138,6 +158,14 @@ impl PanelBuilder {
     #[must_use]
     pub fn primary_color(mut self, color: impl Into<String>) -> Self {
         self.inner.primary_color = color.into();
+        self
+    }
+
+    /// The application's user type, which resources read from [`Viewer::user`] in their
+    /// authorization checks and hooks.
+    #[must_use]
+    pub fn user<U: Authenticatable + Send + Sync + 'static>(mut self) -> Self {
+        self.inner.user = Some(UserLoader::of::<U>());
         self
     }
 

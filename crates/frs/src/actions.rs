@@ -24,6 +24,7 @@ use std::sync::Arc;
 use laravel::db::{Builder, col};
 use serde_json::{Map, Value, json};
 
+use crate::auth::Viewer;
 use crate::forms::{Field, Form};
 use crate::record;
 
@@ -48,9 +49,15 @@ pub struct ActionContext {
     record: Option<Map<String, Value>>,
     ids: Vec<Value>,
     data: Map<String, Value>,
+    viewer: Viewer,
 }
 
 impl ActionContext {
+    /// The user who ran the action.
+    pub fn viewer(&self) -> &Viewer {
+        &self.viewer
+    }
+
     /// The record a row or view page action runs on.
     pub fn record(&self) -> Option<&Map<String, Value>> {
         self.record.as_ref()
@@ -262,6 +269,7 @@ impl Action {
         record: Option<Map<String, Value>>,
         ids: Vec<Value>,
         data: Map<String, Value>,
+        viewer: Viewer,
     ) -> laravel::Result<()> {
         let Some(handler) = &self.handler else {
             return Ok(());
@@ -272,6 +280,7 @@ impl Action {
             record,
             ids,
             data,
+            viewer,
         })
         .await
     }

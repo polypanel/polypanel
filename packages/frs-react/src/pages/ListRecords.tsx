@@ -290,6 +290,11 @@ export default function ListRecords({ panel, resource, table, records, query }: 
                             )}
                             {records.data.map((record, index) => {
                                 const id = record[key];
+                                const can = (record._can as { view: boolean; edit: boolean; delete: boolean } | undefined) ?? {
+                                    view: resource.canView,
+                                    edit: resource.canEdit,
+                                    delete: resource.canDelete,
+                                };
                                 return (
                                     <tr
                                         key={String(id)}
@@ -318,7 +323,7 @@ export default function ListRecords({ panel, resource, table, records, query }: 
                                         ))}
                                         <td className="px-4 py-3 text-right whitespace-nowrap">
                                             <div className="inline-flex items-center gap-3">
-                                                {resource.canView && (
+                                                {can.view && (
                                                     <Link
                                                         href={`${resource.url}/${String(id)}`}
                                                         className="inline-flex items-center gap-1 font-medium text-gray-500 hover:text-gray-700"
@@ -327,7 +332,7 @@ export default function ListRecords({ panel, resource, table, records, query }: 
                                                         View
                                                     </Link>
                                                 )}
-                                                {resource.canEdit && (
+                                                {can.edit && (
                                                     <Link
                                                         href={`${resource.url}/${String(id)}/edit`}
                                                         className="inline-flex items-center gap-1 font-medium text-(--frs-primary-600) hover:text-(--frs-primary-700)"
@@ -336,7 +341,7 @@ export default function ListRecords({ panel, resource, table, records, query }: 
                                                         Edit
                                                     </Link>
                                                 )}
-                                                {resource.canDelete && (
+                                                {can.delete && (
                                                     <button
                                                         type="button"
                                                         onClick={() => setPendingDelete({ ids: [id], label: title(record) })}

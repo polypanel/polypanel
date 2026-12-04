@@ -1,5 +1,8 @@
 //! The `Resource` trait: one database table managed through a list, create, and edit page.
 
+use serde_json::{Map, Value};
+
+use crate::auth::{HookFuture, Viewer, done};
 use crate::forms::Form;
 use crate::infolists::Infolist;
 use crate::relationships::BelongsTo;
@@ -93,20 +96,59 @@ pub trait Resource: Send + Sync + 'static {
         0
     }
 
-    /// Whether records have a read-only view page.
-    fn can_view(&self) -> bool {
+    /// Whether `viewer` may see the list page and the resource in the navigation.
+    fn can_view_any(&self, _viewer: &Viewer) -> bool {
         true
     }
 
-    fn can_create(&self) -> bool {
+    fn can_create(&self, _viewer: &Viewer) -> bool {
         true
     }
 
-    fn can_edit(&self) -> bool {
+    /// Whether `viewer` may open a record's view page. Return `false` for every record to leave
+    /// the resource without view pages.
+    ///
+    /// On the list page, `record` holds the table's columns and the primary key; on a record's
+    /// own pages, every column.
+    fn can_view(&self, _viewer: &Viewer, _record: &Map<String, Value>) -> bool {
         true
     }
 
-    fn can_delete(&self) -> bool {
+    /// Whether `viewer` may edit `record`. See [`can_view`](Self::can_view) for what `record` holds.
+    fn can_edit(&self, _viewer: &Viewer, _record: &Map<String, Value>) -> bool {
         true
+    }
+
+    /// Whether `viewer` may delete `record`, alone or in a bulk delete. See
+    /// [`can_view`](Self::can_view) for what `record` holds.
+    fn can_delete(&self, _viewer: &Viewer, _record: &Map<String, Value>) -> bool {
+        true
+    }
+
+    /// Change the validated input before a record is created, such as to set `user_id`. Keys
+    /// added here are saved too, even without a form field.
+    fn mutate_before_create(&self, _data: &mut Map<String, Value>, _viewer: &Viewer) {}
+
+    /// Change the validated input before `record` is updated. Keys added here are saved too.
+    fn mutate_before_save(&self, _data: &mut Map<String, Value>, _record: &Map<String, Value>, _viewer: &Viewer) {}
+
+    /// Runs after a record was created, with every column of the new record.
+    fn after_create<'a>(&'a self, _record: &'a Map<String, Value>, _viewer: &'a Viewer) -> HookFuture<'a> {
+        done()
+    }
+
+    /// Runs after a record was updated, with every column of the updated record.
+    fn after_save<'a>(&'a self, _record: &'a Map<String, Value>, _viewer: &'a Viewer) -> HookFuture<'a> {
+        done()
+    }
+
+    /// Runs before a record is deleted, alone or in a bulk delete. An error stops the delete.
+    fn before_delete<'a>(&'a self, _record: &'a Map<String, Value>, _viewer: &'a Viewer) -> HookFuture<'a> {
+        done()
+    }
+
+    /// Runs after a record was deleted, with the columns it had.
+    fn after_delete<'a>(&'a self, _record: &'a Map<String, Value>, _viewer: &'a Viewer) -> HookFuture<'a> {
+        done()
     }
 }

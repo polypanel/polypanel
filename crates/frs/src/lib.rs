@@ -15,6 +15,7 @@
 //! ```
 
 pub mod actions;
+pub mod auth;
 pub mod forms;
 pub mod handlers;
 pub mod infolists;
@@ -38,6 +39,7 @@ pub use resource::Resource;
 pub mod prelude {
     pub use crate::FrsServiceProvider;
     pub use crate::actions::{Action, ActionContext};
+    pub use crate::auth::{HookFuture, Viewer};
     pub use crate::forms::{
         Checkbox, CheckboxList, ColorPicker, DatePicker, DateTimePicker, Field, FieldKind, Fieldset, Form, Grid,
         Hidden, KeyValue, MarkdownEditor, Placeholder, Radio, Repeater, Section, Select, Tab, Tabs, TagsInput,

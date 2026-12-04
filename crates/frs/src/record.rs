@@ -167,3 +167,33 @@ pub(crate) fn decode_json<'a>(record: &mut Record, columns: impl IntoIterator<It
         }
     }
 }
+
+/// Add the keys a lifecycle hook put in `input`: those neither submitted nor a form field.
+pub(crate) fn extra_values(
+    mut values: Values,
+    input: &Map<String, Value>,
+    form: &crate::forms::Form,
+    submitted: &[String],
+) -> Values {
+    let fields: Vec<&str> = form.fields().iter().map(|field| field.name()).collect();
+    for (key, value) in input {
+        if !fields.contains(&key.as_str()) && !submitted.contains(key) {
+            values = values.set(key, cast(value));
+        }
+    }
+    values
+}
+
+/// A JSON value as a database value: lists and objects become JSON text.
+pub(crate) fn cast(value: &Value) -> DbValue<'static> {
+    match value {
+        Value::Null => DbValue::Text(None),
+        Value::Bool(flag) => DbValue::Boolean(Some(*flag)),
+        Value::Number(number) => match number.as_i64() {
+            Some(integer) => DbValue::BigInteger(Some(integer)),
+            None => DbValue::Double(number.as_f64()),
+        },
+        Value::String(text) => DbValue::Text(Some(Cow::Owned(text.clone()))),
+        other => DbValue::Text(Some(Cow::Owned(other.to_string()))),
+    }
+}

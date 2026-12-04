@@ -23,6 +23,11 @@ impl Resource for CustomerResource {
         Some("name")
     }
 
+    /// Active customers have to be deactivated before they can be deleted.
+    fn can_delete(&self, _viewer: &Viewer, record: &serde_json::Map<String, serde_json::Value>) -> bool {
+        record.get("is_active").and_then(serde_json::Value::as_bool) != Some(true)
+    }
+
     fn form(&self, form: Form) -> Form {
         form.columns(1).schema([Tabs::make("Customer").tabs([
             Tab::make("Profile").columns(2).schema([

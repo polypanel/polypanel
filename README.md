@@ -145,6 +145,20 @@ Application::configure().with_providers(|providers| {
         })
     ```
 
+- **Authorization**: give the panel your user type with `Panel::make().user::<User>()`, then
+  decide per viewer and per record with `can_view_any`, `can_create`, `can_view`, `can_edit`, and
+  `can_delete`. Buttons the viewer may not use are hidden, the routes answer 403, and bulk deletes
+  skip the records the viewer may not delete:
+
+    ```rust
+    fn can_delete(&self, viewer: &Viewer, record: &Map<String, Value>) -> bool {
+        viewer.user::<User>().is_some_and(|user| user.is_admin) && record["is_active"] == false
+    }
+    ```
+
+- **Lifecycle hooks**: `mutate_before_create` and `mutate_before_save` change the validated input
+  (keys they add are saved too), and `after_create`, `after_save`, `before_delete`, and
+  `after_delete` run async code with the record.
 - **Dashboard**: `Stat::count`, `Stat::sum`, and `Stat::avg` cards with optional conditions.
 - **Notifications**: success toasts through Inertia flash data.
 
@@ -182,7 +196,6 @@ validation, creating, editing, deleting, and bulk deleting.
 
 - Relationships: `Select::make("category_id").relationship("categories", "name")` and related
   columns.
-- Per-user authorization through policies.
 - File uploads and rich text.
 - More widgets (charts, recent records) and global search.
 - A `frs:install` command that writes the page stubs, and a published npm package.

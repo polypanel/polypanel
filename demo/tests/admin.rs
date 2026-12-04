@@ -1,3 +1,4 @@
+use app::models::User;
 use laravel::testing::prelude::*;
 
 /// What Inertia's client sends with each visit, so validation errors redirect back.
@@ -441,4 +442,68 @@ async fn bulk_and_header_actions_run_on_their_records(app: Application) {
         .json(json!({}))
         .await
         .assert_not_found();
+}
+
+#[laravel::test]
+async fn policies_decide_per_viewer_and_per_record(app: Application) {
+    // Guests can't add categories; signed-in users can.
+    app.get("/admin/categories")
+        .await
+        .assert_inertia()
+        .equals("resource.canCreate", false);
+    app.get("/admin/categories/create").await.assert_status(403);
+    app.post("/admin/categories")
+        .json(json!({ "name": "Speakers" }))
+        .await
+        .assert_status(403);
+
+    let user = User::factory().create().await.unwrap();
+    app.get("/admin/categories/create").acting_as(&user).await.assert_ok();
+
+    // Active customers can't be deleted, alone or in bulk.
+    app.get("/admin/customers?sort=name")
+        .await
+        .assert_inertia()
+        .equals("records.data.0.name", "Ahmed Hassan")
+        .equals("records.data.0._can.delete", false)
+        .equals("records.data.0._can.edit", true);
+
+    let page = app.get("/admin/customers?sort=name").await;
+    let inertia = page.assert_inertia();
+    let ids: Vec<serde_json::Value> = (0..3)
+        .map(|index| inertia.prop(&format!("records.data.{index}.id")).cloned().unwrap())
+        .collect();
+
+    app.delete(format!("/admin/customers/{}", ids[0]))
+        .await
+        .assert_status(403);
+
+    let inactive = ids[2].clone();
+    app.put(format!("/admin/customers/{inactive}"))
+        .json(json!({ "name": "Sara Ali", "email": "sara@example.com", "is_active": false }))
+        .await
+        .assert_redirect();
+    app.post("/admin/customers/bulk-delete")
+        .json(json!({ "ids": ids }))
+        .await
+        .assert_redirect();
+    app.assert_database_has("customers", json!({ "name": "Ahmed Hassan" }))
+        .await;
+    app.assert_database_missing("customers", json!({ "name": "Sara Ali" }))
+        .await;
+}
+
+#[laravel::test]
+async fn hooks_can_fill_in_input_before_saving(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    app.post("/admin/categories")
+        .acting_as(&user)
+        .json(json!({ "name": "Gaming Chairs" }))
+        .await
+        .assert_redirect_to("/admin/categories");
+    app.assert_database_has(
+        "categories",
+        json!({ "name": "Gaming Chairs", "slug": "gaming-chairs" }),
+    )
+    .await;
 }

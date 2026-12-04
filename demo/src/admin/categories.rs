@@ -1,4 +1,7 @@
 use frs::prelude::*;
+use serde_json::{Map, Value};
+
+use crate::models::User;
 
 pub struct CategoryResource;
 
@@ -23,14 +26,26 @@ impl Resource for CategoryResource {
         Some("name")
     }
 
+    /// Only signed-in users add categories.
+    fn can_create(&self, viewer: &Viewer) -> bool {
+        viewer.user::<User>().is_some()
+    }
+
+    fn mutate_before_create(&self, data: &mut Map<String, Value>, _viewer: &Viewer) {
+        fill_slug(data);
+    }
+
+    fn mutate_before_save(&self, data: &mut Map<String, Value>, _record: &Map<String, Value>, _viewer: &Viewer) {
+        fill_slug(data);
+    }
+
     fn form(&self, form: Form) -> Form {
         form.schema([
             TextInput::make("name").required().max_length(120),
             TextInput::make("slug")
-                .required()
                 .max_length(120)
                 .unique()
-                .helper_text("Used in storefront URLs."),
+                .helper_text("Used in storefront URLs. Leave blank to make one from the name."),
             Textarea::make("description").column_span_full(),
             Toggle::make("is_visible").label("Visible to customers").default(true),
         ])
@@ -48,5 +63,22 @@ impl Resource for CategoryResource {
                     .sortable(),
             ])
             .filters([TernaryFilter::make("is_visible").label("Visibility")])
+    }
+}
+
+/// Make a slug from the name when the slug was left blank, as "Gaming Chairs" to "gaming-chairs".
+fn fill_slug(data: &mut Map<String, Value>) {
+    let blank = data
+        .get("slug")
+        .and_then(Value::as_str)
+        .is_none_or(|slug| slug.trim().is_empty());
+    if blank && let Some(name) = data.get("name").and_then(Value::as_str) {
+        let slug = name
+            .to_lowercase()
+            .split(|character: char| !character.is_alphanumeric())
+            .filter(|word| !word.is_empty())
+            .collect::<Vec<_>>()
+            .join("-");
+        data.insert("slug".to_owned(), Value::String(slug));
     }
 }

@@ -9,6 +9,7 @@ use laravel::prelude::*;
 use serde_json::{Map, Value, json};
 
 use crate::actions::{self, ActionScope};
+use crate::auth::Viewer;
 use crate::forms::{FieldKind, Form};
 use crate::infolists::{self, Infolist};
 use crate::panel::Panel;
@@ -38,19 +39,43 @@ fn find(panel: &Panel, slug: &str) -> laravel::Result<Arc<dyn Resource>> {
     panel.resource(slug).cloned().or_abort(404)
 }
 
-fn resource_props(panel: &Panel, resource: &dyn Resource) -> Value {
+/// The resource's labels and URL, with what `viewer` may do: to `record` on a record's own
+/// pages, and in general on the list and create pages (where rows carry their own `_can`).
+fn resource_props(
+    panel: &Panel,
+    resource: &dyn Resource,
+    viewer: &Viewer,
+    record: Option<&Map<String, Value>>,
+) -> Value {
     let slug = resource.slug();
+    let can = permissions(resource, viewer, record);
     json!({
         "slug": slug,
         "label": resource.model_label(),
         "pluralLabel": resource.plural_model_label(),
         "primaryKey": resource.primary_key(),
         "url": panel.url(&[&slug]),
-        "canView": resource.can_view(),
-        "canCreate": resource.can_create(),
-        "canEdit": resource.can_edit(),
-        "canDelete": resource.can_delete(),
+        "canView": can["view"],
+        "canCreate": resource.can_create(viewer),
+        "canEdit": can["edit"],
+        "canDelete": can["delete"],
     })
+}
+
+/// What `viewer` may do to `record`; without a record, everything, for the list page.
+fn permissions(resource: &dyn Resource, viewer: &Viewer, record: Option<&Map<String, Value>>) -> Value {
+    match record {
+        Some(record) => json!({
+            "view": resource.can_view(viewer, record),
+            "edit": resource.can_edit(viewer, record),
+            "delete": resource.can_delete(viewer, record),
+        }),
+        None => json!({ "view": true, "edit": true, "delete": true }),
+    }
+}
+
+fn deny(allowed: bool) -> laravel::Result<()> {
+    if allowed { Ok(()) } else { Err(laravel::abort(403)) }
 }
 
 fn notify(message: impl Into<String>) -> laravel::Result<()> {
@@ -58,7 +83,8 @@ fn notify(message: impl Into<String>) -> laravel::Result<()> {
 }
 
 /// `GET /{panel}`: the dashboard with the panel's stat widgets.
-pub async fn dashboard(panel: Inject<Panel>) -> laravel::Result<Page> {
+pub async fn dashboard(panel: Inject<Panel>, request: Request) -> laravel::Result<Page> {
+    let viewer = panel.viewer(&request).await?;
     let mut stats = Vec::with_capacity(panel.widgets().len());
     for stat in panel.widgets() {
         stats.push(stat.resolve().await?);
@@ -67,7 +93,7 @@ pub async fn dashboard(panel: Inject<Panel>) -> laravel::Result<Page> {
     Ok(inertia::render(
         "Frs/Dashboard",
         props! {
-            panel => panel.shell(None),
+            panel => panel.shell(None, &viewer),
             stats,
         },
     ))
@@ -78,11 +104,14 @@ pub async fn index(
     panel: Inject<Panel>,
     Params(slug): Params<String>,
     Query(query): Query<ListQuery>,
+    request: Request,
 ) -> laravel::Result<Page> {
     let resource = find(&panel, &slug)?;
+    let viewer = panel.viewer(&request).await?;
+    deny(resource.can_view_any(&viewer))?;
     let table = resource.table(Table::make());
 
-    let request = ListRequest {
+    let list = ListRequest {
         search: &query.search,
         sort: query
             .sort
@@ -90,7 +119,7 @@ pub async fn index(
             .map(|sort| (sort, query.direction.as_deref() == Some("desc"))),
         filters: &query.filters,
     };
-    let (builder, (sort, descending)) = query::build(resource.as_ref(), &table, &request);
+    let (builder, (sort, descending)) = query::build(resource.as_ref(), &table, &list);
 
     let per_page = query
         .per_page
@@ -115,6 +144,8 @@ pub async fn index(
                 if !hidden.is_empty() {
                     record.0.insert("_hiddenActions".to_owned(), json!(hidden));
                 }
+                let can = permissions(resource.as_ref(), &viewer, Some(&record.0));
+                record.0.insert("_can".to_owned(), can);
                 *map = record.0;
             }
         }
@@ -123,8 +154,8 @@ pub async fn index(
     Ok(inertia::render(
         "Frs/ListRecords",
         props! {
-            panel => panel.shell(Some(&slug)),
-            resource => resource_props(&panel, resource.as_ref()),
+            panel => panel.shell(Some(&slug), &viewer),
+            resource => resource_props(&panel, resource.as_ref(), &viewer, None),
             table => table.to_json().await?,
             records,
             query => json!({
@@ -139,11 +170,10 @@ pub async fn index(
 }
 
 /// `GET /{panel}/{resource}/create`
-pub async fn create(panel: Inject<Panel>, Params(slug): Params<String>) -> laravel::Result<Page> {
+pub async fn create(panel: Inject<Panel>, Params(slug): Params<String>, request: Request) -> laravel::Result<Page> {
     let resource = find(&panel, &slug)?;
-    if !resource.can_create() {
-        return Err(laravel::abort(403));
-    }
+    let viewer = panel.viewer(&request).await?;
+    deny(resource.can_create(&viewer))?;
     let form = resource.form(Form::make());
 
     let mut defaults = Map::new();
@@ -154,8 +184,8 @@ pub async fn create(panel: Inject<Panel>, Params(slug): Params<String>) -> larav
     Ok(inertia::render(
         "Frs/CreateRecord",
         props! {
-            panel => panel.shell(Some(&slug)),
-            resource => resource_props(&panel, resource.as_ref()),
+            panel => panel.shell(Some(&slug), &viewer),
+            resource => resource_props(&panel, resource.as_ref(), &viewer, None),
             form => form.to_json(false).await?,
             record => defaults,
         },
@@ -165,30 +195,73 @@ pub async fn create(panel: Inject<Panel>, Params(slug): Params<String>) -> larav
 /// `POST /{panel}/{resource}`
 pub async fn store(panel: Inject<Panel>, Params(slug): Params<String>, request: Request) -> laravel::Result<Redirect> {
     let resource = find(&panel, &slug)?;
-    if !resource.can_create() {
-        return Err(laravel::abort(403));
-    }
+    let viewer = panel.viewer(&request).await?;
+    deny(resource.can_create(&viewer))?;
     let form = resource.form(Form::make());
-    let input: Map<String, Value> = request.parse()?;
+    let mut input: Map<String, Value> = request.parse()?;
     form.validate(&input, resource.model_table(), None).await?;
 
+    let submitted: Vec<String> = input.keys().cloned().collect();
+    resource.mutate_before_create(&mut input, &viewer);
     let mut values = record::values(form.visible(false), &input, false).await?;
+    values = record::extra_values(values, &input, &form, &submitted);
     if resource.timestamps() {
         values = values.set("created_at", record::now()).set("updated_at", record::now());
     }
-    record::table(resource.model_table()).insert(values).await?;
+    let id = record::table(resource.model_table())
+        .insert_get_id(values, resource.primary_key())
+        .await?;
+
+    if let Some(mut created) = record::table(resource.model_table())
+        .filter(col(resource.primary_key()).eq(id))
+        .first::<Record>()
+        .await?
+    {
+        normalize(resource.as_ref(), &mut created);
+        resource.after_create(&created.0, &viewer).await?;
+    }
 
     notify(format!("{} created.", resource.model_label()))?;
     Ok(Redirect::to(panel.url(&[&slug])))
 }
 
-/// The record with key `id`, or a 404.
+/// The record with key `id`, or a 404, normalized with [`normalize`].
 async fn find_record(resource: &dyn Resource, id: &str) -> laravel::Result<Record> {
-    record::table(resource.model_table())
+    let mut found = record::table(resource.model_table())
         .filter(col(resource.primary_key()).eq(record::key_from_str(id)))
         .first::<Record>()
         .await?
-        .or_abort(404)
+        .or_abort(404)?;
+    normalize(resource, &mut found);
+    Ok(found)
+}
+
+/// Turn the 0 and 1 of boolean form fields and table columns into `false` and `true`, and the
+/// JSON text of list and object fields into JSON, so policies and hooks see real values.
+fn normalize(resource: &dyn Resource, found: &mut Record) {
+    let form = resource.form(Form::make());
+    let table = resource.table(Table::make());
+    let booleans: Vec<&str> = form
+        .fields()
+        .into_iter()
+        .filter(|field| field.kind().is_boolean())
+        .map(|field| field.name())
+        .chain(
+            table
+                .columns
+                .iter()
+                .filter(|column| column.is_boolean())
+                .map(|column| column.name.as_str()),
+        )
+        .collect();
+    record::coerce_booleans(found, booleans);
+    let json_fields: Vec<&str> = form
+        .fields()
+        .into_iter()
+        .filter(|field| field.kind().is_json())
+        .map(|field| field.name())
+        .collect();
+    record::decode_json(found, json_fields);
 }
 
 /// The value of the resource's title attribute, such as "Keyboard" in "Edit Keyboard".
@@ -202,17 +275,21 @@ fn record_title(resource: &dyn Resource, record: &Record) -> Option<String> {
 }
 
 /// `GET /{panel}/{resource}/{record}`: the record's infolist.
-pub async fn view(panel: Inject<Panel>, Params((slug, id)): Params<(String, String)>) -> laravel::Result<Page> {
+pub async fn view(
+    panel: Inject<Panel>,
+    Params((slug, id)): Params<(String, String)>,
+    request: Request,
+) -> laravel::Result<Page> {
     let resource = find(&panel, &slug)?;
-    if !resource.can_view() {
-        return Err(laravel::abort(403));
-    }
+    let viewer = panel.viewer(&request).await?;
     let mut infolist = resource.infolist(Infolist::make());
     if infolist.is_empty() {
         infolist = Infolist::from_form(&resource.form(Form::make()));
     }
 
     let mut record = find_record(resource.as_ref(), &id).await?;
+    deny(resource.can_view(&viewer, &record.0))?;
+    let props = resource_props(&panel, resource.as_ref(), &viewer, Some(&record.0));
     let entries = infolist.entries();
     let formats = |test: fn(&crate::infolists::EntryFormat) -> bool| -> Vec<&str> {
         entries
@@ -245,8 +322,8 @@ pub async fn view(panel: Inject<Panel>, Params((slug, id)): Params<(String, Stri
     Ok(inertia::render(
         "Frs/ViewRecord",
         props! {
-            panel => panel.shell(Some(&slug)),
-            resource => resource_props(&panel, resource.as_ref()),
+            panel => panel.shell(Some(&slug), &viewer),
+            resource => props,
             infolist => infolist.to_json().await?,
             actions => actions::to_json(&table.actions).await?,
             hiddenActions => hidden,
@@ -262,15 +339,19 @@ async fn db_first(table: &str, key: &str, value: DbValue<'static>) -> laravel::R
 }
 
 /// `GET /{panel}/{resource}/{record}/edit`
-pub async fn edit(panel: Inject<Panel>, Params((slug, id)): Params<(String, String)>) -> laravel::Result<Page> {
+pub async fn edit(
+    panel: Inject<Panel>,
+    Params((slug, id)): Params<(String, String)>,
+    request: Request,
+) -> laravel::Result<Page> {
     let resource = find(&panel, &slug)?;
-    if !resource.can_edit() {
-        return Err(laravel::abort(403));
-    }
+    let viewer = panel.viewer(&request).await?;
     let form = resource.form(Form::make());
     let key = resource.primary_key();
 
     let mut record = find_record(resource.as_ref(), &id).await?;
+    deny(resource.can_edit(&viewer, &record.0))?;
+    let props = resource_props(&panel, resource.as_ref(), &viewer, Some(&record.0));
 
     let toggles: Vec<&str> = form
         .visible(true)
@@ -305,8 +386,8 @@ pub async fn edit(panel: Inject<Panel>, Params((slug, id)): Params<(String, Stri
     Ok(inertia::render(
         "Frs/EditRecord",
         props! {
-            panel => panel.shell(Some(&slug)),
-            resource => resource_props(&panel, resource.as_ref()),
+            panel => panel.shell(Some(&slug), &viewer),
+            resource => props,
             form => form.to_json(true).await?,
             record => values,
             recordTitle => title,
@@ -322,41 +403,51 @@ pub async fn update(
     request: Request,
 ) -> laravel::Result<Redirect> {
     let resource = find(&panel, &slug)?;
-    if !resource.can_edit() {
-        return Err(laravel::abort(403));
-    }
+    let viewer = panel.viewer(&request).await?;
+    let current = find_record(resource.as_ref(), &id).await?;
+    deny(resource.can_edit(&viewer, &current.0))?;
     let form = resource.form(Form::make());
     let key = resource.primary_key();
-    let input: Map<String, Value> = request.parse()?;
+    let mut input: Map<String, Value> = request.parse()?;
     form.validate(&input, resource.model_table(), Some(&Value::String(id.clone())))
         .await?;
 
+    let submitted: Vec<String> = input.keys().cloned().collect();
+    resource.mutate_before_save(&mut input, &current.0, &viewer);
     let mut values = record::values(form.visible(true), &input, true).await?;
+    values = record::extra_values(values, &input, &form, &submitted);
     if resource.timestamps() {
         values = values.set("updated_at", record::now());
     }
-    let updated = record::table(resource.model_table())
+    record::table(resource.model_table())
         .filter(col(key).eq(record::key_from_str(&id)))
         .update(values)
         .await?;
-    if updated == 0 {
-        return Err(laravel::abort(404));
-    }
+
+    let saved = find_record(resource.as_ref(), &id).await?;
+    resource.after_save(&saved.0, &viewer).await?;
 
     notify(format!("{} saved.", resource.model_label()))?;
     Ok(Redirect::to(panel.url(&[&slug])))
 }
 
 /// `DELETE /{panel}/{resource}/{record}`
-pub async fn destroy(panel: Inject<Panel>, Params((slug, id)): Params<(String, String)>) -> laravel::Result<Redirect> {
+pub async fn destroy(
+    panel: Inject<Panel>,
+    Params((slug, id)): Params<(String, String)>,
+    request: Request,
+) -> laravel::Result<Redirect> {
     let resource = find(&panel, &slug)?;
-    if !resource.can_delete() {
-        return Err(laravel::abort(403));
-    }
+    let viewer = panel.viewer(&request).await?;
+    let record = find_record(resource.as_ref(), &id).await?;
+    deny(resource.can_delete(&viewer, &record.0))?;
+
+    resource.before_delete(&record.0, &viewer).await?;
     record::table(resource.model_table())
         .filter(col(resource.primary_key()).eq(record::key_from_str(&id)))
         .delete()
         .await?;
+    resource.after_delete(&record.0, &viewer).await?;
 
     notify(format!("{} deleted.", resource.model_label()))?;
     Ok(Redirect::to(panel.url(&[&slug])))
@@ -369,19 +460,47 @@ pub async fn bulk_destroy(
     request: Request,
 ) -> laravel::Result<Redirect> {
     let resource = find(&panel, &slug)?;
-    if !resource.can_delete() {
-        return Err(laravel::abort(403));
-    }
+    let viewer = panel.viewer(&request).await?;
     let selection: BulkSelection = request.parse()?;
     let ids: Vec<DbValue<'static>> = selection.ids.iter().filter_map(record::key_value).collect();
-    let deleted = if ids.is_empty() {
+    let key = resource.primary_key();
+
+    // Only the selected records the viewer may delete are deleted.
+    let records: Vec<Record> = if ids.is_empty() {
+        Vec::new()
+    } else {
+        record::table(resource.model_table())
+            .filter(col(key).is_in(ids))
+            .get::<Record>()
+            .await?
+    };
+    let allowed: Vec<Record> = records
+        .into_iter()
+        .map(|mut found| {
+            normalize(resource.as_ref(), &mut found);
+            found
+        })
+        .filter(|record| resource.can_delete(&viewer, &record.0))
+        .collect();
+
+    for record in &allowed {
+        resource.before_delete(&record.0, &viewer).await?;
+    }
+    let keys: Vec<DbValue<'static>> = allowed
+        .iter()
+        .filter_map(|record| record.0.get(key).and_then(record::key_value))
+        .collect();
+    let deleted = if keys.is_empty() {
         0
     } else {
         record::table(resource.model_table())
-            .filter(col(resource.primary_key()).is_in(ids))
+            .filter(col(key).is_in(keys))
             .delete()
             .await?
     };
+    for record in &allowed {
+        resource.after_delete(&record.0, &viewer).await?;
+    }
 
     notify(format!(
         "Deleted {deleted} {}.",
@@ -400,6 +519,7 @@ pub async fn run_action(
     request: Request,
 ) -> laravel::Result<Redirect> {
     let resource = find(&panel, &slug)?;
+    let viewer = panel.viewer(&request).await?;
     let scope = match scope.as_str() {
         "record" => ActionScope::Record,
         "bulk" => ActionScope::Bulk,
@@ -440,7 +560,14 @@ pub async fn run_action(
     data.retain(|key, _| names.contains(&key.as_str()));
 
     action
-        .run(resource.model_table(), resource.primary_key(), record, ids, data)
+        .run(
+            resource.model_table(),
+            resource.primary_key(),
+            record,
+            ids,
+            data,
+            viewer,
+        )
         .await?;
 
     notify(action.success_message())?;
