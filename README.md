@@ -1,0 +1,170 @@
+# FRS
+
+Filament-style admin panels for [Laravel for Rust](https://github.com/laravel/rust).
+
+Declare a resource's **form** and **table** in Rust with a fluent API you already know from
+[Filament](https://filamentphp.com). FRS serves the list, create, and edit pages through
+[Inertia](https://inertiajs.com) and renders them with a set of React + Tailwind components.
+
+![List page](docs/screenshots/list.png)
+
+> **Status:** early (`0.1`). The core loop (panel, resources, forms, tables, filters, validation,
+> dashboard stats) works and is tested. See the [roadmap](#roadmap) for what's next.
+
+## Why not Filament itself?
+
+Filament is built on Livewire and Blade, which run on PHP. Laravel for Rust has neither: its UI
+layer is Inertia. FRS keeps Filament's developer experience and moves the rendering to React.
+
+| | Filament (PHP) | FRS (Rust) |
+| --- | --- | --- |
+| Resource definition | PHP classes | Rust `impl Resource` |
+| Rendering | Livewire + Blade | Inertia + React |
+| Validation | Laravel rules | `laravel::validation::Rules`, built from your fields |
+| Database access | Eloquent | `laravel::db::table` query builder |
+
+## Example
+
+```rust
+use frs::prelude::*;
+
+pub struct ProductResource;
+
+impl Resource for ProductResource {
+    fn model_table(&self) -> &str {
+        "products"
+    }
+
+    fn navigation_icon(&self) -> &str {
+        "shopping-bag"
+    }
+
+    fn form(&self, form: Form) -> Form {
+        form.columns(2).schema([
+            TextInput::make("name").required().max_length(255),
+            TextInput::make("sku").label("SKU").required().unique(),
+            Textarea::make("description").column_span_full(),
+            TextInput::make("price").numeric().required().min_value(0.0).prefix("$"),
+            Select::make("status").options([("draft", "Draft"), ("published", "Published")]).required(),
+            Toggle::make("is_featured").label("Featured"),
+        ])
+    }
+
+    fn table(&self, table: Table) -> Table {
+        table
+            .columns([
+                TextColumn::make("name").searchable().sortable().description("sku"),
+                TextColumn::make("price").money("USD").sortable(),
+                TextColumn::make("status").colors([("draft", "gray"), ("published", "success")]),
+                IconColumn::make("is_featured").boolean(),
+            ])
+            .filters([
+                SelectFilter::make("status").options([("draft", "Draft"), ("published", "Published")]),
+                TernaryFilter::make("is_featured"),
+            ])
+            .default_sort("name", false)
+    }
+}
+```
+
+Register a panel in `src/app.rs`:
+
+```rust
+use frs::prelude::*;
+
+Application::configure().with_providers(|providers| {
+    providers.add(FrsServiceProvider::new(
+        Panel::make()
+            .path("/admin")
+            .brand_name("Acme")
+            .primary_color("amber")
+            .authenticated()
+            .resource(ProductResource)
+            .widgets([Stat::count("Products", "products").icon("shopping-bag")])
+            .build(),
+    ));
+})
+```
+
+## Installation
+
+1. Add the crate (the database driver comes from your application's `laravel-rust` features):
+
+    ```toml
+    [dependencies]
+    frs = { git = "https://github.com/komtcho/frs" }
+    ```
+
+2. Add the React package to your frontend (`packages/frs-react` in this repository), and let
+   Tailwind scan it in `resources/css/app.css`:
+
+    ```css
+    @source '../../node_modules/@frs/react/src';
+    ```
+
+3. Create one-line page files so Inertia (and Vite) can find the panel's pages, the way you would
+   publish a package's views in Laravel:
+
+    ```tsx
+    // resources/js/pages/Frs/ListRecords.tsx (and Dashboard, CreateRecord, EditRecord)
+    export { default } from '@frs/react/pages/ListRecords';
+    ```
+
+## Features
+
+- **Panel**: path, brand, primary color, sidebar navigation with groups, optional authentication.
+- **Resources**: list, create, edit, delete and bulk delete, with labels and slugs derived from the
+  table name.
+- **Forms**: `TextInput` (text, email, password, numeric), `Textarea`, `Select`, `Toggle`,
+  `DatePicker`, `DateTimePicker`. Required fields, length and value limits, select options, and
+  `unique()` (ignoring the record being edited) become validation rules automatically. Passwords are
+  hashed, and left unchanged when blank on edit.
+- **Tables**: searchable and sortable columns (against an allowlist), text, badge, boolean, date,
+  money and number formats, descriptions under a value, toggleable columns, select and ternary
+  filters, per-page options, and pagination.
+- **Dashboard**: `Stat::count`, `Stat::sum`, and `Stat::avg` cards with optional conditions.
+- **Notifications**: success toasts through Inertia flash data.
+
+## Repository layout
+
+```
+crates/frs/            The Rust crate: panel, resources, forms, tables, widgets, handlers
+packages/frs-react/    The React pages and components
+demo/                  A Laravel for Rust app (SQLite) with Products, Categories and Customers
+```
+
+## Running the demo
+
+```shell
+npm install
+cd demo
+cp .env.example .env
+cargo run -- key:generate
+cargo run -- migrate --seed
+npm run build
+cargo run -- serve   # http://localhost:8000/admin
+```
+
+## Tests
+
+```shell
+cargo test --workspace --features frs/sqlite
+npm run types:check --workspace demo
+```
+
+The demo's HTTP tests (`demo/tests/admin.rs`) cover the dashboard, searching, sorting, filtering,
+validation, creating, editing, deleting, and bulk deleting.
+
+## Roadmap
+
+- Relationships: `Select::make("category_id").relationship("categories", "name")` and related
+  columns.
+- Custom table and record actions, and per-user authorization through policies.
+- View (read-only) pages and infolists.
+- File uploads, rich text, repeaters.
+- More widgets (charts, recent records) and global search.
+- A `frs:install` command that writes the page stubs, and a published npm package.
+
+## License
+
+FRS is open-source software licensed under the [MIT license](LICENSE.md).

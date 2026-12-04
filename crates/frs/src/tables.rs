@@ -1,0 +1,353 @@
+//! Table columns and filters for a resource's list page.
+
+use serde::Serialize;
+use serde_json::{Value, json};
+
+use crate::forms::{SelectOption, options};
+
+/// How the React table formats a column's value.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ColumnFormat {
+    Text,
+    Boolean,
+    Badge { colors: Vec<(String, String)> },
+    Date,
+    DateTime,
+    Money { currency: String },
+    Number { decimals: u8 },
+}
+
+/// A table column. Build one with [`TextColumn::make`] or [`IconColumn::make`].
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Column {
+    pub(crate) name: String,
+    label: Option<String>,
+    pub(crate) sortable: bool,
+    pub(crate) searchable: bool,
+    format: ColumnFormat,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    limit: Option<usize>,
+    toggleable: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    description: Option<String>,
+}
+
+impl Column {
+    fn new(name: impl Into<String>, format: ColumnFormat) -> Self {
+        Self {
+            name: name.into(),
+            label: None,
+            sortable: false,
+            searchable: false,
+            format,
+            limit: None,
+            toggleable: false,
+            description: None,
+        }
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    #[must_use]
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    #[must_use]
+    pub fn sortable(mut self) -> Self {
+        self.sortable = true;
+        self
+    }
+
+    #[must_use]
+    pub fn searchable(mut self) -> Self {
+        self.searchable = true;
+        self
+    }
+
+    /// Let users hide the column from the table's column picker.
+    #[must_use]
+    pub fn toggleable(mut self) -> Self {
+        self.toggleable = true;
+        self
+    }
+
+    /// Shorten long text to `characters`, with an ellipsis.
+    #[must_use]
+    pub fn limit(mut self, characters: usize) -> Self {
+        self.limit = Some(characters);
+        self
+    }
+
+    /// Show another column's value in smaller text under this one.
+    #[must_use]
+    pub fn description(mut self, column: impl Into<String>) -> Self {
+        self.description = Some(column.into());
+        self
+    }
+
+    #[must_use]
+    pub fn badge(mut self) -> Self {
+        self.format = ColumnFormat::Badge { colors: Vec::new() };
+        self
+    }
+
+    /// Color badges by value, as in `.colors([("draft", "gray"), ("published", "success")])`.
+    #[must_use]
+    pub fn colors<V: Into<String>, C: Into<String>>(
+        mut self,
+        colors: impl IntoIterator<Item = (V, C)>,
+    ) -> Self {
+        self.format = ColumnFormat::Badge {
+            colors: colors
+                .into_iter()
+                .map(|(value, color)| (value.into(), color.into()))
+                .collect(),
+        };
+        self
+    }
+
+    #[must_use]
+    pub fn date(mut self) -> Self {
+        self.format = ColumnFormat::Date;
+        self
+    }
+
+    #[must_use]
+    pub fn date_time(mut self) -> Self {
+        self.format = ColumnFormat::DateTime;
+        self
+    }
+
+    #[must_use]
+    pub fn money(mut self, currency: impl Into<String>) -> Self {
+        self.format = ColumnFormat::Money {
+            currency: currency.into(),
+        };
+        self
+    }
+
+    #[must_use]
+    pub fn numeric(mut self, decimals: u8) -> Self {
+        self.format = ColumnFormat::Number { decimals };
+        self
+    }
+
+    #[must_use]
+    pub fn boolean(mut self) -> Self {
+        self.format = ColumnFormat::Boolean;
+        self
+    }
+
+    pub(crate) fn is_boolean(&self) -> bool {
+        self.format == ColumnFormat::Boolean
+    }
+
+    pub(crate) fn resolved_label(&self) -> String {
+        self.label
+            .clone()
+            .unwrap_or_else(|| crate::headline(&self.name))
+    }
+
+    pub(crate) fn extra_columns(&self) -> impl Iterator<Item = &str> {
+        self.description.as_deref().into_iter()
+    }
+}
+
+pub struct TextColumn;
+
+impl TextColumn {
+    pub fn make(name: impl Into<String>) -> Column {
+        Column::new(name, ColumnFormat::Text)
+    }
+}
+
+pub struct IconColumn;
+
+impl IconColumn {
+    pub fn make(name: impl Into<String>) -> Column {
+        Column::new(name, ColumnFormat::Boolean)
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum FilterKind {
+    Select { options: Vec<SelectOption> },
+    Ternary,
+}
+
+/// A table filter. Build one with [`SelectFilter::make`] or [`TernaryFilter::make`].
+#[derive(Clone, Debug, Serialize)]
+pub struct Filter {
+    pub(crate) name: String,
+    pub(crate) column: String,
+    label: Option<String>,
+    #[serde(flatten)]
+    pub(crate) kind: FilterKind,
+}
+
+impl Filter {
+    fn new(name: impl Into<String>, kind: FilterKind) -> Self {
+        let name = name.into();
+        Self {
+            column: name.clone(),
+            name,
+            label: None,
+            kind,
+        }
+    }
+
+    #[must_use]
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    /// Filter on another column than the filter's name.
+    #[must_use]
+    pub fn column(mut self, column: impl Into<String>) -> Self {
+        self.column = column.into();
+        self
+    }
+
+    #[must_use]
+    pub fn options<V: Into<String>, L: Into<String>>(
+        mut self,
+        list: impl IntoIterator<Item = (V, L)>,
+    ) -> Self {
+        if let FilterKind::Select { options: existing } = &mut self.kind {
+            *existing = options(list);
+        }
+        self
+    }
+
+    pub(crate) fn resolved_label(&self) -> String {
+        self.label
+            .clone()
+            .unwrap_or_else(|| crate::headline(&self.name))
+    }
+}
+
+pub struct SelectFilter;
+
+impl SelectFilter {
+    pub fn make(name: impl Into<String>) -> Filter {
+        Filter::new(
+            name,
+            FilterKind::Select {
+                options: Vec::new(),
+            },
+        )
+    }
+}
+
+pub struct TernaryFilter;
+
+impl TernaryFilter {
+    pub fn make(name: impl Into<String>) -> Filter {
+        Filter::new(name, FilterKind::Ternary)
+    }
+}
+
+/// A resource's list table: columns, filters, default sort, and page size.
+#[derive(Clone, Debug)]
+pub struct Table {
+    pub(crate) columns: Vec<Column>,
+    pub(crate) filters: Vec<Filter>,
+    pub(crate) default_sort: Option<(String, bool)>,
+    pub(crate) per_page: u64,
+    pub(crate) per_page_options: Vec<u64>,
+    pub(crate) bulk_delete: bool,
+    pub(crate) striped: bool,
+}
+
+impl Table {
+    pub fn make() -> Self {
+        Self {
+            columns: Vec::new(),
+            filters: Vec::new(),
+            default_sort: None,
+            per_page: 10,
+            per_page_options: vec![10, 25, 50, 100],
+            bulk_delete: true,
+            striped: false,
+        }
+    }
+
+    #[must_use]
+    pub fn columns(mut self, columns: impl IntoIterator<Item = Column>) -> Self {
+        self.columns = columns.into_iter().collect();
+        self
+    }
+
+    #[must_use]
+    pub fn filters(mut self, filters: impl IntoIterator<Item = Filter>) -> Self {
+        self.filters = filters.into_iter().collect();
+        self
+    }
+
+    #[must_use]
+    pub fn default_sort(mut self, column: impl Into<String>, descending: bool) -> Self {
+        self.default_sort = Some((column.into(), descending));
+        self
+    }
+
+    #[must_use]
+    pub fn per_page(mut self, per_page: u64) -> Self {
+        self.per_page = per_page.clamp(1, 500);
+        self
+    }
+
+    #[must_use]
+    pub fn per_page_options(mut self, options: impl IntoIterator<Item = u64>) -> Self {
+        self.per_page_options = options.into_iter().collect();
+        self
+    }
+
+    #[must_use]
+    pub fn without_bulk_delete(mut self) -> Self {
+        self.bulk_delete = false;
+        self
+    }
+
+    #[must_use]
+    pub fn striped(mut self) -> Self {
+        self.striped = true;
+        self
+    }
+
+    pub(crate) fn to_json(&self) -> Value {
+        let columns: Vec<Value> = self
+            .columns
+            .iter()
+            .map(|column| {
+                let mut value = serde_json::to_value(column).unwrap_or(Value::Null);
+                value["label"] = json!(column.resolved_label());
+                value
+            })
+            .collect();
+        let filters: Vec<Value> = self
+            .filters
+            .iter()
+            .map(|filter| {
+                let mut value = serde_json::to_value(filter).unwrap_or(Value::Null);
+                value["label"] = json!(filter.resolved_label());
+                value
+            })
+            .collect();
+        json!({
+            "columns": columns,
+            "filters": filters,
+            "searchable": self.columns.iter().any(|column| column.searchable),
+            "perPageOptions": self.per_page_options,
+            "bulkDelete": self.bulk_delete,
+            "striped": self.striped,
+        })
+    }
+}

@@ -1,0 +1,157 @@
+use laravel::testing::prelude::*;
+
+/// What Inertia's client sends with each visit, so validation errors redirect back.
+const INERTIA_ACCEPT: &str = "text/html, application/xhtml+xml";
+
+#[laravel::test]
+async fn the_dashboard_shows_stats_and_navigation(app: Application) {
+    app.get("/admin")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Frs/Dashboard")
+        .equals("panel.brandName", "FRS Store")
+        .has_count("panel.navigation", 3)
+        .equals("stats.0.label", "Products")
+        .equals("stats.0.value", 5)
+        .equals("stats.1.value", 3);
+}
+
+#[laravel::test]
+async fn the_list_page_paginates_sorts_and_casts_booleans(app: Application) {
+    app.get("/admin/products")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Frs/ListRecords")
+        .equals("resource.label", "Product")
+        .equals("records.total", 5)
+        .equals("query.sort", "name")
+        .equals("records.data.0.name", "4K Monitor")
+        .equals("records.data.0.is_featured", true)
+        .has("records.data.0.sku")
+        .missing("records.data.0.description");
+}
+
+#[laravel::test]
+async fn the_list_page_searches_filters_and_ignores_unknown_sorts(app: Application) {
+    app.get("/admin/products?search=keyboard&sort=password&direction=desc")
+        .await
+        .assert_inertia()
+        .equals("records.total", 2)
+        .equals("query.sort", "name");
+
+    app.get("/admin/products?filters[status]=published&filters[is_featured]=true")
+        .await
+        .assert_inertia()
+        .equals("records.total", 2);
+
+    app.get("/admin/products?sort=price&direction=desc")
+        .await
+        .assert_inertia()
+        .equals("records.data.0.sku", "MN-003");
+}
+
+#[laravel::test]
+async fn unknown_resources_are_not_found(app: Application) {
+    app.get("/admin/nothing").await.assert_not_found();
+    app.get("/admin/products/999999/edit")
+        .await
+        .assert_not_found();
+}
+
+#[laravel::test]
+async fn the_create_page_sends_the_form_schema_and_defaults(app: Application) {
+    app.get("/admin/products/create")
+        .await
+        .assert_inertia()
+        .component("Frs/CreateRecord")
+        .equals("form.columns", 2)
+        .equals("form.fields.1.label", "SKU")
+        .equals("form.fields.1.required", true)
+        .equals("record.status", "draft")
+        .equals("record.is_featured", false);
+}
+
+#[laravel::test]
+async fn creating_a_record_validates_then_saves(app: Application) {
+    app.post("/admin/products")
+        .from("/admin/products/create")
+        .json(json!({ "name": "", "sku": "KB-001", "price": -1, "stock": 1, "status": "unknown" }))
+        .header("X-Inertia", "true")
+        .header("Accept", INERTIA_ACCEPT)
+        .await
+        .assert_redirect_back_with_errors(&["name", "sku", "price", "status"]);
+
+    app.post("/admin/products")
+        .json(json!({
+            "name": "USB Hub",
+            "sku": "HB-010",
+            "price": "24.90",
+            "stock": 15,
+            "status": "published",
+            "is_featured": true,
+        }))
+        .await
+        .assert_redirect_to("/admin/products");
+
+    app.assert_database_has(
+        "products",
+        json!({ "sku": "HB-010", "price": 24.9, "stock": 15, "is_featured": true, "description": null }),
+    )
+    .await;
+}
+
+#[laravel::test]
+async fn editing_a_record_keeps_its_own_unique_value(app: Application) {
+    let page = app.get("/admin/customers?search=sara").await;
+    let inertia = page.assert_inertia();
+    inertia.has_count("records.data", 1);
+    let id = inertia.prop("records.data.0.id").cloned().unwrap();
+
+    app.get(format!("/admin/customers/{id}/edit"))
+        .await
+        .assert_inertia()
+        .component("Frs/EditRecord")
+        .equals("recordTitle", "Sara Ali")
+        .equals("record.is_active", true);
+
+    app.put(format!("/admin/customers/{id}"))
+        .json(json!({ "name": "Sara A.", "email": "sara@example.com", "country": "SA", "is_active": false }))
+        .await
+        .assert_redirect_to("/admin/customers");
+
+    app.assert_database_has(
+        "customers",
+        json!({ "name": "Sara A.", "country": "SA", "is_active": false }),
+    )
+    .await;
+
+    app.put(format!("/admin/customers/{id}"))
+        .from(&format!("/admin/customers/{id}/edit"))
+        .json(json!({ "name": "Sara", "email": "john@example.com" }))
+        .header("X-Inertia", "true")
+        .header("Accept", INERTIA_ACCEPT)
+        .await
+        .assert_redirect_back_with_errors(&["email"]);
+}
+
+#[laravel::test]
+async fn records_can_be_deleted_one_at_a_time_or_in_bulk(app: Application) {
+    let page = app.get("/admin/products?sort=price&direction=asc").await;
+    let inertia = page.assert_inertia();
+    let cheapest = inertia.prop("records.data.0.id").cloned().unwrap();
+    let next = inertia.prop("records.data.1.id").cloned().unwrap();
+    let third = inertia.prop("records.data.2.id").cloned().unwrap();
+
+    app.delete(format!("/admin/products/{cheapest}"))
+        .await
+        .assert_redirect_to("/admin/products");
+    app.assert_database_count("products", 4).await;
+
+    app.post("/admin/products/bulk-delete")
+        .json(json!({ "ids": [next, third] }))
+        .await
+        .assert_redirect_to("/admin/products");
+    app.assert_database_count("products", 2).await;
+}

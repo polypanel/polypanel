@@ -1,0 +1,122 @@
+export type Color = 'primary' | 'success' | 'warning' | 'danger' | 'info' | 'gray';
+
+export type NavigationItem = {
+    label: string;
+    icon: string;
+    group: string | null;
+    url: string;
+    active: boolean;
+};
+
+export type PanelProps = {
+    id: string;
+    brandName: string;
+    primaryColor: string;
+    dashboardUrl: string;
+    dashboardActive: boolean;
+    navigation: NavigationItem[];
+};
+
+export type ResourceProps = {
+    slug: string;
+    label: string;
+    pluralLabel: string;
+    primaryKey: string;
+    url: string;
+    canCreate: boolean;
+    canEdit: boolean;
+    canDelete: boolean;
+};
+
+export type ColumnFormat =
+    | { type: 'text' }
+    | { type: 'boolean' }
+    | { type: 'badge'; colors: [string, string][] }
+    | { type: 'date' }
+    | { type: 'date_time' }
+    | { type: 'money'; currency: string }
+    | { type: 'number'; decimals: number };
+
+export type Column = {
+    name: string;
+    label: string;
+    sortable: boolean;
+    searchable: boolean;
+    format: ColumnFormat;
+    limit?: number;
+    toggleable: boolean;
+    description?: string;
+};
+
+export type SelectOption = { value: string; label: string };
+
+export type Filter =
+    | { name: string; column: string; label: string; type: 'select'; options: SelectOption[] }
+    | { name: string; column: string; label: string; type: 'ternary' };
+
+export type TableSchema = {
+    columns: Column[];
+    filters: Filter[];
+    searchable: boolean;
+    perPageOptions: number[];
+    bulkDelete: boolean;
+    striped: boolean;
+};
+
+export type FieldKind = 'text' | 'email' | 'password' | 'number' | 'textarea' | 'select' | 'toggle' | 'date' | 'date_time';
+
+export type Field = {
+    name: string;
+    kind: FieldKind;
+    label: string;
+    required: boolean;
+    placeholder?: string;
+    helperText?: string;
+    options?: SelectOption[];
+    minLength?: number;
+    maxLength?: number;
+    min?: number;
+    max?: number;
+    step?: number;
+    rows?: number;
+    prefix?: string;
+    suffix?: string;
+    columnSpan: number;
+    disabled: boolean;
+};
+
+export type FormSchema = { columns: number; fields: Field[] };
+
+export type RecordData = Record<string, unknown>;
+
+export type PaginationLink = { url: string | null; label: string; page?: number; active: boolean };
+
+export type Paginator = {
+    data: RecordData[];
+    current_page: number;
+    last_page: number;
+    per_page: number;
+    from: number | null;
+    to: number | null;
+    total: number;
+    links: PaginationLink[];
+};
+
+export type ListQuery = {
+    search: string;
+    sort: string;
+    direction: 'asc' | 'desc';
+    perPage: number;
+    filters: Record<string, string>;
+};
+
+export type Stat = {
+    label: string;
+    value: number;
+    description: string | null;
+    color: Color;
+    icon: string | null;
+    prefix: string | null;
+};
+
+export type Notification = { type: 'success' | 'danger'; message: string };

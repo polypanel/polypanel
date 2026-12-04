@@ -1,0 +1,128 @@
+//! # FRS
+//!
+//! Filament-style admin panels for [Laravel for Rust](https://github.com/laravel/rust): declare a
+//! resource's form and table in Rust, and FRS serves its list, create, and edit pages through
+//! Inertia, rendered by the `@frs/react` components.
+//!
+//! ```ignore
+//! use frs::prelude::*;
+//!
+//! Application::configure().with_providers(|providers| {
+//!     providers.add(FrsServiceProvider::new(
+//!         Panel::make().path("/admin").brand_name("Acme").resource(ProductResource).build(),
+//!     ));
+//! })
+//! ```
+
+pub mod forms;
+pub mod handlers;
+pub mod panel;
+pub mod record;
+pub mod resource;
+pub mod tables;
+pub mod widgets;
+
+use laravel::auth::Authenticate;
+use laravel::container::Registrar;
+use laravel::foundation::ServiceProvider;
+use laravel::routing::Router;
+
+pub use panel::{Panel, PanelBuilder};
+pub use resource::Resource;
+
+/// Everything a resource file needs, in one import.
+pub mod prelude {
+    pub use crate::FrsServiceProvider;
+    pub use crate::forms::{
+        DatePicker, DateTimePicker, Field, FieldKind, Form, Select, TextInput, TextInputExt as _,
+        Textarea, Toggle,
+    };
+    pub use crate::panel::Panel;
+    pub use crate::resource::Resource;
+    pub use crate::tables::{
+        Column, Filter, IconColumn, SelectFilter, Table, TernaryFilter, TextColumn,
+    };
+    pub use crate::widgets::Stat;
+}
+
+/// Registers a panel's routes and makes the panel injectable as `Inject<Panel>`.
+pub struct FrsServiceProvider {
+    panel: Panel,
+}
+
+impl FrsServiceProvider {
+    pub fn new(panel: Panel) -> Self {
+        Self { panel }
+    }
+}
+
+impl ServiceProvider for FrsServiceProvider {
+    fn register(&self, app: &mut Registrar) {
+        app.instance(self.panel.clone());
+
+        let path = self.panel.path().to_owned();
+        let authenticated = self.panel.requires_authentication();
+        app.routing().web(move |route| {
+            let group = route.prefix(&path);
+            if authenticated {
+                group.middleware(Authenticate).group(routes);
+            } else {
+                group.group(routes);
+            }
+        });
+    }
+}
+
+fn routes(route: &mut Router) {
+    route.get("/", handlers::dashboard);
+    route.get("/{resource}", handlers::index);
+    route.post("/{resource}", handlers::store);
+    route.get("/{resource}/create", handlers::create);
+    route.post("/{resource}/bulk-delete", handlers::bulk_destroy);
+    route.get("/{resource}/{record}/edit", handlers::edit);
+    route.put("/{resource}/{record}", handlers::update);
+    route.delete("/{resource}/{record}", handlers::destroy);
+}
+
+/// `order_items` → `Order Items`.
+pub(crate) fn headline(name: &str) -> String {
+    name.split(['_', '-', '.', ' '])
+        .filter(|word| !word.is_empty())
+        .map(|word| {
+            let mut chars = word.chars();
+            chars
+                .next()
+                .map(|first| first.to_uppercase().chain(chars).collect::<String>())
+                .unwrap_or_default()
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// A naive English singular for table names: `categories` → `category`, `products` → `product`.
+pub(crate) fn singular(name: &str) -> String {
+    if let Some(stem) = name.strip_suffix("ies") {
+        format!("{stem}y")
+    } else if let Some(stem) = name.strip_suffix("sses") {
+        format!("{stem}ss")
+    } else if name.ends_with("ss") {
+        name.to_owned()
+    } else if let Some(stem) = name.strip_suffix('s') {
+        stem.to_owned()
+    } else {
+        name.to_owned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn headlines_and_singulars() {
+        assert_eq!(headline("order_items"), "Order Items");
+        assert_eq!(singular("categories"), "category");
+        assert_eq!(singular("products"), "product");
+        assert_eq!(singular("addresses"), "address");
+    }
+}

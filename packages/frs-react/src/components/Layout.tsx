@@ -1,0 +1,150 @@
+import { Head, Link, usePage } from '@inertiajs/react';
+import { type ReactNode, useEffect, useState } from 'react';
+
+import type { NavigationItem, Notification, PanelProps } from '../types';
+import { Icon } from './Icon';
+import { primaryStyle } from './theme';
+
+type Breadcrumb = { label: string; url?: string };
+
+type Props = {
+    panel: PanelProps;
+    title: string;
+    breadcrumbs?: Breadcrumb[];
+    actions?: ReactNode;
+    children: ReactNode;
+};
+
+function groups(items: NavigationItem[]): [string | null, NavigationItem[]][] {
+    const grouped = new Map<string | null, NavigationItem[]>();
+    for (const item of items) {
+        grouped.set(item.group, [...(grouped.get(item.group) ?? []), item]);
+    }
+    return [...grouped.entries()].sort(([a], [b]) => (a === null ? -1 : b === null ? 1 : 0));
+}
+
+function NavLink({ href, icon, label, active }: { href: string; icon: string; label: string; active: boolean }) {
+    return (
+        <Link
+            href={href}
+            className={`flex items-center gap-x-3 rounded-lg px-2 py-2 text-sm font-medium ${
+                active ? 'bg-gray-100 text-(--frs-primary-600)' : 'text-gray-700 hover:bg-gray-50'
+            }`}
+        >
+            <Icon name={icon} className={`size-5 shrink-0 ${active ? 'text-(--frs-primary-600)' : 'text-gray-400'}`} />
+            {label}
+        </Link>
+    );
+}
+
+function Toast() {
+    const flash = usePage().flash as Record<string, unknown>;
+    const notification = flash.frs as Notification | undefined;
+    const [visible, setVisible] = useState<Notification | null>(null);
+
+    useEffect(() => {
+        if (!notification) return;
+        setVisible(notification);
+        const timer = setTimeout(() => setVisible(null), 4000);
+        return () => clearTimeout(timer);
+    }, [notification]);
+
+    if (!visible) return null;
+
+    const success = visible.type === 'success';
+    return (
+        <div className="pointer-events-none fixed inset-x-0 top-4 z-50 flex justify-center px-4 sm:justify-end">
+            <div role="status" className="pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-xl bg-white p-4 shadow-lg ring-1 ring-gray-950/5">
+                <Icon name={success ? 'check-circle' : 'x-circle'} className={`size-6 ${success ? 'text-emerald-500' : 'text-rose-500'}`} />
+                <p className="flex-1 text-sm font-medium text-gray-900">{visible.message}</p>
+                <button type="button" onClick={() => setVisible(null)} className="text-gray-400 hover:text-gray-500">
+                    <span className="sr-only">Close</span>
+                    <Icon name="x-mark" className="size-5" />
+                </button>
+            </div>
+        </div>
+    );
+}
+
+export function Layout({ panel, title, breadcrumbs = [], actions, children }: Props) {
+    const [open, setOpen] = useState(false);
+
+    const sidebar = (
+        <nav className="flex flex-1 flex-col gap-y-6">
+            <NavLink href={panel.dashboardUrl} icon="home" label="Dashboard" active={panel.dashboardActive} />
+            {groups(panel.navigation).map(([group, items]) => (
+                <div key={group ?? '_'} className="space-y-1">
+                    {group && <p className="px-2 pb-1 text-xs font-semibold tracking-wide text-gray-500 uppercase">{group}</p>}
+                    {items.map((item) => (
+                        <NavLink key={item.url} href={item.url} icon={item.icon} label={item.label} active={item.active} />
+                    ))}
+                </div>
+            ))}
+        </nav>
+    );
+
+    return (
+        <div style={primaryStyle(panel.primaryColor)} className="min-h-screen bg-gray-50 font-sans text-gray-950">
+            <Head title={`${title} - ${panel.brandName}`} />
+            <Toast />
+
+            {open && (
+                <div className="fixed inset-0 z-40 lg:hidden">
+                    <div className="absolute inset-0 bg-gray-950/50" onClick={() => setOpen(false)} />
+                    <aside className="relative flex h-full w-72 flex-col gap-y-6 bg-white px-4 py-6">
+                        <span className="px-2 text-lg font-bold">{panel.brandName}</span>
+                        {sidebar}
+                    </aside>
+                </div>
+            )}
+
+            <aside className="fixed inset-y-0 hidden w-72 flex-col gap-y-6 border-r border-gray-200 bg-white px-4 py-6 lg:flex">
+                <Link href={panel.dashboardUrl} className="flex items-center gap-2 px-2 text-lg font-bold tracking-tight">
+                    <span className="grid size-8 place-items-center rounded-lg bg-(--frs-primary-600) text-sm text-white">
+                        {panel.brandName.charAt(0)}
+                    </span>
+                    {panel.brandName}
+                </Link>
+                {sidebar}
+            </aside>
+
+            <div className="lg:pl-72">
+                <header className="sticky top-0 z-30 flex h-16 items-center gap-x-4 border-b border-gray-200 bg-white/80 px-4 backdrop-blur sm:px-6 lg:px-8">
+                    <button type="button" className="-m-2.5 p-2.5 text-gray-700 lg:hidden" onClick={() => setOpen(true)}>
+                        <span className="sr-only">Open sidebar</span>
+                        <Icon name="bars-3" className="size-6" />
+                    </button>
+                    <span className="text-sm text-gray-500">{panel.brandName}</span>
+                </header>
+
+                <main className="px-4 py-8 sm:px-6 lg:px-8">
+                    <div className="mx-auto max-w-7xl space-y-6">
+                        <div className="flex flex-wrap items-end justify-between gap-4">
+                            <div>
+                                {breadcrumbs.length > 0 && (
+                                    <nav className="mb-2 flex items-center gap-2 text-sm text-gray-500">
+                                        {breadcrumbs.map((crumb, index) => (
+                                            <span key={crumb.label} className="flex items-center gap-2">
+                                                {index > 0 && <span>/</span>}
+                                                {crumb.url ? (
+                                                    <Link href={crumb.url} className="hover:text-gray-700">
+                                                        {crumb.label}
+                                                    </Link>
+                                                ) : (
+                                                    crumb.label
+                                                )}
+                                            </span>
+                                        ))}
+                                    </nav>
+                                )}
+                                <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
+                            </div>
+                            {actions && <div className="flex gap-3">{actions}</div>}
+                        </div>
+                        {children}
+                    </div>
+                </main>
+            </div>
+        </div>
+    );
+}

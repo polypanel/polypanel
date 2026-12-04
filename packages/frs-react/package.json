@@ -1,0 +1,15 @@
+{
+    "name": "@frs/react",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "description": "React + Inertia pages for FRS, Filament-style admin panels for Laravel for Rust.",
+    "exports": {
+        ".": "./src/index.ts",
+        "./pages/*": "./src/pages/*.tsx"
+    },
+    "peerDependencies": {
+        "@inertiajs/react": "^3.8.0",
+        "react": "^19.0.0"
+    }
+}

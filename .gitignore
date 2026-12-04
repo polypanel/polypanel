@@ -1,0 +1,18 @@
+/target
+node_modules/
+.DS_Store
+*.log
+
+# Demo app
+/demo/.env
+/demo/.env.backup
+/demo/.env.production
+/demo/public/build
+/demo/public/hot
+/demo/bootstrap/ssr
+/demo/storage/framework/sessions/
+/demo/storage/app/*.sqlite*
+/demo/.cargo/config.local.toml
+/.idea
+/.vscode
+/.zed

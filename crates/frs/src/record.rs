@@ -1,0 +1,152 @@
+//! Rows read and written without a compile-time struct, as JSON objects.
+
+use std::borrow::Cow;
+
+use laravel::db::{self, AnyRow, FromRow, Value as DbValue, Values};
+use laravel::time::Timestamp;
+use serde::Serialize;
+use serde_json::{Map, Number, Value};
+
+use crate::forms::{Field, FieldKind};
+
+/// One row as a JSON object, decoding each column into the first JSON type that fits it.
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(transparent)]
+pub struct Record(pub Map<String, Value>);
+
+impl FromRow for Record {
+    fn from_row(row: &AnyRow) -> laravel::Result<Self> {
+        let mut map = Map::new();
+        for name in row.column_names() {
+            map.insert(name.to_owned(), decode(row, name));
+        }
+        Ok(Self(map))
+    }
+}
+
+fn decode(row: &AnyRow, name: &str) -> Value {
+    if let Ok(value) = row.try_get::<Option<i64>>(name) {
+        return value.map_or(Value::Null, Value::from);
+    }
+    if let Ok(value) = row.try_get::<Option<f64>>(name) {
+        return value
+            .and_then(Number::from_f64)
+            .map_or(Value::Null, Value::Number);
+    }
+    if let Ok(value) = row.try_get::<Option<bool>>(name) {
+        return value.map_or(Value::Null, Value::Bool);
+    }
+    if let Ok(value) = row.try_get::<Option<String>>(name) {
+        return value.map_or(Value::Null, Value::String);
+    }
+    if let Ok(value) = row.try_get::<Option<Timestamp>>(name) {
+        return value.map_or(Value::Null, |value| Value::String(value.to_string()));
+    }
+    if let Ok(value) = row.try_get::<Option<laravel::numeric::Decimal>>(name) {
+        return value.map_or(Value::Null, |value| Value::String(value.to_string()));
+    }
+    row.try_get::<Option<Value>>(name)
+        .ok()
+        .flatten()
+        .unwrap_or(Value::Null)
+}
+
+/// Turn databases that store booleans as integers (SQLite, MySQL) into JSON booleans.
+pub(crate) fn coerce_booleans<'a>(record: &mut Record, columns: impl IntoIterator<Item = &'a str>) {
+    for column in columns {
+        if let Some(value) = record.0.get_mut(column)
+            && let Some(number) = value.as_i64()
+        {
+            *value = Value::Bool(number != 0);
+        }
+    }
+}
+
+/// The database value for a primary key given in a URL or JSON: an integer when it looks like
+/// one, text otherwise.
+pub(crate) fn key_value(value: &Value) -> Option<DbValue<'static>> {
+    match value {
+        Value::Number(number) => number.as_i64().map(|id| DbValue::BigInteger(Some(id))),
+        Value::String(text) => Some(match text.parse::<i64>() {
+            Ok(id) => DbValue::BigInteger(Some(id)),
+            Err(_) => DbValue::Text(Some(Cow::Owned(text.clone()))),
+        }),
+        _ => None,
+    }
+}
+
+pub(crate) fn key_from_str(text: &str) -> DbValue<'static> {
+    key_value(&Value::String(text.to_owned())).unwrap_or(DbValue::Text(None))
+}
+
+/// The values to write for a submitted form, cast by each field's kind. Passwords are hashed, and
+/// a blank password on edit keeps the stored one.
+pub(crate) async fn values(
+    fields: impl Iterator<Item = &Field>,
+    input: &Map<String, Value>,
+    editing: bool,
+) -> laravel::Result<Values> {
+    let mut values = Values::new();
+    for field in fields.filter(|field| field.dehydrated) {
+        let submitted = input.get(field.name()).cloned().unwrap_or(Value::Null);
+        let value = match field.kind() {
+            FieldKind::Number => number(&submitted),
+            FieldKind::Toggle => DbValue::Boolean(Some(truthy(&submitted))),
+            FieldKind::Password => match text(&submitted) {
+                Some(password) => {
+                    let hash = laravel::hash::make(&password).await?;
+                    DbValue::Text(Some(Cow::Owned(hash.as_ref().to_owned())))
+                }
+                None if editing => continue,
+                None => DbValue::Text(None),
+            },
+            _ => DbValue::Text(text(&submitted).map(Cow::Owned)),
+        };
+        values = values.set(field.name(), value);
+    }
+    Ok(values)
+}
+
+fn text(value: &Value) -> Option<String> {
+    match value {
+        Value::Null => None,
+        Value::String(text) if text.is_empty() => None,
+        Value::String(text) => Some(text.clone()),
+        other => Some(other.to_string()),
+    }
+}
+
+fn number(value: &Value) -> DbValue<'static> {
+    let parsed = match value {
+        Value::Number(number) => Some(number.clone()),
+        Value::String(text) => text
+            .trim()
+            .parse::<i64>()
+            .map(Number::from)
+            .ok()
+            .or_else(|| text.trim().parse::<f64>().ok().and_then(Number::from_f64)),
+        _ => None,
+    };
+    match parsed {
+        Some(number) if number.is_i64() => DbValue::BigInteger(number.as_i64()),
+        Some(number) => DbValue::Double(number.as_f64()),
+        None => DbValue::Double(None),
+    }
+}
+
+fn truthy(value: &Value) -> bool {
+    match value {
+        Value::Bool(value) => *value,
+        Value::Number(number) => number.as_i64().is_some_and(|number| number != 0),
+        Value::String(text) => matches!(text.as_str(), "1" | "true" | "on" | "yes"),
+        _ => false,
+    }
+}
+
+pub(crate) fn now() -> DbValue<'static> {
+    DbValue::Timestamp(Some(laravel::now().timestamp()))
+}
+
+pub(crate) fn table(name: &str) -> db::Builder {
+    db::table(name.to_owned())
+}

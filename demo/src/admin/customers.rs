@@ -1,0 +1,57 @@
+use frs::prelude::*;
+
+pub struct CustomerResource;
+
+const COUNTRIES: [(&str, &str); 5] = [
+    ("EG", "Egypt"),
+    ("SA", "Saudi Arabia"),
+    ("AE", "United Arab Emirates"),
+    ("US", "United States"),
+    ("DE", "Germany"),
+];
+
+impl Resource for CustomerResource {
+    fn model_table(&self) -> &str {
+        "customers"
+    }
+
+    fn navigation_icon(&self) -> &str {
+        "users"
+    }
+
+    fn record_title_attribute(&self) -> Option<&str> {
+        Some("name")
+    }
+
+    fn form(&self, form: Form) -> Form {
+        form.schema([
+            TextInput::make("name").required().max_length(255),
+            TextInput::make("email").email().required().unique(),
+            TextInput::make("phone").max_length(32),
+            Select::make("country").options(COUNTRIES),
+            Toggle::make("is_active").label("Active").default(true),
+        ])
+    }
+
+    fn table(&self, table: Table) -> Table {
+        table
+            .columns([
+                TextColumn::make("name")
+                    .searchable()
+                    .sortable()
+                    .description("email"),
+                TextColumn::make("phone").searchable(),
+                TextColumn::make("country").badge().sortable(),
+                IconColumn::make("is_active").label("Active").boolean(),
+                TextColumn::make("created_at")
+                    .label("Joined")
+                    .date()
+                    .sortable(),
+            ])
+            .filters([
+                SelectFilter::make("country").options(COUNTRIES),
+                TernaryFilter::make("is_active").label("Active"),
+            ])
+            .default_sort("created_at", true)
+    }
+}

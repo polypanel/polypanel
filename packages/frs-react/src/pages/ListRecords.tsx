@@ -1,0 +1,386 @@
+import { Link, router } from '@inertiajs/react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+
+import { Button, ButtonLink } from '../components/Button';
+import { CellValue } from '../components/format';
+import { Icon } from '../components/Icon';
+import { Layout } from '../components/Layout';
+import { ConfirmModal } from '../components/Modal';
+import type { ListQuery, Paginator, PanelProps, RecordData, ResourceProps, TableSchema } from '../types';
+
+type Props = {
+    panel: PanelProps;
+    resource: ResourceProps;
+    table: TableSchema;
+    records: Paginator;
+    query: ListQuery;
+};
+
+type PendingDelete = { ids: unknown[]; label: string } | null;
+
+export default function ListRecords({ panel, resource, table, records, query }: Props) {
+    const [search, setSearch] = useState(query.search);
+    const [selected, setSelected] = useState<unknown[]>([]);
+    const [pendingDelete, setPendingDelete] = useState<PendingDelete>(null);
+    const [deleting, setDeleting] = useState(false);
+    const [hidden, setHidden] = useState<string[]>([]);
+    const [panelOpen, setPanelOpen] = useState<'filters' | 'columns' | null>(null);
+    const firstRender = useRef(true);
+
+    const key = resource.primaryKey;
+    const columns = table.columns.filter((column) => !hidden.includes(column.name));
+    const activeFilters = Object.values(query.filters).filter(Boolean).length;
+    const selectable = table.bulkDelete && resource.canDelete;
+    const pageIds = useMemo(() => records.data.map((record) => record[key]), [records.data, key]);
+    const allSelected = pageIds.length > 0 && pageIds.every((id) => selected.includes(id));
+
+    function visit(changes: Partial<ListQuery> & { page?: number }) {
+        const next = { ...query, ...changes };
+        const params: Record<string, unknown> = {
+            search: next.search || undefined,
+            sort: next.sort,
+            direction: next.direction,
+            per_page: next.perPage,
+            page: changes.page,
+        };
+        for (const [name, value] of Object.entries(next.filters)) {
+            if (value) params[`filters[${name}]`] = value;
+        }
+        router.get(resource.url, params as never, { preserveState: true, preserveScroll: true, replace: true });
+    }
+
+    useEffect(() => {
+        if (firstRender.current) {
+            firstRender.current = false;
+            return;
+        }
+        const timer = setTimeout(() => visit({ search }), 350);
+        return () => clearTimeout(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [search]);
+
+    useEffect(() => setSelected([]), [records.current_page, records.total]);
+
+    function sortBy(name: string) {
+        const direction = query.sort === name && query.direction === 'asc' ? 'desc' : 'asc';
+        visit({ sort: name, direction });
+    }
+
+    function setFilter(name: string, value: string) {
+        visit({ filters: { ...query.filters, [name]: value } });
+    }
+
+    function toggle(id: unknown) {
+        setSelected((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
+    }
+
+    function confirmDelete() {
+        if (!pendingDelete) return;
+        setDeleting(true);
+        const options = {
+            preserveScroll: true,
+            onFinish: () => {
+                setDeleting(false);
+                setPendingDelete(null);
+                setSelected([]);
+            },
+        };
+        if (pendingDelete.ids.length === 1) {
+            router.delete(`${resource.url}/${String(pendingDelete.ids[0])}`, options);
+        } else {
+            router.post(`${resource.url}/bulk-delete`, { ids: pendingDelete.ids } as never, options);
+        }
+    }
+
+    function title(record: RecordData): string {
+        return String(record[table.columns[0]?.name ?? key] ?? record[key]);
+    }
+
+    return (
+        <Layout
+            panel={panel}
+            title={resource.pluralLabel}
+            breadcrumbs={[{ label: resource.pluralLabel, url: resource.url }, { label: 'List' }]}
+            actions={
+                resource.canCreate && (
+                    <ButtonLink href={`${resource.url}/create`} icon="plus">
+                        New {resource.label.toLowerCase()}
+                    </ButtonLink>
+                )
+            }
+        >
+            <div className="overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-4 py-3">
+                    <div className="flex items-center gap-3">
+                        {selectable && selected.length > 0 && (
+                            <Button
+                                variant="danger"
+                                icon="trash"
+                                onClick={() => setPendingDelete({ ids: selected, label: `${selected.length} selected` })}
+                            >
+                                Delete selected ({selected.length})
+                            </Button>
+                        )}
+                    </div>
+                    <div className="relative flex items-center gap-2">
+                        {table.searchable && (
+                            <label className="relative">
+                                <span className="sr-only">Search</span>
+                                <Icon name="magnifying-glass" className="pointer-events-none absolute top-2.5 left-3 size-4 text-gray-400" />
+                                <input
+                                    type="search"
+                                    value={search}
+                                    onChange={(event) => setSearch(event.target.value)}
+                                    placeholder="Search"
+                                    className="w-64 rounded-lg border-0 py-2 pr-3 pl-9 text-sm ring-1 ring-gray-300 ring-inset focus:ring-2 focus:ring-(--frs-primary-600)"
+                                />
+                            </label>
+                        )}
+                        {table.filters.length > 0 && (
+                            <button
+                                type="button"
+                                onClick={() => setPanelOpen(panelOpen === 'filters' ? null : 'filters')}
+                                className="relative rounded-lg p-2 text-gray-500 hover:bg-gray-100"
+                            >
+                                <span className="sr-only">Filters</span>
+                                <Icon name="funnel" />
+                                {activeFilters > 0 && (
+                                    <span className="absolute -top-1 -right-1 grid size-4 place-items-center rounded-full bg-(--frs-primary-600) text-[10px] font-bold text-white">
+                                        {activeFilters}
+                                    </span>
+                                )}
+                            </button>
+                        )}
+                        {table.columns.some((column) => column.toggleable) && (
+                            <button
+                                type="button"
+                                onClick={() => setPanelOpen(panelOpen === 'columns' ? null : 'columns')}
+                                className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
+                            >
+                                <span className="sr-only">Columns</span>
+                                <Icon name="view-columns" />
+                            </button>
+                        )}
+
+                        {panelOpen === 'filters' && (
+                            <div className="absolute top-full right-0 z-20 mt-2 w-72 space-y-4 rounded-xl bg-white p-4 shadow-lg ring-1 ring-gray-950/5">
+                                <div className="flex items-center justify-between">
+                                    <p className="text-sm font-semibold">Filters</p>
+                                    <button type="button" onClick={() => visit({ filters: {} })} className="text-sm font-medium text-rose-600">
+                                        Reset
+                                    </button>
+                                </div>
+                                {table.filters.map((filter) => (
+                                    <label key={filter.name} className="block">
+                                        <span className="text-sm font-medium text-gray-700">{filter.label}</span>
+                                        <select
+                                            value={query.filters[filter.name] ?? ''}
+                                            onChange={(event) => setFilter(filter.name, event.target.value)}
+                                            className="mt-1 block w-full rounded-lg border-0 px-3 py-2 text-sm ring-1 ring-gray-300 ring-inset focus:ring-2 focus:ring-(--frs-primary-600)"
+                                        >
+                                            <option value="">All</option>
+                                            {filter.type === 'select' ? (
+                                                filter.options.map((option) => (
+                                                    <option key={option.value} value={option.value}>
+                                                        {option.label}
+                                                    </option>
+                                                ))
+                                            ) : (
+                                                <>
+                                                    <option value="true">Yes</option>
+                                                    <option value="false">No</option>
+                                                </>
+                                            )}
+                                        </select>
+                                    </label>
+                                ))}
+                            </div>
+                        )}
+
+                        {panelOpen === 'columns' && (
+                            <div className="absolute top-full right-0 z-20 mt-2 w-56 space-y-2 rounded-xl bg-white p-4 shadow-lg ring-1 ring-gray-950/5">
+                                {table.columns
+                                    .filter((column) => column.toggleable)
+                                    .map((column) => (
+                                        <label key={column.name} className="flex items-center gap-2 text-sm">
+                                            <input
+                                                type="checkbox"
+                                                checked={!hidden.includes(column.name)}
+                                                onChange={() =>
+                                                    setHidden((current) =>
+                                                        current.includes(column.name)
+                                                            ? current.filter((name) => name !== column.name)
+                                                            : [...current, column.name],
+                                                    )
+                                                }
+                                                className="rounded border-gray-300 text-(--frs-primary-600)"
+                                            />
+                                            {column.label}
+                                        </label>
+                                    ))}
+                            </div>
+                        )}
+                    </div>
+                </div>
+
+                <div className="overflow-x-auto">
+                    <table className="min-w-full divide-y divide-gray-200 text-sm">
+                        <thead className="bg-gray-50">
+                            <tr>
+                                {selectable && (
+                                    <th className="w-10 px-4 py-3">
+                                        <input
+                                            type="checkbox"
+                                            aria-label="Select all"
+                                            checked={allSelected}
+                                            onChange={() => setSelected(allSelected ? [] : pageIds)}
+                                            className="rounded border-gray-300 text-(--frs-primary-600)"
+                                        />
+                                    </th>
+                                )}
+                                {columns.map((column) => (
+                                    <th key={column.name} scope="col" className="px-4 py-3 text-left font-semibold whitespace-nowrap text-gray-950">
+                                        {column.sortable ? (
+                                            <button type="button" onClick={() => sortBy(column.name)} className="group inline-flex items-center gap-1">
+                                                {column.label}
+                                                <Icon
+                                                    name={query.sort === column.name ? (query.direction === 'asc' ? 'chevron-up' : 'chevron-down') : 'chevron-up-down'}
+                                                    className={`size-4 ${query.sort === column.name ? 'text-gray-900' : 'text-gray-400 group-hover:text-gray-600'}`}
+                                                />
+                                            </button>
+                                        ) : (
+                                            column.label
+                                        )}
+                                    </th>
+                                ))}
+                                <th className="px-4 py-3">
+                                    <span className="sr-only">Actions</span>
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-200">
+                            {records.data.length === 0 && (
+                                <tr>
+                                    <td colSpan={columns.length + 2} className="px-4 py-16 text-center">
+                                        <Icon name="x-mark" className="mx-auto size-8 rounded-full bg-gray-100 p-1.5 text-gray-500" />
+                                        <p className="mt-3 font-semibold text-gray-950">No {resource.pluralLabel.toLowerCase()}</p>
+                                        {(query.search || activeFilters > 0) && (
+                                            <p className="mt-1 text-gray-500">Try changing your search or filters.</p>
+                                        )}
+                                    </td>
+                                </tr>
+                            )}
+                            {records.data.map((record, index) => {
+                                const id = record[key];
+                                return (
+                                    <tr
+                                        key={String(id)}
+                                        className={`hover:bg-gray-50 ${table.striped && index % 2 === 1 ? 'bg-gray-50/60' : ''} ${selected.includes(id) ? 'bg-(--frs-primary-50)' : ''}`}
+                                    >
+                                        {selectable && (
+                                            <td className="px-4 py-3">
+                                                <input
+                                                    type="checkbox"
+                                                    aria-label={`Select ${title(record)}`}
+                                                    checked={selected.includes(id)}
+                                                    onChange={() => toggle(id)}
+                                                    className="rounded border-gray-300 text-(--frs-primary-600)"
+                                                />
+                                            </td>
+                                        )}
+                                        {columns.map((column) => (
+                                            <td key={column.name} className="px-4 py-3 whitespace-nowrap text-gray-700">
+                                                <div className="text-gray-950">
+                                                    <CellValue column={column} value={record[column.name]} />
+                                                </div>
+                                                {column.description && (
+                                                    <div className="text-xs text-gray-500">{String(record[column.description] ?? '')}</div>
+                                                )}
+                                            </td>
+                                        ))}
+                                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                                            <div className="inline-flex items-center gap-3">
+                                                {resource.canEdit && (
+                                                    <Link
+                                                        href={`${resource.url}/${String(id)}/edit`}
+                                                        className="inline-flex items-center gap-1 font-medium text-(--frs-primary-600) hover:text-(--frs-primary-700)"
+                                                    >
+                                                        <Icon name="pencil-square" className="size-4" />
+                                                        Edit
+                                                    </Link>
+                                                )}
+                                                {resource.canDelete && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setPendingDelete({ ids: [id], label: title(record) })}
+                                                        className="inline-flex items-center gap-1 font-medium text-rose-600 hover:text-rose-700"
+                                                    >
+                                                        <Icon name="trash" className="size-4" />
+                                                        Delete
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 px-4 py-3 text-sm text-gray-700">
+                    <p>
+                        {records.total > 0
+                            ? `Showing ${records.from} to ${records.to} of ${records.total} results`
+                            : 'No results'}
+                    </p>
+                    <div className="flex items-center gap-3">
+                        <label className="flex items-center gap-2">
+                            <span>Per page</span>
+                            <select
+                                value={query.perPage}
+                                onChange={(event) => visit({ perPage: Number(event.target.value), page: 1 })}
+                                className="rounded-lg border-0 py-1.5 pr-8 pl-3 text-sm ring-1 ring-gray-300 ring-inset"
+                            >
+                                {table.perPageOptions.map((option) => (
+                                    <option key={option} value={option}>
+                                        {option}
+                                    </option>
+                                ))}
+                            </select>
+                        </label>
+                        {records.last_page > 1 && (
+                            <nav className="isolate inline-flex -space-x-px rounded-lg shadow-sm">
+                                {records.links.map((link, index) => (
+                                    <button
+                                        key={`${link.label}-${index}`}
+                                        type="button"
+                                        disabled={!link.url || link.active}
+                                        onClick={() => link.page && visit({ page: link.page })}
+                                        className={`px-3 py-1.5 ring-1 ring-gray-300 ring-inset first:rounded-l-lg last:rounded-r-lg disabled:cursor-default ${
+                                            link.active ? 'z-10 bg-(--frs-primary-600) text-white ring-(--frs-primary-600)' : 'bg-white hover:bg-gray-50 disabled:text-gray-400'
+                                        }`}
+                                    >
+                                        {link.label.replace('&laquo;', '«').replace('&raquo;', '»')}
+                                    </button>
+                                ))}
+                            </nav>
+                        )}
+                    </div>
+                </div>
+            </div>
+
+            {pendingDelete && (
+                <ConfirmModal
+                    title={`Delete ${pendingDelete.ids.length === 1 ? resource.label.toLowerCase() : resource.pluralLabel.toLowerCase()}`}
+                    confirmLabel="Delete"
+                    processing={deleting}
+                    onConfirm={confirmDelete}
+                    onCancel={() => setPendingDelete(null)}
+                >
+                    Are you sure you want to delete <strong>{pendingDelete.label}</strong>? This can't be undone.
+                </ConfirmModal>
+            )}
+        </Layout>
+    );
+}

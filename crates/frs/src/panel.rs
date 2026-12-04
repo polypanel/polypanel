@@ -1,0 +1,171 @@
+//! A panel: a set of resources and widgets served under one path, such as `/admin`.
+
+use std::sync::Arc;
+
+use serde_json::{Value, json};
+
+use crate::resource::Resource;
+use crate::widgets::Stat;
+
+/// The panel's configuration, shared by every request through `Inject<Panel>`.
+#[derive(Clone)]
+pub struct Panel {
+    inner: Arc<PanelInner>,
+}
+
+struct PanelInner {
+    id: String,
+    path: String,
+    brand_name: String,
+    primary_color: String,
+    authenticated: bool,
+    resources: Vec<Arc<dyn Resource>>,
+    widgets: Vec<Stat>,
+}
+
+/// Builds a [`Panel`]. Start with [`Panel::make`].
+pub struct PanelBuilder {
+    inner: PanelInner,
+}
+
+impl Panel {
+    /// Start a panel with the id `admin`, served at `/admin`.
+    pub fn make() -> PanelBuilder {
+        PanelBuilder {
+            inner: PanelInner {
+                id: "admin".into(),
+                path: "/admin".into(),
+                brand_name: "Admin".into(),
+                primary_color: "amber".into(),
+                authenticated: false,
+                resources: Vec::new(),
+                widgets: Vec::new(),
+            },
+        }
+    }
+
+    pub fn id(&self) -> &str {
+        &self.inner.id
+    }
+
+    /// The URL path the panel is served at, such as `/admin`.
+    pub fn path(&self) -> &str {
+        &self.inner.path
+    }
+
+    pub fn requires_authentication(&self) -> bool {
+        self.inner.authenticated
+    }
+
+    pub fn resources(&self) -> &[Arc<dyn Resource>] {
+        &self.inner.resources
+    }
+
+    pub fn widgets(&self) -> &[Stat] {
+        &self.inner.widgets
+    }
+
+    pub fn resource(&self, slug: &str) -> Option<&Arc<dyn Resource>> {
+        self.inner
+            .resources
+            .iter()
+            .find(|resource| resource.slug() == slug)
+    }
+
+    pub(crate) fn url(&self, segments: &[&str]) -> String {
+        let mut url = self.inner.path.clone();
+        for segment in segments {
+            url.push('/');
+            url.push_str(segment);
+        }
+        url
+    }
+
+    /// The props every panel page receives: branding and navigation.
+    pub(crate) fn shell(&self, active: Option<&str>) -> Value {
+        let mut resources: Vec<&Arc<dyn Resource>> = self.inner.resources.iter().collect();
+        resources.sort_by_key(|resource| {
+            (
+                resource.navigation_group().map(str::to_owned),
+                resource.navigation_sort(),
+            )
+        });
+
+        let navigation: Vec<Value> = resources
+            .iter()
+            .map(|resource| {
+                let slug = resource.slug();
+                json!({
+                    "label": resource.plural_model_label(),
+                    "icon": resource.navigation_icon(),
+                    "group": resource.navigation_group(),
+                    "url": self.url(&[&slug]),
+                    "active": active == Some(slug.as_str()),
+                })
+            })
+            .collect();
+
+        json!({
+            "id": self.inner.id,
+            "brandName": self.inner.brand_name,
+            "primaryColor": self.inner.primary_color,
+            "dashboardUrl": self.inner.path,
+            "dashboardActive": active.is_none(),
+            "navigation": navigation,
+        })
+    }
+}
+
+impl PanelBuilder {
+    #[must_use]
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        self.inner.id = id.into();
+        self
+    }
+
+    /// The URL path, such as `/admin` or `/backoffice`.
+    #[must_use]
+    pub fn path(mut self, path: impl Into<String>) -> Self {
+        let path = path.into();
+        self.inner.path = format!("/{}", path.trim_matches('/'));
+        self
+    }
+
+    #[must_use]
+    pub fn brand_name(mut self, name: impl Into<String>) -> Self {
+        self.inner.brand_name = name.into();
+        self
+    }
+
+    /// A Tailwind palette name, such as `amber`, `indigo`, or `emerald`.
+    #[must_use]
+    pub fn primary_color(mut self, color: impl Into<String>) -> Self {
+        self.inner.primary_color = color.into();
+        self
+    }
+
+    /// Require a logged-in user, through Laravel's `Authenticate` middleware.
+    #[must_use]
+    pub fn authenticated(mut self) -> Self {
+        self.inner.authenticated = true;
+        self
+    }
+
+    #[must_use]
+    pub fn resource(mut self, resource: impl Resource) -> Self {
+        self.inner.resources.push(Arc::new(resource));
+        self
+    }
+
+    #[must_use]
+    pub fn widgets(mut self, widgets: impl IntoIterator<Item = Stat>) -> Self {
+        self.inner.widgets.extend(widgets);
+        self
+    }
+
+    pub fn build(self) -> Panel {
+        Panel {
+            inner: Arc::new(self.inner),
+        }
+    }
+}

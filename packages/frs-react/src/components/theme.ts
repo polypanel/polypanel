@@ -1,0 +1,50 @@
+import type { CSSProperties } from 'react';
+
+import type { Color } from '../types';
+
+// Tailwind can't generate classes for a color chosen at runtime, so the panel's primary palette is
+// set as CSS variables that `bg-(--frs-primary-600)` and friends read.
+const palettes: Record<string, [string, string, string, string, string]> = {
+    amber: ['#fffbeb', '#fef3c7', '#f59e0b', '#d97706', '#b45309'],
+    orange: ['#fff7ed', '#ffedd5', '#f97316', '#ea580c', '#c2410c'],
+    rose: ['#fff1f2', '#ffe4e6', '#f43f5e', '#e11d48', '#be123c'],
+    emerald: ['#ecfdf5', '#d1fae5', '#10b981', '#059669', '#047857'],
+    teal: ['#f0fdfa', '#ccfbf1', '#14b8a6', '#0d9488', '#0f766e'],
+    sky: ['#f0f9ff', '#e0f2fe', '#0ea5e9', '#0284c7', '#0369a1'],
+    blue: ['#eff6ff', '#dbeafe', '#3b82f6', '#2563eb', '#1d4ed8'],
+    indigo: ['#eef2ff', '#e0e7ff', '#6366f1', '#4f46e5', '#4338ca'],
+    violet: ['#f5f3ff', '#ede9fe', '#8b5cf6', '#7c3aed', '#6d28d9'],
+};
+
+export function primaryStyle(color: string): CSSProperties {
+    const [p50, p100, p500, p600, p700] = palettes[color] ?? palettes.amber;
+    return {
+        '--frs-primary-50': p50,
+        '--frs-primary-100': p100,
+        '--frs-primary-500': p500,
+        '--frs-primary-600': p600,
+        '--frs-primary-700': p700,
+    } as CSSProperties;
+}
+
+export const badgeClasses: Record<Color, string> = {
+    primary: 'bg-(--frs-primary-50) text-(--frs-primary-700) ring-(--frs-primary-600)/20',
+    success: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
+    warning: 'bg-amber-50 text-amber-700 ring-amber-600/20',
+    danger: 'bg-rose-50 text-rose-700 ring-rose-600/20',
+    info: 'bg-sky-50 text-sky-700 ring-sky-600/20',
+    gray: 'bg-gray-50 text-gray-600 ring-gray-500/20',
+};
+
+export const iconClasses: Record<Color, string> = {
+    primary: 'bg-(--frs-primary-50) text-(--frs-primary-600)',
+    success: 'bg-emerald-50 text-emerald-600',
+    warning: 'bg-amber-50 text-amber-600',
+    danger: 'bg-rose-50 text-rose-600',
+    info: 'bg-sky-50 text-sky-600',
+    gray: 'bg-gray-100 text-gray-600',
+};
+
+export function isColor(value: string): value is Color {
+    return value in badgeClasses;
+}
