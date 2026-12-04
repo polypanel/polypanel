@@ -300,6 +300,15 @@ export default function ListRecords({ panel, resource, table, records, query }: 
                                         ))}
                                         <td className="px-4 py-3 text-right whitespace-nowrap">
                                             <div className="inline-flex items-center gap-3">
+                                                {resource.canView && (
+                                                    <Link
+                                                        href={`${resource.url}/${String(id)}`}
+                                                        className="inline-flex items-center gap-1 font-medium text-gray-500 hover:text-gray-700"
+                                                    >
+                                                        <Icon name="eye" className="size-4" />
+                                                        View
+                                                    </Link>
+                                                )}
                                                 {resource.canEdit && (
                                                     <Link
                                                         href={`${resource.url}/${String(id)}/edit`}

@@ -16,6 +16,7 @@
 
 pub mod forms;
 pub mod handlers;
+pub mod infolists;
 pub mod panel;
 mod query;
 pub mod record;
@@ -40,6 +41,7 @@ pub mod prelude {
         Hidden, KeyValue, MarkdownEditor, Placeholder, Radio, Repeater, Section, Select, Tab, Tabs, TagsInput,
         TextInput, TextInputExt as _, Textarea, TimePicker, Toggle,
     };
+    pub use crate::infolists::{ColorEntry, Entry, IconEntry, Infolist, KeyValueEntry, RepeatableEntry, TextEntry};
     pub use crate::panel::Panel;
     pub use crate::relationships::BelongsTo;
     pub use crate::resource::Resource;
@@ -81,6 +83,7 @@ fn routes(route: &mut Router) {
     route.post("/{resource}", handlers::store);
     route.get("/{resource}/create", handlers::create);
     route.post("/{resource}/bulk-delete", handlers::bulk_destroy);
+    route.get("/{resource}/{record}", handlers::view);
     route.get("/{resource}/{record}/edit", handlers::edit);
     route.put("/{resource}/{record}", handlers::update);
     route.delete("/{resource}/{record}", handlers::destroy);

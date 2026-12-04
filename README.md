@@ -106,7 +106,7 @@ Application::configure().with_providers(|providers| {
    publish a package's views in Laravel:
 
     ```tsx
-    // resources/js/pages/Frs/ListRecords.tsx (and Dashboard, CreateRecord, EditRecord)
+    // resources/js/pages/Frs/ListRecords.tsx (and Dashboard, CreateRecord, EditRecord, ViewRecord)
     export { default } from '@frs/react/pages/ListRecords';
     ```
 
@@ -122,6 +122,11 @@ Application::configure().with_providers(|providers| {
   options, and `unique()` (ignoring the record being edited) become validation rules automatically,
   including the fields inside each repeater item. Lists and objects are stored as JSON text.
   Passwords are hashed, and left unchanged when blank on edit.
+- **View pages and infolists**: a read-only page for each record, with `TextEntry` (text, badge,
+  date, money, number, list, markdown, copyable), `IconEntry`, `ColorEntry`, `KeyValueEntry`, and
+  `RepeatableEntry`, laid out with the same sections, grids and tabs as forms. Entries read related
+  records with dotted names (`category.name`). A resource without an infolist gets one mirrored from
+  its form, with option labels in place of stored values.
 - **Tables**: searchable and sortable columns (against an allowlist), text, badge, boolean, date,
   money and number formats, descriptions under a value, toggleable columns, select and ternary
   filters, per-page options, and pagination.
@@ -163,7 +168,6 @@ validation, creating, editing, deleting, and bulk deleting.
 - Relationships: `Select::make("category_id").relationship("categories", "name")` and related
   columns.
 - Custom table and record actions, and per-user authorization through policies.
-- View (read-only) pages and infolists.
 - File uploads and rich text.
 - More widgets (charts, recent records) and global search.
 - A `frs:install` command that writes the page stubs, and a published npm package.

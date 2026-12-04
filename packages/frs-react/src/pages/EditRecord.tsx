@@ -1,7 +1,7 @@
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
 
-import { Button } from '../components/Button';
+import { Button, ButtonLink } from '../components/Button';
 import { Layout } from '../components/Layout';
 import { ConfirmModal } from '../components/Modal';
 import { RecordForm } from '../components/RecordForm';
@@ -27,11 +27,18 @@ export default function EditRecord({ panel, resource, form, record, recordTitle,
             title={`Edit ${name}`}
             breadcrumbs={[{ label: resource.pluralLabel, url: resource.url }, { label: name }, { label: 'Edit' }]}
             actions={
-                resource.canDelete && (
-                    <Button variant="danger" icon="trash" onClick={() => setConfirming(true)}>
-                        Delete
-                    </Button>
-                )
+                <>
+                    {resource.canView && (
+                        <ButtonLink href={recordUrl} variant="secondary" icon="eye">
+                            View
+                        </ButtonLink>
+                    )}
+                    {resource.canDelete && (
+                        <Button variant="danger" icon="trash" onClick={() => setConfirming(true)}>
+                            Delete
+                        </Button>
+                    )}
+                </>
             }
         >
             <RecordForm schema={form} record={record} action={recordUrl} method="put" submitLabel="Save changes" cancelUrl={resource.url} />

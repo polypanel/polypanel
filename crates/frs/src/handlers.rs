@@ -9,6 +9,7 @@ use laravel::prelude::*;
 use serde_json::{Map, Value, json};
 
 use crate::forms::{FieldKind, Form};
+use crate::infolists::{self, Infolist};
 use crate::panel::Panel;
 use crate::query::{self, ListRequest};
 use crate::record::{self, Record};
@@ -44,6 +45,7 @@ fn resource_props(panel: &Panel, resource: &dyn Resource) -> Value {
         "pluralLabel": resource.plural_model_label(),
         "primaryKey": resource.primary_key(),
         "url": panel.url(&[&slug]),
+        "canView": resource.can_view(),
         "canCreate": resource.can_create(),
         "canEdit": resource.can_edit(),
         "canDelete": resource.can_delete(),
@@ -175,6 +177,81 @@ pub async fn store(panel: Inject<Panel>, Params(slug): Params<String>, request: 
     Ok(Redirect::to(panel.url(&[&slug])))
 }
 
+/// The record with key `id`, or a 404.
+async fn find_record(resource: &dyn Resource, id: &str) -> laravel::Result<Record> {
+    record::table(resource.model_table())
+        .filter(col(resource.primary_key()).eq(record::key_from_str(id)))
+        .first::<Record>()
+        .await?
+        .or_abort(404)
+}
+
+/// The value of the resource's title attribute, such as "Keyboard" in "Edit Keyboard".
+fn record_title(resource: &dyn Resource, record: &Record) -> Option<String> {
+    let value = record.0.get(resource.record_title_attribute()?)?;
+    match value {
+        Value::Null => None,
+        Value::String(text) => Some(text.clone()),
+        other => Some(other.to_string()),
+    }
+}
+
+/// `GET /{panel}/{resource}/{record}`: the record's infolist.
+pub async fn view(panel: Inject<Panel>, Params((slug, id)): Params<(String, String)>) -> laravel::Result<Page> {
+    let resource = find(&panel, &slug)?;
+    if !resource.can_view() {
+        return Err(laravel::abort(403));
+    }
+    let mut infolist = resource.infolist(Infolist::make());
+    if infolist.is_empty() {
+        infolist = Infolist::from_form(&resource.form(Form::make()));
+    }
+
+    let mut record = find_record(resource.as_ref(), &id).await?;
+    let entries = infolist.entries();
+    let formats = |test: fn(&crate::infolists::EntryFormat) -> bool| -> Vec<&str> {
+        entries
+            .iter()
+            .filter(|entry| entry.entry.as_ref().is_some_and(|spec| test(&spec.format)))
+            .map(|entry| entry.name())
+            .collect()
+    };
+    record::coerce_booleans(&mut record, formats(|format| format.is_boolean()));
+    record::decode_json(&mut record, formats(|format| format.is_json()));
+
+    // Entries such as `category.name` read the related record, nested under `category`.
+    let relations = resource.relations();
+    for name in infolists::relation_names(&entries) {
+        let Some(relation) = relations.iter().find(|relation| relation.name == name) else {
+            continue;
+        };
+        let related = match record.0.get(&relation.foreign_key).and_then(record::key_value) {
+            Some(key) => db_first(&relation.table, &relation.owner_key, key).await?,
+            None => None,
+        };
+        record
+            .0
+            .insert(name, related.map_or(Value::Null, |related| Value::Object(related.0)));
+    }
+
+    let title = record_title(resource.as_ref(), &record);
+    Ok(inertia::render(
+        "Frs/ViewRecord",
+        props! {
+            panel => panel.shell(Some(&slug)),
+            resource => resource_props(&panel, resource.as_ref()),
+            infolist => infolist.to_json().await?,
+            record => record.0,
+            recordTitle => title,
+            recordUrl => panel.url(&[&slug, &id]),
+        },
+    ))
+}
+
+async fn db_first(table: &str, key: &str, value: DbValue<'static>) -> laravel::Result<Option<Record>> {
+    record::table(table).filter(col(key).eq(value)).first::<Record>().await
+}
+
 /// `GET /{panel}/{resource}/{record}/edit`
 pub async fn edit(panel: Inject<Panel>, Params((slug, id)): Params<(String, String)>) -> laravel::Result<Page> {
     let resource = find(&panel, &slug)?;
@@ -184,11 +261,7 @@ pub async fn edit(panel: Inject<Panel>, Params((slug, id)): Params<(String, Stri
     let form = resource.form(Form::make());
     let key = resource.primary_key();
 
-    let mut record: Record = record::table(resource.model_table())
-        .filter(col(key).eq(record::key_from_str(&id)))
-        .first::<Record>()
-        .await?
-        .or_abort(404)?;
+    let mut record = find_record(resource.as_ref(), &id).await?;
 
     let toggles: Vec<&str> = form
         .visible(true)
@@ -203,11 +276,7 @@ pub async fn edit(panel: Inject<Panel>, Params((slug, id)): Params<(String, Stri
         .collect();
     record::decode_json(&mut record, json_fields);
 
-    let title = resource
-        .record_title_attribute()
-        .and_then(|attribute| record.0.get(attribute))
-        .and_then(Value::as_str)
-        .map(str::to_owned);
+    let title = record_title(resource.as_ref(), &record);
 
     let mut values = Map::new();
     values.insert(key.to_owned(), record.0.get(key).cloned().unwrap_or(Value::Null));

@@ -4,6 +4,7 @@ use laravel::validation::{DatabaseRules as _, InvalidInput, Rule, Rules, Validat
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::infolists::{EntryFormat, EntrySpec};
 use crate::relationships::OptionsSource;
 
 /// The kind of input a [`Field`] renders as, which also decides how its submitted value is cast.
@@ -30,6 +31,8 @@ pub enum FieldKind {
     Repeater,
     Hidden,
     Placeholder,
+    /// A read-only infolist entry on a view page.
+    Entry,
     Section,
     Grid,
     Fieldset,
@@ -132,6 +135,8 @@ pub struct Field {
     max_items: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     add_action_label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) entry: Option<EntrySpec>,
     #[serde(skip)]
     pub(crate) children: Vec<Field>,
     #[serde(skip)]
@@ -174,6 +179,7 @@ impl Field {
             min_items: None,
             max_items: None,
             add_action_label: None,
+            entry: None,
             children: Vec::new(),
             dehydrated: true,
             unique: false,
@@ -338,14 +344,14 @@ impl Field {
 
     /// The components inside a layout component, such as a section's fields or a tab's content.
     #[must_use]
-    pub fn schema(mut self, components: impl IntoIterator<Item = Field>) -> Self {
-        self.children = components.into_iter().collect();
+    pub fn schema(mut self, components: impl IntoIterator<Item = impl Into<Field>>) -> Self {
+        self.children = components.into_iter().map(Into::into).collect();
         self
     }
 
     /// The tabs of [`Tabs`], each made with [`Tab::make`].
     #[must_use]
-    pub fn tabs(self, tabs: impl IntoIterator<Item = Field>) -> Self {
+    pub fn tabs(self, tabs: impl IntoIterator<Item = impl Into<Field>>) -> Self {
         self.schema(tabs)
     }
 
@@ -378,7 +384,7 @@ impl Field {
         self
     }
 
-    fn collect_leaves<'a>(&'a self, editing: bool, leaves: &mut Vec<&'a Field>) {
+    pub(crate) fn collect_leaves<'a>(&'a self, editing: bool, leaves: &mut Vec<&'a Field>) {
         if editing && self.hidden_on_edit {
             return;
         }
@@ -391,7 +397,11 @@ impl Field {
         }
     }
 
-    fn to_json(&self, editing: bool, options: &std::collections::HashMap<String, Vec<SelectOption>>) -> Option<Value> {
+    pub(crate) fn to_json(
+        &self,
+        editing: bool,
+        options: &std::collections::HashMap<String, Vec<SelectOption>>,
+    ) -> Option<Value> {
         if editing && self.hidden_on_edit {
             return None;
         }
@@ -404,7 +414,7 @@ impl Field {
         if let Some(loaded) = options.get(&self.name) {
             value["options"] = json!(loaded);
         }
-        if self.kind.is_layout() || self.kind == FieldKind::Repeater {
+        if self.kind.is_layout() || self.kind == FieldKind::Repeater || !self.children.is_empty() {
             let children: Vec<Value> = self
                 .children
                 .iter()
@@ -448,6 +458,45 @@ impl Field {
     pub fn add_action_label(mut self, label: impl Into<String>) -> Self {
         self.add_action_label = Some(label.into());
         self
+    }
+
+    /// An infolist entry, made by converting an [`Entry`](crate::infolists::Entry).
+    pub(crate) fn entry(name: impl Into<String>, spec: EntrySpec) -> Self {
+        let mut field = Self::new(name, FieldKind::Entry);
+        field.entry = Some(spec);
+        field.dehydrated = false;
+        field
+    }
+
+    /// This field as a view page entry: layouts keep their children, and each input becomes an
+    /// entry formatted for its kind. Passwords, hidden fields, and placeholders have none.
+    pub(crate) fn to_entry(&self) -> Option<Field> {
+        let format = match self.kind {
+            FieldKind::Password | FieldKind::Hidden | FieldKind::Placeholder => return None,
+            FieldKind::Entry => return Some(self.clone()),
+            kind if kind.is_layout() => {
+                let mut layout = self.clone();
+                layout.children = self.children.iter().filter_map(Field::to_entry).collect();
+                return Some(layout);
+            }
+            FieldKind::Toggle | FieldKind::Checkbox => EntryFormat::Boolean,
+            FieldKind::Date => EntryFormat::Date,
+            FieldKind::DateTime => EntryFormat::DateTime,
+            FieldKind::ColorPicker => EntryFormat::Color,
+            FieldKind::MarkdownEditor => EntryFormat::Markdown,
+            FieldKind::CheckboxList | FieldKind::TagsInput => EntryFormat::List,
+            FieldKind::KeyValue => EntryFormat::KeyValue,
+            FieldKind::Repeater => EntryFormat::Repeatable,
+            _ => EntryFormat::Text,
+        };
+        let mut entry = self.clone();
+        entry.kind = FieldKind::Entry;
+        entry.entry = Some(EntrySpec::new(format));
+        entry.required = false;
+        entry.dehydrated = false;
+        entry.default = None;
+        entry.children = self.children.iter().filter_map(Field::to_entry).collect();
+        Some(entry)
     }
 
     /// The empty value of a field without a default.
@@ -772,9 +821,13 @@ impl Form {
     }
 
     #[must_use]
-    pub fn schema(mut self, fields: impl IntoIterator<Item = Field>) -> Self {
-        self.fields = fields.into_iter().collect();
+    pub fn schema(mut self, fields: impl IntoIterator<Item = impl Into<Field>>) -> Self {
+        self.fields = fields.into_iter().map(Into::into).collect();
         self
+    }
+
+    pub(crate) fn column_count(&self) -> u8 {
+        self.columns
     }
 
     #[must_use]

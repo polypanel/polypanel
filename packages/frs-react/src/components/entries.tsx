@@ -1,0 +1,122 @@
+import { useState } from 'react';
+
+import type { Column, Field, RecordData } from '../types';
+import { Markdown } from './fields';
+import { CellValue, get } from './format';
+import { Icon } from './Icon';
+
+function isEmpty(value: unknown): boolean {
+    return value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0) || (typeof value === 'object' && !Array.isArray(value) && Object.keys(value as object).length === 0);
+}
+
+/** The label an option list gives a stored value, or the value itself. */
+function optionLabel(field: Field, value: unknown): string {
+    return field.options?.find((option) => option.value === String(value))?.label ?? String(value);
+}
+
+/** One infolist entry: its label, then its formatted value. */
+export function Entry({ field, record }: { field: Field; record: RecordData }) {
+    const value = get(record, field.name);
+    return (
+        <div>
+            <dt className="text-sm font-medium text-gray-500">{field.label}</dt>
+            <dd className="mt-1.5 text-sm text-gray-950">
+                <EntryValue field={field} value={value} />
+            </dd>
+            {field.helperText && <p className="mt-1 text-xs text-gray-500">{field.helperText}</p>}
+        </div>
+    );
+}
+
+function EntryValue({ field, value }: { field: Field; value: unknown }) {
+    const spec = field.entry ?? { format: { type: 'text' as const }, copyable: false };
+    const format = spec.format;
+
+    if (format.type !== 'boolean' && isEmpty(value)) {
+        return <span className="text-gray-400">{spec.placeholder ?? '—'}</span>;
+    }
+
+    switch (format.type) {
+        case 'color': {
+            const color = String(value);
+            return (
+                <span className="inline-flex items-center gap-2">
+                    <span className="size-5 rounded-md ring-1 ring-gray-950/10" style={{ backgroundColor: color }} />
+                    <span className="font-mono">{color}</span>
+                    {spec.copyable && <CopyButton text={color} />}
+                </span>
+            );
+        }
+        case 'markdown':
+            return <Markdown source={String(value)} />;
+        case 'list': {
+            const items = Array.isArray(value) ? value : [value];
+            return (
+                <div className="flex flex-wrap gap-1.5">
+                    {items.map((item, index) => (
+                        <span key={index} className="inline-flex items-center rounded-md bg-(--frs-primary-50) px-2 py-0.5 text-xs font-medium text-(--frs-primary-700) ring-1 ring-(--frs-primary-600)/20 ring-inset">
+                            {optionLabel(field, item)}
+                        </span>
+                    ))}
+                </div>
+            );
+        }
+        case 'key_value':
+            return (
+                <dl className="divide-y divide-gray-200 overflow-hidden rounded-lg ring-1 ring-gray-200">
+                    {Object.entries(value as Record<string, unknown>).map(([key, item]) => (
+                        <div key={key} className="grid grid-cols-3 gap-4 px-3 py-2">
+                            <dt className="font-medium text-gray-500">{key}</dt>
+                            <dd className="col-span-2">{String(item ?? '')}</dd>
+                        </div>
+                    ))}
+                </dl>
+            );
+        case 'repeatable': {
+            const items = Array.isArray(value) ? (value as RecordData[]) : [];
+            const children = field.schema ?? [];
+            return (
+                <div className="space-y-3">
+                    {items.map((item, index) => (
+                        <dl key={index} className="grid grid-cols-1 gap-4 rounded-lg p-4 ring-1 ring-gray-200 sm:grid-cols-3">
+                            {children.map((child) => (
+                                <Entry key={child.name} field={child} record={item} />
+                            ))}
+                        </dl>
+                    ))}
+                </div>
+            );
+        }
+        default: {
+            const shown = field.options?.length ? optionLabel(field, value) : value;
+            const column: Column = { name: field.name, label: field.label, sortable: false, searchable: false, toggleable: false, format, limit: spec.limit };
+            return (
+                <span className="inline-flex items-center gap-1.5">
+                    {field.prefix && <span className="text-gray-500">{field.prefix}</span>}
+                    <CellValue column={column} value={shown} />
+                    {field.suffix && <span className="text-gray-500">{field.suffix}</span>}
+                    {spec.copyable && <CopyButton text={String(value)} />}
+                </span>
+            );
+        }
+    }
+}
+
+function CopyButton({ text }: { text: string }) {
+    const [copied, setCopied] = useState(false);
+    return (
+        <button
+            type="button"
+            onClick={() => {
+                void navigator.clipboard?.writeText(text);
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1500);
+            }}
+            className="rounded p-0.5 text-gray-400 hover:text-gray-700"
+            title={copied ? 'Copied' : 'Copy'}
+        >
+            <span className="sr-only">{copied ? 'Copied' : 'Copy'}</span>
+            <Icon name={copied ? 'check-circle' : 'clipboard'} className="size-4" />
+        </button>
+    );
+}

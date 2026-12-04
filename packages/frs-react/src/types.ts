@@ -23,6 +23,7 @@ export type ResourceProps = {
     pluralLabel: string;
     primaryKey: string;
     url: string;
+    canView: boolean;
     canCreate: boolean;
     canEdit: boolean;
     canDelete: boolean;
@@ -86,7 +87,18 @@ export type FieldKind =
     | 'repeater'
     | 'hidden'
     | 'placeholder'
+    | 'entry'
     | LayoutKind;
+
+export type EntryFormat =
+    | ColumnFormat
+    | { type: 'color' }
+    | { type: 'markdown' }
+    | { type: 'list' }
+    | { type: 'key_value' }
+    | { type: 'repeatable' };
+
+export type EntrySpec = { format: EntryFormat; placeholder?: string; copyable: boolean; limit?: number };
 
 export type Field = {
     name: string;
@@ -116,6 +128,7 @@ export type Field = {
     minItems?: number;
     maxItems?: number;
     addActionLabel?: string;
+    entry?: EntrySpec;
     schema?: Field[];
 };
 

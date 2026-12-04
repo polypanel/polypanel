@@ -301,3 +301,50 @@ async fn list_and_repeater_fields_are_validated_and_round_trip_as_json(app: Appl
         .equals("record.attributes", json!({}))
         .equals("record.shipping", "standard");
 }
+
+#[laravel::test]
+async fn the_view_page_shows_the_infolist_with_related_records(app: Application) {
+    let page = app.get("/admin/products?search=4k").await;
+    let id = page.assert_inertia().prop("records.data.0.id").cloned().unwrap();
+
+    app.get(format!("/admin/products/{id}"))
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Frs/ViewRecord")
+        .equals("recordTitle", "4K Monitor")
+        .equals("resource.canView", true)
+        .equals("record.category.name", "Monitors")
+        .equals("record.is_featured", true)
+        .equals("infolist.fields.0.kind", "section")
+        .equals("infolist.fields.0.schema.0.kind", "entry")
+        .equals("infolist.fields.0.schema.1.entry.copyable", true)
+        .equals("infolist.fields.0.schema.3.entry.format.type", "badge")
+        .equals("infolist.fields.2.schema.1.schema.0.entry.format.type", "repeatable")
+        .equals(
+            "infolist.fields.2.schema.1.schema.0.schema.2.entry.format.currency",
+            "USD",
+        );
+
+    app.get("/admin/products/999999").await.assert_not_found();
+}
+
+#[laravel::test]
+async fn the_view_page_mirrors_the_form_when_there_is_no_infolist(app: Application) {
+    let page = app.get("/admin/customers?search=ahmed").await;
+    let id = page.assert_inertia().prop("records.data.0.id").cloned().unwrap();
+
+    app.get(format!("/admin/customers/{id}"))
+        .await
+        .assert_inertia()
+        .component("Frs/ViewRecord")
+        .equals("recordTitle", "Ahmed Hassan")
+        .equals("record.is_active", true)
+        .equals("infolist.fields.0.kind", "tabs")
+        .equals("infolist.fields.0.schema.0.schema.0.kind", "entry")
+        .equals("infolist.fields.0.schema.0.schema.0.entry.format.type", "text")
+        .equals("infolist.fields.0.schema.1.schema.0.name", "country")
+        .has("infolist.fields.0.schema.1.schema.0.options")
+        .equals("infolist.fields.0.schema.1.schema.1.entry.format.type", "boolean")
+        .equals("infolist.fields.0.schema.0.schema.0.required", false);
+}

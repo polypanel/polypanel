@@ -98,6 +98,49 @@ impl Resource for ProductResource {
         ])
     }
 
+    fn infolist(&self, infolist: Infolist) -> Infolist {
+        infolist.columns(3).schema([
+            Section::make("Product").columns(2).column_span(2).schema([
+                TextEntry::make("name"),
+                TextEntry::make("sku").label("SKU").copyable(),
+                TextEntry::make("category.name")
+                    .label("Category")
+                    .placeholder("Uncategorized"),
+                TextEntry::make("status").colors([("draft", "gray"), ("published", "success"), ("archived", "danger")]),
+                ColorEntry::make("color").copyable(),
+                TextEntry::make("tags").list(),
+                TextEntry::make("description").column_span_full(),
+            ]),
+            Section::make("Pricing").column_span(1).schema([
+                TextEntry::make("price").money("USD"),
+                TextEntry::make("stock").numeric(0).suffix("in stock"),
+                IconEntry::make("is_featured").label("Featured"),
+                TextEntry::make("published_at").label("Published").date(),
+            ]),
+            Tabs::make("Details").column_span_full().tabs([
+                Tab::make("Sales").columns(3).schema([
+                    TextEntry::make("channels")
+                        .label("Sales channels")
+                        .list()
+                        .options(CHANNELS),
+                    TextEntry::make("shipping").options([
+                        ("standard", "Standard"),
+                        ("express", "Express"),
+                        ("pickup", "Pickup only"),
+                    ]),
+                    IconEntry::make("requires_age_check").label("Age check"),
+                ]),
+                Tab::make("Variants").schema([RepeatableEntry::make("variants").schema([
+                    TextEntry::make("name"),
+                    TextEntry::make("sku").label("SKU"),
+                    TextEntry::make("price").money("USD"),
+                ])]),
+                Tab::make("Attributes").schema([KeyValueEntry::make("attributes")]),
+                Tab::make("Notes").schema([TextEntry::make("notes").label("Internal notes").markdown()]),
+            ]),
+        ])
+    }
+
     fn table(&self, table: Table) -> Table {
         table
             .columns([

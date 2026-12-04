@@ -1,6 +1,7 @@
 //! The `Resource` trait: one database table managed through a list, create, and edit page.
 
 use crate::forms::Form;
+use crate::infolists::Infolist;
 use crate::relationships::BelongsTo;
 use crate::tables::Table;
 
@@ -39,6 +40,11 @@ pub trait Resource: Send + Sync + 'static {
     fn form(&self, form: Form) -> Form;
 
     fn table(&self, table: Table) -> Table;
+
+    /// The entries of the view page. Left empty, the view page mirrors the form.
+    fn infolist(&self, infolist: Infolist) -> Infolist {
+        infolist
+    }
 
     /// Relationships that table columns may read through, as `category.name`.
     fn relations(&self) -> Vec<BelongsTo> {
@@ -85,6 +91,11 @@ pub trait Resource: Send + Sync + 'static {
 
     fn navigation_sort(&self) -> i32 {
         0
+    }
+
+    /// Whether records have a read-only view page.
+    fn can_view(&self) -> bool {
+        true
     }
 
     fn can_create(&self) -> bool {
