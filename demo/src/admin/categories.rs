@@ -26,9 +26,11 @@ impl Resource for CategoryResource {
         Some("name")
     }
 
-    /// Only signed-in users add categories.
+    /// Only users with a verified email address add categories.
     fn can_create(&self, viewer: &Viewer) -> bool {
-        viewer.user::<User>().is_some()
+        viewer
+            .user::<User>()
+            .is_some_and(|user| user.email_verified_at.is_some())
     }
 
     fn mutate_before_create(&self, data: &mut Map<String, Value>, _viewer: &Viewer) {

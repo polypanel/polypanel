@@ -106,7 +106,8 @@ Application::configure().with_providers(|providers| {
    publish a package's views in Laravel:
 
     ```tsx
-    // resources/js/pages/Frs/ListRecords.tsx (and Dashboard, CreateRecord, EditRecord, ViewRecord)
+    // resources/js/pages/Frs/ListRecords.tsx (and Dashboard, CreateRecord, EditRecord, ViewRecord,
+    // Login, EditProfile)
     export { default } from '@frs/react/pages/ListRecords';
     ```
 
@@ -145,7 +146,10 @@ Application::configure().with_providers(|providers| {
         })
     ```
 
-- **Authorization**: give the panel your user type with `Panel::make().user::<User>()`, then
+- **Login and profile**: `Panel::make().login::<User>()` serves a login page at `/admin/login`,
+  sends guests there (and back to the page they asked for), and adds a user menu with a profile
+  page (name, email, and password) and sign-out.
+- **Authorization**: give the panel your user type with `.login::<User>()` or `.user::<User>()`, then
   decide per viewer and per record with `can_view_any`, `can_create`, `can_view`, `can_edit`, and
   `can_delete`. Buttons the viewer may not use are hidden, the routes answer 403, and bulk deletes
   skip the records the viewer may not delete:
@@ -179,7 +183,7 @@ cp .env.example .env
 cargo run -- key:generate
 cargo run -- migrate --seed
 npm run build
-cargo run -- serve   # http://localhost:8000/admin
+cargo run -- serve   # http://localhost:8000/admin, as test@example.com / password
 ```
 
 ## Tests

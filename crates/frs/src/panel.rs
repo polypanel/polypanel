@@ -8,6 +8,7 @@ use laravel::auth::Authenticatable;
 use laravel::prelude::Request;
 
 use crate::auth::{UserLoader, Viewer};
+use crate::login::{self, Routes};
 use crate::resource::Resource;
 use crate::widgets::Stat;
 
@@ -24,6 +25,9 @@ struct PanelInner {
     primary_color: String,
     authenticated: bool,
     user: Option<UserLoader>,
+    login: Option<Routes>,
+    user_table: String,
+    user_key: String,
     resources: Vec<Arc<dyn Resource>>,
     widgets: Vec<Stat>,
 }
@@ -44,6 +48,9 @@ impl Panel {
                 primary_color: "amber".into(),
                 authenticated: false,
                 user: None,
+                login: None,
+                user_table: "users".into(),
+                user_key: "id".into(),
                 resources: Vec::new(),
                 widgets: Vec::new(),
             },
@@ -61,6 +68,32 @@ impl Panel {
 
     pub fn requires_authentication(&self) -> bool {
         self.inner.authenticated
+    }
+
+    pub fn brand_name(&self) -> &str {
+        &self.inner.brand_name
+    }
+
+    pub fn primary_color(&self) -> &str {
+        &self.inner.primary_color
+    }
+
+    /// Whether the panel serves its own login, logout, and profile pages.
+    pub fn has_login(&self) -> bool {
+        self.inner.login.is_some()
+    }
+
+    pub(crate) fn login_routes(&self) -> Option<&Routes> {
+        self.inner.login.as_ref()
+    }
+
+    /// The table the profile page updates.
+    pub fn user_table(&self) -> &str {
+        &self.inner.user_table
+    }
+
+    pub(crate) fn user_key(&self) -> &str {
+        &self.inner.user_key
     }
 
     pub fn resources(&self) -> &[Arc<dyn Resource>] {
@@ -129,6 +162,12 @@ impl Panel {
             "dashboardUrl": self.inner.path,
             "dashboardActive": active.is_none(),
             "navigation": navigation,
+            "account": (self.has_login() && !viewer.is_guest()).then(|| json!({
+                "name": viewer.name(),
+                "email": viewer.email(),
+                "profileUrl": self.url(&["profile"]),
+                "logoutUrl": self.url(&["logout"]),
+            })),
         })
     }
 }
@@ -164,8 +203,27 @@ impl PanelBuilder {
     /// The application's user type, which resources read from [`Viewer::user`] in their
     /// authorization checks and hooks.
     #[must_use]
-    pub fn user<U: Authenticatable + Send + Sync + 'static>(mut self) -> Self {
+    pub fn user<U: Authenticatable + serde::Serialize + Send + Sync + 'static>(mut self) -> Self {
         self.inner.user = Some(UserLoader::of::<U>());
+        self
+    }
+
+    /// Serve the panel's own login page at `{path}/login`, a profile page, and a logout button,
+    /// and send guests to the login page. Also sets the user type, as [`user`](Self::user) does.
+    /// The profile page updates the `name`, `email`, and password of the user in the `users`
+    /// table; see [`user_table`](Self::user_table).
+    #[must_use]
+    pub fn login<U: Authenticatable + serde::Serialize + Send + Sync + 'static>(mut self) -> Self {
+        self.inner.login = Some(login::routes::<U>());
+        self.inner.authenticated = true;
+        self.user::<U>()
+    }
+
+    /// The users table and its key column, when they aren't `users` and `id`.
+    #[must_use]
+    pub fn user_table(mut self, table: impl Into<String>, key: impl Into<String>) -> Self {
+        self.inner.user_table = table.into();
+        self.inner.user_key = key.into();
         self
     }
 

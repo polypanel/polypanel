@@ -18,7 +18,7 @@ pub fn done<'a>() -> HookFuture<'a> {
 }
 
 type Erased = Arc<dyn Any + Send + Sync>;
-type LoadFuture<'a> = Pin<Box<dyn Future<Output = laravel::Result<Option<Erased>>> + Send + 'a>>;
+type LoadFuture<'a> = Pin<Box<dyn Future<Output = laravel::Result<Viewer>> + Send + 'a>>;
 
 /// Loads the logged-in user of the type the panel was given with
 /// [`PanelBuilder::user`](crate::panel::PanelBuilder::user).
@@ -26,17 +26,25 @@ type LoadFuture<'a> = Pin<Box<dyn Future<Output = laravel::Result<Option<Erased>
 pub(crate) struct UserLoader(Arc<dyn for<'a> Fn(&'a Request) -> LoadFuture<'a> + Send + Sync>);
 
 impl UserLoader {
-    pub fn of<U: Authenticatable + Send + Sync + 'static>() -> Self {
+    pub fn of<U: Authenticatable + serde::Serialize + Send + Sync + 'static>() -> Self {
         Self(Arc::new(|request| {
             Box::pin(async move {
-                let user = request.user::<U>().await?;
-                Ok(user.map(|user| Arc::new(user) as Erased))
+                let Some(user) = request.user::<U>().await? else {
+                    return Ok(Viewer::default());
+                };
+                let fields = serde_json::to_value(&user).unwrap_or_default();
+                let text = |name: &str| fields.get(name).and_then(|value| value.as_str()).map(str::to_owned);
+                Ok(Viewer {
+                    user: Some(Arc::new(user) as Erased),
+                    name: text("name"),
+                    email: text("email"),
+                })
             })
         }))
     }
 
     pub async fn load(&self, request: &Request) -> laravel::Result<Viewer> {
-        Ok(Viewer((self.0)(request).await?))
+        (self.0)(request).await
     }
 }
 
@@ -49,17 +57,31 @@ impl UserLoader {
 /// }
 /// ```
 #[derive(Clone, Default)]
-pub struct Viewer(Option<Erased>);
+pub struct Viewer {
+    user: Option<Erased>,
+    name: Option<String>,
+    email: Option<String>,
+}
 
 impl Viewer {
     /// The logged-in user, or `None` for a guest, a panel without a user type, or another type.
     pub fn user<U: 'static>(&self) -> Option<&U> {
-        self.0.as_deref()?.downcast_ref::<U>()
+        self.user.as_deref()?.downcast_ref::<U>()
     }
 
     /// Whether nobody is logged in (or the panel has no user type).
     pub fn is_guest(&self) -> bool {
-        self.0.is_none()
+        self.user.is_none()
+    }
+
+    /// The user's `name` field, shown in the panel's user menu.
+    pub fn name(&self) -> Option<&str> {
+        self.name.as_deref()
+    }
+
+    /// The user's `email` field, shown in the panel's user menu.
+    pub fn email(&self) -> Option<&str> {
+        self.email.as_deref()
     }
 }
 

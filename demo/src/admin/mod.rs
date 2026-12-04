@@ -14,7 +14,7 @@ pub fn panel() -> Panel {
         .path("/admin")
         .brand_name("FRS Store")
         .primary_color("amber")
-        .user::<crate::models::User>()
+        .login::<crate::models::User>()
         .resource(ProductResource)
         .resource(CategoryResource)
         .resource(CustomerResource)

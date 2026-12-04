@@ -66,6 +66,39 @@ function Toast() {
     );
 }
 
+function UserMenu({ account }: { account: NonNullable<PanelProps['account']> }) {
+    const [open, setOpen] = useState(false);
+    const name = account.name ?? account.email ?? 'Account';
+    return (
+        <div className="relative ml-auto">
+            <button type="button" onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} className="flex items-center gap-2 rounded-full p-1 pr-2 text-sm font-medium text-gray-700 hover:bg-gray-100">
+                <span className="grid size-8 place-items-center rounded-full bg-(--frs-primary-100) text-sm font-semibold text-(--frs-primary-700)">{name.charAt(0).toUpperCase()}</span>
+                <span className="hidden sm:inline">{name}</span>
+                <Icon name="chevron-down" className="size-4 text-gray-400" />
+            </button>
+            {open && (
+                <>
+                    <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+                    <div role="menu" className="absolute right-0 z-50 mt-2 w-56 rounded-lg bg-white p-1 shadow-lg ring-1 ring-gray-950/10">
+                        <div className="border-b border-gray-100 px-3 py-2">
+                            <p className="truncate text-sm font-medium text-gray-950">{name}</p>
+                            {account.email && <p className="truncate text-xs text-gray-500">{account.email}</p>}
+                        </div>
+                        <Link href={account.profileUrl} role="menuitem" className="mt-1 flex items-center gap-2 rounded-md px-3 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                            <Icon name="user-circle" className="size-4 text-gray-400" />
+                            Profile
+                        </Link>
+                        <Link href={account.logoutUrl} method="post" as="button" role="menuitem" className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                            <Icon name="arrow-right-start-on-rectangle" className="size-4 text-gray-400" />
+                            Sign out
+                        </Link>
+                    </div>
+                </>
+            )}
+        </div>
+    );
+}
+
 export function Layout({ panel, title, breadcrumbs = [], actions, children }: Props) {
     const [open, setOpen] = useState(false);
 
@@ -115,6 +148,7 @@ export function Layout({ panel, title, breadcrumbs = [], actions, children }: Pr
                         <Icon name="bars-3" className="size-6" />
                     </button>
                     <span className="text-sm text-gray-500">{panel.brandName}</span>
+                    {panel.account && <UserMenu account={panel.account} />}
                 </header>
 
                 <main className="px-4 py-8 sm:px-6 lg:px-8">

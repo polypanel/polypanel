@@ -1,12 +1,19 @@
 use app::models::User;
 use laravel::testing::prelude::*;
 
+/// A verified user to sign in to the panel with.
+async fn admin() -> User {
+    User::factory().create().await.unwrap()
+}
+
 /// What Inertia's client sends with each visit, so validation errors redirect back.
 const INERTIA_ACCEPT: &str = "text/html, application/xhtml+xml";
 
 #[laravel::test]
 async fn the_dashboard_shows_stats_and_navigation(app: Application) {
+    let admin = admin().await;
     app.get("/admin")
+        .acting_as(&admin)
         .await
         .assert_ok()
         .assert_inertia()
@@ -20,7 +27,9 @@ async fn the_dashboard_shows_stats_and_navigation(app: Application) {
 
 #[laravel::test]
 async fn the_list_page_paginates_sorts_and_casts_booleans(app: Application) {
+    let admin = admin().await;
     app.get("/admin/products")
+        .acting_as(&admin)
         .await
         .assert_ok()
         .assert_inertia()
@@ -36,18 +45,22 @@ async fn the_list_page_paginates_sorts_and_casts_booleans(app: Application) {
 
 #[laravel::test]
 async fn the_list_page_searches_filters_and_ignores_unknown_sorts(app: Application) {
+    let admin = admin().await;
     app.get("/admin/products?search=keyboard&sort=password&direction=desc")
+        .acting_as(&admin)
         .await
         .assert_inertia()
         .equals("records.total", 2)
         .equals("query.sort", "name");
 
     app.get("/admin/products?filters[status]=published&filters[is_featured]=true")
+        .acting_as(&admin)
         .await
         .assert_inertia()
         .equals("records.total", 2);
 
     app.get("/admin/products?sort=price&direction=desc")
+        .acting_as(&admin)
         .await
         .assert_inertia()
         .equals("records.data.0.sku", "MN-003");
@@ -55,13 +68,19 @@ async fn the_list_page_searches_filters_and_ignores_unknown_sorts(app: Applicati
 
 #[laravel::test]
 async fn unknown_resources_are_not_found(app: Application) {
-    app.get("/admin/nothing").await.assert_not_found();
-    app.get("/admin/products/999999/edit").await.assert_not_found();
+    let admin = admin().await;
+    app.get("/admin/nothing").acting_as(&admin).await.assert_not_found();
+    app.get("/admin/products/999999/edit")
+        .acting_as(&admin)
+        .await
+        .assert_not_found();
 }
 
 #[laravel::test]
 async fn the_create_page_sends_the_form_schema_and_defaults(app: Application) {
+    let admin = admin().await;
     app.get("/admin/products/create")
+        .acting_as(&admin)
         .await
         .assert_inertia()
         .component("Frs/CreateRecord")
@@ -77,7 +96,9 @@ async fn the_create_page_sends_the_form_schema_and_defaults(app: Application) {
 
 #[laravel::test]
 async fn creating_a_record_validates_then_saves(app: Application) {
+    let admin = admin().await;
     app.post("/admin/products")
+        .acting_as(&admin)
         .from("/admin/products/create")
         .json(json!({ "name": "", "sku": "KB-001", "price": -1, "stock": 1, "status": "unknown" }))
         .header("X-Inertia", "true")
@@ -86,6 +107,7 @@ async fn creating_a_record_validates_then_saves(app: Application) {
         .assert_redirect_back_with_errors(&["name", "sku", "price", "status"]);
 
     app.post("/admin/products")
+        .acting_as(&admin)
         .json(json!({
             "name": "USB Hub",
             "sku": "HB-010",
@@ -106,12 +128,14 @@ async fn creating_a_record_validates_then_saves(app: Application) {
 
 #[laravel::test]
 async fn editing_a_record_keeps_its_own_unique_value(app: Application) {
-    let page = app.get("/admin/customers?search=sara").await;
+    let admin = admin().await;
+    let page = app.get("/admin/customers?search=sara").acting_as(&admin).await;
     let inertia = page.assert_inertia();
     inertia.has_count("records.data", 1);
     let id = inertia.prop("records.data.0.id").cloned().unwrap();
 
     app.get(format!("/admin/customers/{id}/edit"))
+        .acting_as(&admin)
         .await
         .assert_inertia()
         .component("Frs/EditRecord")
@@ -119,6 +143,7 @@ async fn editing_a_record_keeps_its_own_unique_value(app: Application) {
         .equals("record.is_active", true);
 
     app.put(format!("/admin/customers/{id}"))
+        .acting_as(&admin)
         .json(json!({ "name": "Sara A.", "email": "sara@example.com", "country": "SA", "is_active": false }))
         .await
         .assert_redirect_to("/admin/customers");
@@ -130,6 +155,7 @@ async fn editing_a_record_keeps_its_own_unique_value(app: Application) {
     .await;
 
     app.put(format!("/admin/customers/{id}"))
+        .acting_as(&admin)
         .from(&format!("/admin/customers/{id}/edit"))
         .json(json!({ "name": "Sara", "email": "john@example.com" }))
         .header("X-Inertia", "true")
@@ -140,18 +166,24 @@ async fn editing_a_record_keeps_its_own_unique_value(app: Application) {
 
 #[laravel::test]
 async fn records_can_be_deleted_one_at_a_time_or_in_bulk(app: Application) {
-    let page = app.get("/admin/products?sort=price&direction=asc").await;
+    let admin = admin().await;
+    let page = app
+        .get("/admin/products?sort=price&direction=asc")
+        .acting_as(&admin)
+        .await;
     let inertia = page.assert_inertia();
     let cheapest = inertia.prop("records.data.0.id").cloned().unwrap();
     let next = inertia.prop("records.data.1.id").cloned().unwrap();
     let third = inertia.prop("records.data.2.id").cloned().unwrap();
 
     app.delete(format!("/admin/products/{cheapest}"))
+        .acting_as(&admin)
         .await
         .assert_redirect_to("/admin/products");
     app.assert_database_count("products", 4).await;
 
     app.post("/admin/products/bulk-delete")
+        .acting_as(&admin)
         .json(json!({ "ids": [next, third] }))
         .await
         .assert_redirect_to("/admin/products");
@@ -160,7 +192,9 @@ async fn records_can_be_deleted_one_at_a_time_or_in_bulk(app: Application) {
 
 #[laravel::test]
 async fn related_columns_are_joined_searched_sorted_and_filtered(app: Application) {
+    let admin = admin().await;
     app.get("/admin/products?sort=category.name&direction=desc")
+        .acting_as(&admin)
         .await
         .assert_inertia()
         .equals("records.data.0.category.name", "Monitors")
@@ -168,14 +202,16 @@ async fn related_columns_are_joined_searched_sorted_and_filtered(app: Applicatio
         .equals("table.filters.1.options.0.label", "Keyboards");
 
     app.get("/admin/products?search=mice")
+        .acting_as(&admin)
         .await
         .assert_inertia()
         .equals("records.total", 2);
 
-    let page = app.get("/admin/categories?search=monitors").await;
+    let page = app.get("/admin/categories?search=monitors").acting_as(&admin).await;
     let monitors = page.assert_inertia().prop("records.data.0.id").cloned().unwrap();
 
     app.get(format!("/admin/products?filters[category_id]={monitors}"))
+        .acting_as(&admin)
         .await
         .assert_inertia()
         .equals("records.total", 1)
@@ -184,17 +220,19 @@ async fn related_columns_are_joined_searched_sorted_and_filtered(app: Applicatio
 
 #[laravel::test]
 async fn relationship_selects_load_options_and_validate_keys(app: Application) {
+    let admin = admin().await;
     app.get("/admin/products/create")
+        .acting_as(&admin)
         .await
         .assert_inertia()
         .equals("form.fields.0.schema.2.name", "category_id")
         .equals("form.fields.0.schema.2.numericOptions", true)
         .has_count("form.fields.0.schema.2.options", 3);
 
-    let page = app.get("/admin/categories?search=mice").await;
+    let page = app.get("/admin/categories?search=mice").acting_as(&admin).await;
     let mice = page.assert_inertia().prop("records.data.0.id").cloned().unwrap();
 
-    app.post("/admin/products")
+    app.post("/admin/products").acting_as(&admin)
         .from("/admin/products/create")
         .json(json!({ "name": "Trackball", "sku": "TB-1", "category_id": 999999, "price": 1, "stock": 1, "status": "draft" }))
         .header("X-Inertia", "true")
@@ -202,7 +240,7 @@ async fn relationship_selects_load_options_and_validate_keys(app: Application) {
         .await
         .assert_redirect_back_with_errors(&["category_id"]);
 
-    app.post("/admin/products")
+    app.post("/admin/products").acting_as(&admin)
         .json(json!({ "name": "Trackball", "sku": "TB-1", "category_id": mice, "price": 1, "stock": 1, "status": "draft" }))
         .await
         .assert_redirect_to("/admin/products");
@@ -213,7 +251,9 @@ async fn relationship_selects_load_options_and_validate_keys(app: Application) {
 
 #[laravel::test]
 async fn fields_inside_tabs_are_validated_and_saved(app: Application) {
+    let admin = admin().await;
     app.get("/admin/customers/create")
+        .acting_as(&admin)
         .await
         .assert_inertia()
         .equals("form.fields.0.kind", "tabs")
@@ -222,6 +262,7 @@ async fn fields_inside_tabs_are_validated_and_saved(app: Application) {
         .equals("record.is_active", true);
 
     app.post("/admin/customers")
+        .acting_as(&admin)
         .from("/admin/customers/create")
         .json(json!({ "name": "Mona", "email": "not-an-email", "country": "XX" }))
         .header("X-Inertia", "true")
@@ -230,6 +271,7 @@ async fn fields_inside_tabs_are_validated_and_saved(app: Application) {
         .assert_redirect_back_with_errors(&["email", "country"]);
 
     app.post("/admin/customers")
+        .acting_as(&admin)
         .json(json!({ "name": "Mona", "email": "mona@example.com", "country": "EG", "is_active": true }))
         .await
         .assert_redirect_to("/admin/customers");
@@ -240,7 +282,9 @@ async fn fields_inside_tabs_are_validated_and_saved(app: Application) {
 
 #[laravel::test]
 async fn list_and_repeater_fields_are_validated_and_round_trip_as_json(app: Application) {
+    let admin = admin().await;
     app.post("/admin/products")
+        .acting_as(&admin)
         .from("/admin/products/create")
         .json(json!({
             "name": "Desk Lamp",
@@ -259,6 +303,7 @@ async fn list_and_repeater_fields_are_validated_and_round_trip_as_json(app: Appl
         .assert_redirect_back_with_errors(&["color", "channels.1", "shipping", "variants.1.name", "variants.1.price"]);
 
     app.post("/admin/products")
+        .acting_as(&admin)
         .json(json!({
             "name": "Desk Lamp",
             "sku": "DL-001",
@@ -283,10 +328,11 @@ async fn list_and_repeater_fields_are_validated_and_round_trip_as_json(app: Appl
     )
     .await;
 
-    let page = app.get("/admin/products?search=desk+lamp").await;
+    let page = app.get("/admin/products?search=desk+lamp").acting_as(&admin).await;
     let id = page.assert_inertia().prop("records.data.0.id").cloned().unwrap();
 
     app.get(format!("/admin/products/{id}/edit"))
+        .acting_as(&admin)
         .await
         .assert_inertia()
         .equals("record.tags", json!(["lighting", "office"]))
@@ -296,6 +342,7 @@ async fn list_and_repeater_fields_are_validated_and_round_trip_as_json(app: Appl
         .equals("record.requires_age_check", true);
 
     app.get("/admin/products/create")
+        .acting_as(&admin)
         .await
         .assert_inertia()
         .equals("record.tags", json!([]))
@@ -305,10 +352,12 @@ async fn list_and_repeater_fields_are_validated_and_round_trip_as_json(app: Appl
 
 #[laravel::test]
 async fn the_view_page_shows_the_infolist_with_related_records(app: Application) {
-    let page = app.get("/admin/products?search=4k").await;
+    let admin = admin().await;
+    let page = app.get("/admin/products?search=4k").acting_as(&admin).await;
     let id = page.assert_inertia().prop("records.data.0.id").cloned().unwrap();
 
     app.get(format!("/admin/products/{id}"))
+        .acting_as(&admin)
         .await
         .assert_ok()
         .assert_inertia()
@@ -327,15 +376,20 @@ async fn the_view_page_shows_the_infolist_with_related_records(app: Application)
             "USD",
         );
 
-    app.get("/admin/products/999999").await.assert_not_found();
+    app.get("/admin/products/999999")
+        .acting_as(&admin)
+        .await
+        .assert_not_found();
 }
 
 #[laravel::test]
 async fn the_view_page_mirrors_the_form_when_there_is_no_infolist(app: Application) {
-    let page = app.get("/admin/customers?search=ahmed").await;
+    let admin = admin().await;
+    let page = app.get("/admin/customers?search=ahmed").acting_as(&admin).await;
     let id = page.assert_inertia().prop("records.data.0.id").cloned().unwrap();
 
     app.get(format!("/admin/customers/{id}"))
+        .acting_as(&admin)
         .await
         .assert_inertia()
         .component("Frs/ViewRecord")
@@ -350,14 +404,19 @@ async fn the_view_page_mirrors_the_form_when_there_is_no_infolist(app: Applicati
         .equals("infolist.fields.0.schema.0.schema.0.required", false);
 }
 
-async fn product_id(app: &Application, search: &str) -> serde_json::Value {
-    let page = app.get(format!("/admin/products?search={search}")).await;
+async fn product_id(app: &Application, admin: &User, search: &str) -> serde_json::Value {
+    let page = app
+        .get(format!("/admin/products?search={search}"))
+        .acting_as(admin)
+        .await;
     page.assert_inertia().prop("records.data.0.id").cloned().unwrap()
 }
 
 #[laravel::test]
 async fn record_actions_respect_visibility_and_validate_their_forms(app: Application) {
+    let admin = admin().await;
     app.get("/admin/products?sort=name")
+        .acting_as(&admin)
         .await
         .assert_inertia()
         .equals("table.actions.0.name", "publish")
@@ -368,8 +427,9 @@ async fn record_actions_respect_visibility_and_validate_their_forms(app: Applica
         .missing("records.data.0._hiddenActions")
         .equals("records.data.2._hiddenActions", json!(["publish"]));
 
-    let monitor = product_id(&app, "4k").await;
+    let monitor = product_id(&app, &admin, "4k").await;
     app.post("/admin/products/actions/record/publish")
+        .acting_as(&admin)
         .from("/admin/products")
         .json(json!({ "_record": monitor }))
         .await
@@ -378,11 +438,13 @@ async fn record_actions_respect_visibility_and_validate_their_forms(app: Applica
         .await;
 
     app.post("/admin/products/actions/record/publish")
+        .acting_as(&admin)
         .json(json!({ "_record": monitor }))
         .await
         .assert_status(403);
 
     app.post("/admin/products/actions/record/restock")
+        .acting_as(&admin)
         .from("/admin/products")
         .json(json!({ "_record": monitor, "quantity": 0 }))
         .header("X-Inertia", "true")
@@ -391,6 +453,7 @@ async fn record_actions_respect_visibility_and_validate_their_forms(app: Applica
         .assert_redirect_back_with_errors(&["quantity"]);
 
     app.post("/admin/products/actions/record/restock")
+        .acting_as(&admin)
         .json(json!({ "_record": monitor, "quantity": "5" }))
         .await
         .assert_redirect();
@@ -398,6 +461,7 @@ async fn record_actions_respect_visibility_and_validate_their_forms(app: Applica
         .await;
 
     app.get(format!("/admin/products/{monitor}"))
+        .acting_as(&admin)
         .await
         .assert_inertia()
         .equals("actions.1.name", "restock")
@@ -406,10 +470,12 @@ async fn record_actions_respect_visibility_and_validate_their_forms(app: Applica
 
 #[laravel::test]
 async fn bulk_and_header_actions_run_on_their_records(app: Application) {
-    let mouse = product_id(&app, "wireless").await;
-    let keyboard = product_id(&app, "ergonomic").await;
+    let admin = admin().await;
+    let mouse = product_id(&app, &admin, "wireless").await;
+    let keyboard = product_id(&app, &admin, "ergonomic").await;
 
     app.post("/admin/products/actions/bulk/change_status")
+        .acting_as(&admin)
         .json(json!({ "_ids": [mouse, keyboard], "status": "draft" }))
         .await
         .assert_redirect();
@@ -419,11 +485,13 @@ async fn bulk_and_header_actions_run_on_their_records(app: Application) {
         .await;
 
     app.post("/admin/products/actions/bulk/feature")
+        .acting_as(&admin)
         .json(json!({ "_ids": [] }))
         .await
         .assert_status(422);
 
     app.post("/admin/products/actions/header/archive_drafts")
+        .acting_as(&admin)
         .json(json!({}))
         .await
         .assert_redirect();
@@ -435,10 +503,12 @@ async fn bulk_and_header_actions_run_on_their_records(app: Application) {
         .await;
 
     app.post("/admin/products/actions/header/missing")
+        .acting_as(&admin)
         .json(json!({}))
         .await
         .assert_not_found();
     app.post("/admin/products/actions/elsewhere/publish")
+        .acting_as(&admin)
         .json(json!({}))
         .await
         .assert_not_found();
@@ -446,44 +516,54 @@ async fn bulk_and_header_actions_run_on_their_records(app: Application) {
 
 #[laravel::test]
 async fn policies_decide_per_viewer_and_per_record(app: Application) {
-    // Guests can't add categories; signed-in users can.
+    let admin = admin().await;
+
+    // Users with an unverified email can't add categories; verified users can.
+    let unverified = User::factory().unverified().create().await.unwrap();
     app.get("/admin/categories")
+        .acting_as(&unverified)
         .await
         .assert_inertia()
         .equals("resource.canCreate", false);
-    app.get("/admin/categories/create").await.assert_status(403);
+    app.get("/admin/categories/create")
+        .acting_as(&unverified)
+        .await
+        .assert_status(403);
     app.post("/admin/categories")
+        .acting_as(&unverified)
         .json(json!({ "name": "Speakers" }))
         .await
         .assert_status(403);
-
-    let user = User::factory().create().await.unwrap();
-    app.get("/admin/categories/create").acting_as(&user).await.assert_ok();
+    app.get("/admin/categories/create").acting_as(&admin).await.assert_ok();
 
     // Active customers can't be deleted, alone or in bulk.
     app.get("/admin/customers?sort=name")
+        .acting_as(&admin)
         .await
         .assert_inertia()
         .equals("records.data.0.name", "Ahmed Hassan")
         .equals("records.data.0._can.delete", false)
         .equals("records.data.0._can.edit", true);
 
-    let page = app.get("/admin/customers?sort=name").await;
+    let page = app.get("/admin/customers?sort=name").acting_as(&admin).await;
     let inertia = page.assert_inertia();
     let ids: Vec<serde_json::Value> = (0..3)
         .map(|index| inertia.prop(&format!("records.data.{index}.id")).cloned().unwrap())
         .collect();
 
     app.delete(format!("/admin/customers/{}", ids[0]))
+        .acting_as(&admin)
         .await
         .assert_status(403);
 
     let inactive = ids[2].clone();
     app.put(format!("/admin/customers/{inactive}"))
+        .acting_as(&admin)
         .json(json!({ "name": "Sara Ali", "email": "sara@example.com", "is_active": false }))
         .await
         .assert_redirect();
     app.post("/admin/customers/bulk-delete")
+        .acting_as(&admin)
         .json(json!({ "ids": ids }))
         .await
         .assert_redirect();
@@ -495,9 +575,9 @@ async fn policies_decide_per_viewer_and_per_record(app: Application) {
 
 #[laravel::test]
 async fn hooks_can_fill_in_input_before_saving(app: Application) {
-    let user = User::factory().create().await.unwrap();
+    let admin = admin().await;
     app.post("/admin/categories")
-        .acting_as(&user)
+        .acting_as(&admin)
         .json(json!({ "name": "Gaming Chairs" }))
         .await
         .assert_redirect_to("/admin/categories");
@@ -506,4 +586,107 @@ async fn hooks_can_fill_in_input_before_saving(app: Application) {
         json!({ "name": "Gaming Chairs", "slug": "gaming-chairs" }),
     )
     .await;
+}
+
+#[laravel::test]
+async fn guests_are_sent_to_the_panel_login_and_back(app: Application) {
+    let user = admin().await;
+
+    let visit = app.get("/admin/products").await;
+    visit.assert_redirect_to("/admin/login");
+    app.get("/admin/customers")
+        .header("Accept", "application/json")
+        .await
+        .assert_status(401);
+    app.get("/admin/login")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Frs/Login")
+        .equals("panel.brandName", "FRS Store");
+
+    app.post("/admin/login")
+        .from("/admin/login")
+        .with_cookies_from(&visit)
+        .json(json!({ "email": user.email, "password": "wrong-password" }))
+        .header("X-Inertia", "true")
+        .header("Accept", INERTIA_ACCEPT)
+        .await
+        .assert_redirect_back_with_errors(&["email"]);
+
+    let login = app
+        .post("/admin/login")
+        .with_cookies_from(&visit)
+        .json(json!({ "email": user.email, "password": "password" }))
+        .await;
+    login.assert_redirect_to("/admin/products");
+
+    app.get("/admin")
+        .with_cookies_from(&login)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("panel.account.logoutUrl", "/admin/logout");
+
+    // Signed in, the login page goes to the dashboard.
+    app.get("/admin/login")
+        .acting_as(&user)
+        .await
+        .assert_redirect_to("/admin");
+    app.post("/admin/logout")
+        .acting_as(&user)
+        .await
+        .assert_redirect_to("/admin/login");
+}
+
+#[laravel::test]
+async fn the_profile_page_changes_the_name_email_and_password(app: Application) {
+    let user = admin().await;
+
+    app.get("/admin/profile")
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .component("Frs/EditProfile")
+        .equals("profile.email", user.email.as_str());
+
+    app.put("/admin/profile")
+        .acting_as(&user)
+        .json(json!({ "name": "Panel Admin", "email": "panel@example.com" }))
+        .await
+        .assert_redirect_to("/admin/profile");
+    app.assert_database_has("users", json!({ "name": "Panel Admin", "email": "panel@example.com" }))
+        .await;
+
+    app.put("/admin/profile")
+        .acting_as(&user)
+        .from("/admin/profile")
+        .json(json!({
+            "name": "Panel Admin",
+            "email": "panel@example.com",
+            "current_password": "not-it",
+            "password": "new-password",
+            "password_confirmation": "new-password",
+        }))
+        .header("X-Inertia", "true")
+        .header("Accept", INERTIA_ACCEPT)
+        .await
+        .assert_redirect_back_with_errors(&["current_password"]);
+
+    app.put("/admin/profile")
+        .acting_as(&user)
+        .json(json!({
+            "name": "Panel Admin",
+            "email": "panel@example.com",
+            "current_password": "password",
+            "password": "new-password",
+            "password_confirmation": "new-password",
+        }))
+        .await
+        .assert_redirect_to("/admin/profile");
+
+    app.post("/admin/login")
+        .json(json!({ "email": "panel@example.com", "password": "new-password" }))
+        .await
+        .assert_redirect_to("/admin");
 }

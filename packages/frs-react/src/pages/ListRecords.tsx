@@ -271,7 +271,7 @@ export default function ListRecords({ panel, resource, table, records, query }: 
                                         )}
                                     </th>
                                 ))}
-                                <th className="px-4 py-3">
+                                <th className="sticky right-0 bg-gray-50 px-4 py-3">
                                     <span className="sr-only">Actions</span>
                                 </th>
                             </tr>
@@ -298,7 +298,7 @@ export default function ListRecords({ panel, resource, table, records, query }: 
                                 return (
                                     <tr
                                         key={String(id)}
-                                        className={`hover:bg-gray-50 ${table.striped && index % 2 === 1 ? 'bg-gray-50/60' : ''} ${selected.includes(id) ? 'bg-(--frs-primary-50)' : ''}`}
+                                        className={`group hover:bg-gray-50 ${table.striped && index % 2 === 1 ? 'bg-gray-50/60' : ''} ${selected.includes(id) ? 'bg-(--frs-primary-50)' : ''}`}
                                     >
                                         {selectable && (
                                             <td className="px-4 py-3">
@@ -321,7 +321,7 @@ export default function ListRecords({ panel, resource, table, records, query }: 
                                                 )}
                                             </td>
                                         ))}
-                                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                                        <td className="sticky right-0 bg-white px-4 py-3 text-right whitespace-nowrap shadow-[-8px_0_8px_-8px_rgb(0_0_0/0.08)] group-hover:bg-gray-50">
                                             <div className="inline-flex items-center gap-3">
                                                 {can.view && (
                                                     <Link

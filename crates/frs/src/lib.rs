@@ -19,6 +19,7 @@ pub mod auth;
 pub mod forms;
 pub mod handlers;
 pub mod infolists;
+mod login;
 pub mod panel;
 mod query;
 pub mod record;
@@ -68,14 +69,22 @@ impl ServiceProvider for FrsServiceProvider {
     fn register(&self, app: &mut Registrar) {
         app.instance(self.panel.clone());
 
-        let path = self.panel.path().to_owned();
-        let authenticated = self.panel.requires_authentication();
+        let panel = self.panel.clone();
         app.routing().web(move |route| {
-            let group = route.prefix(&path);
-            if authenticated {
-                group.middleware(Authenticate).group(routes);
-            } else {
-                group.group(routes);
+            let path = panel.path().to_owned();
+            match panel.login_routes().copied() {
+                Some(login_routes) => {
+                    let guard = login::PanelAuthenticate {
+                        login_url: panel.url(&["login"]),
+                    };
+                    route.prefix(&path).group(login_routes.guest);
+                    route.prefix(&path).middleware(guard).group(|member| {
+                        (login_routes.member)(member);
+                        routes(member);
+                    });
+                }
+                None if panel.requires_authentication() => route.prefix(&path).middleware(Authenticate).group(routes),
+                None => route.prefix(&path).group(routes),
             }
         });
     }
