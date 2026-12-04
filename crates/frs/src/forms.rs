@@ -19,6 +19,21 @@ pub enum FieldKind {
     Toggle,
     Date,
     DateTime,
+    Section,
+    Grid,
+    Fieldset,
+    Tabs,
+    Tab,
+}
+
+impl FieldKind {
+    /// Whether this component lays out other components instead of holding a value.
+    pub fn is_layout(self) -> bool {
+        matches!(
+            self,
+            Self::Section | Self::Grid | Self::Fieldset | Self::Tabs | Self::Tab
+        )
+    }
 }
 
 /// One option of a select field or filter.
@@ -78,6 +93,14 @@ pub struct Field {
     suffix: Option<String>,
     column_span: u8,
     disabled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    columns: Option<u8>,
+    collapsible: bool,
+    collapsed: bool,
+    #[serde(skip)]
+    pub(crate) children: Vec<Field>,
     #[serde(skip)]
     pub(crate) dehydrated: bool,
     #[serde(skip)]
@@ -109,6 +132,11 @@ impl Field {
             suffix: None,
             column_span: 1,
             disabled: false,
+            description: None,
+            columns: None,
+            collapsible: false,
+            collapsed: false,
+            children: Vec::new(),
             dehydrated: true,
             unique: false,
             hidden_on_edit: false,
@@ -270,6 +298,85 @@ impl Field {
         self
     }
 
+    /// The components inside a layout component, such as a section's fields or a tab's content.
+    #[must_use]
+    pub fn schema(mut self, components: impl IntoIterator<Item = Field>) -> Self {
+        self.children = components.into_iter().collect();
+        self
+    }
+
+    /// The tabs of [`Tabs`], each made with [`Tab::make`].
+    #[must_use]
+    pub fn tabs(self, tabs: impl IntoIterator<Item = Field>) -> Self {
+        self.schema(tabs)
+    }
+
+    /// How many grid columns a layout component lays its children out in.
+    #[must_use]
+    pub fn columns(mut self, columns: u8) -> Self {
+        self.columns = Some(columns.clamp(1, 4));
+        self
+    }
+
+    /// Text under a section's heading.
+    #[must_use]
+    pub fn description(mut self, description: impl Into<String>) -> Self {
+        self.description = Some(description.into());
+        self
+    }
+
+    /// Let users collapse a section.
+    #[must_use]
+    pub fn collapsible(mut self) -> Self {
+        self.collapsible = true;
+        self
+    }
+
+    /// Start a section collapsed.
+    #[must_use]
+    pub fn collapsed(mut self) -> Self {
+        self.collapsible = true;
+        self.collapsed = true;
+        self
+    }
+
+    fn collect_leaves<'a>(&'a self, editing: bool, leaves: &mut Vec<&'a Field>) {
+        if editing && self.hidden_on_edit {
+            return;
+        }
+        if self.kind.is_layout() {
+            for child in &self.children {
+                child.collect_leaves(editing, leaves);
+            }
+        } else {
+            leaves.push(self);
+        }
+    }
+
+    fn to_json(&self, editing: bool, options: &std::collections::HashMap<String, Vec<SelectOption>>) -> Option<Value> {
+        if editing && self.hidden_on_edit {
+            return None;
+        }
+        let mut value = serde_json::to_value(self).ok()?;
+        value["label"] = json!(if self.kind.is_layout() {
+            self.label.clone().unwrap_or_default()
+        } else {
+            self.resolved_label()
+        });
+        if let Some(loaded) = options.get(&self.name) {
+            value["options"] = json!(loaded);
+        }
+        if self.kind.is_layout() {
+            let children: Vec<Value> = self
+                .children
+                .iter()
+                .filter_map(|child| child.to_json(editing, options))
+                .collect();
+            value["schema"] = Value::Array(children);
+        }
+        Some(value)
+    }
+
     pub(crate) fn has_numeric_options(&self) -> bool {
         self.numeric_options
     }
@@ -400,6 +507,60 @@ impl DateTimePicker {
     }
 }
 
+fn layout(kind: FieldKind, label: Option<String>) -> Field {
+    let name = label
+        .as_deref()
+        .map_or_else(|| format!("{kind:?}").to_lowercase(), crate::slug);
+    let mut field = Field::new(name, kind);
+    field.label = label;
+    field.dehydrated = false;
+    field
+}
+
+/// A card with a heading, an optional description, and its own grid.
+pub struct Section;
+
+impl Section {
+    pub fn make(heading: impl Into<String>) -> Field {
+        layout(FieldKind::Section, Some(heading.into())).column_span_full()
+    }
+}
+
+/// A grid of components without a card around them.
+pub struct Grid;
+
+impl Grid {
+    pub fn make(columns: u8) -> Field {
+        layout(FieldKind::Grid, None).columns(columns).column_span_full()
+    }
+}
+
+/// A bordered group of components with a legend.
+pub struct Fieldset;
+
+impl Fieldset {
+    pub fn make(label: impl Into<String>) -> Field {
+        layout(FieldKind::Fieldset, Some(label.into())).column_span_full()
+    }
+}
+
+/// Tabs, each made with [`Tab::make`] and passed to [`Field::tabs`].
+pub struct Tabs;
+
+impl Tabs {
+    pub fn make(label: impl Into<String>) -> Field {
+        layout(FieldKind::Tabs, Some(label.into())).column_span_full()
+    }
+}
+
+pub struct Tab;
+
+impl Tab {
+    pub fn make(label: impl Into<String>) -> Field {
+        layout(FieldKind::Tab, Some(label.into()))
+    }
+}
+
 /// A resource's form: its fields and how many grid columns they're laid out in.
 #[derive(Clone, Debug)]
 pub struct Form {
@@ -427,26 +588,36 @@ impl Form {
         self
     }
 
-    pub fn fields(&self) -> &[Field] {
+    /// The top-level components, layouts included.
+    pub fn components(&self) -> &[Field] {
         &self.fields
     }
 
-    pub(crate) fn visible(&self, editing: bool) -> impl Iterator<Item = &Field> {
-        self.fields
-            .iter()
-            .filter(move |field| !(editing && field.hidden_on_edit))
+    /// Every field that holds a value, from inside layouts too.
+    pub fn fields(&self) -> Vec<&Field> {
+        self.visible(false).collect()
+    }
+
+    pub(crate) fn visible(&self, editing: bool) -> std::vec::IntoIter<&Field> {
+        let mut leaves = Vec::new();
+        for field in &self.fields {
+            field.collect_leaves(editing, &mut leaves);
+        }
+        leaves.into_iter()
     }
 
     pub(crate) async fn to_json(&self, editing: bool) -> laravel::Result<Value> {
-        let mut fields = Vec::new();
+        let mut options = std::collections::HashMap::new();
         for field in self.visible(editing) {
-            let mut value = serde_json::to_value(field)?;
-            value["label"] = json!(field.resolved_label());
             if let Some(source) = &field.relationship {
-                value["options"] = serde_json::to_value(source.load().await?)?;
+                options.insert(field.name.clone(), source.load().await?);
             }
-            fields.push(value);
         }
+        let fields: Vec<Value> = self
+            .fields
+            .iter()
+            .filter_map(|field| field.to_json(editing, &options))
+            .collect();
         Ok(json!({ "columns": self.columns, "fields": fields }))
     }
 

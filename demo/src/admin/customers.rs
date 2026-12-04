@@ -24,13 +24,17 @@ impl Resource for CustomerResource {
     }
 
     fn form(&self, form: Form) -> Form {
-        form.schema([
-            TextInput::make("name").required().max_length(255),
-            TextInput::make("email").email().required().unique(),
-            TextInput::make("phone").max_length(32),
-            Select::make("country").options(COUNTRIES),
-            Toggle::make("is_active").label("Active").default(true),
-        ])
+        form.columns(1).schema([Tabs::make("Customer").tabs([
+            Tab::make("Profile").columns(2).schema([
+                TextInput::make("name").required().max_length(255),
+                TextInput::make("email").email().required().unique(),
+                TextInput::make("phone").max_length(32),
+            ]),
+            Tab::make("Settings").columns(2).schema([
+                Select::make("country").options(COUNTRIES),
+                Toggle::make("is_active").label("Active").default(true),
+            ]),
+        ])])
     }
 
     fn table(&self, table: Table) -> Table {

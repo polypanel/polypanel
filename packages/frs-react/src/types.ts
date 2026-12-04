@@ -63,7 +63,19 @@ export type TableSchema = {
     striped: boolean;
 };
 
-export type FieldKind = 'text' | 'email' | 'password' | 'number' | 'textarea' | 'select' | 'toggle' | 'date' | 'date_time';
+export type LayoutKind = 'section' | 'grid' | 'fieldset' | 'tabs' | 'tab';
+
+export type FieldKind =
+    | 'text'
+    | 'email'
+    | 'password'
+    | 'number'
+    | 'textarea'
+    | 'select'
+    | 'toggle'
+    | 'date'
+    | 'date_time'
+    | LayoutKind;
 
 export type Field = {
     name: string;
@@ -84,6 +96,11 @@ export type Field = {
     suffix?: string;
     columnSpan: number;
     disabled: boolean;
+    description?: string;
+    columns?: number;
+    collapsible: boolean;
+    collapsed: boolean;
+    schema?: Field[];
 };
 
 export type FormSchema = { columns: number; fields: Field[] };

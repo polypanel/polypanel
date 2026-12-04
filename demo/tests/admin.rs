@@ -64,9 +64,12 @@ async fn the_create_page_sends_the_form_schema_and_defaults(app: Application) {
         .await
         .assert_inertia()
         .component("Frs/CreateRecord")
-        .equals("form.columns", 2)
-        .equals("form.fields.1.label", "SKU")
-        .equals("form.fields.1.required", true)
+        .equals("form.columns", 3)
+        .equals("form.fields.0.kind", "section")
+        .equals("form.fields.0.label", "Product")
+        .equals("form.fields.0.schema.1.label", "SKU")
+        .equals("form.fields.0.schema.1.required", true)
+        .equals("form.fields.1.schema.1.schema.0.name", "status")
         .equals("record.status", "draft")
         .equals("record.is_featured", false);
 }
@@ -183,9 +186,9 @@ async fn relationship_selects_load_options_and_validate_keys(app: Application) {
     app.get("/admin/products/create")
         .await
         .assert_inertia()
-        .equals("form.fields.2.name", "category_id")
-        .equals("form.fields.2.numericOptions", true)
-        .has_count("form.fields.2.options", 3);
+        .equals("form.fields.0.schema.2.name", "category_id")
+        .equals("form.fields.0.schema.2.numericOptions", true)
+        .has_count("form.fields.0.schema.2.options", 3);
 
     let page = app.get("/admin/categories?search=mice").await;
     let mice = page.assert_inertia().prop("records.data.0.id").cloned().unwrap();
@@ -204,5 +207,32 @@ async fn relationship_selects_load_options_and_validate_keys(app: Application) {
         .assert_redirect_to("/admin/products");
 
     app.assert_database_has("products", json!({ "sku": "TB-1", "category_id": mice }))
+        .await;
+}
+
+#[laravel::test]
+async fn fields_inside_tabs_are_validated_and_saved(app: Application) {
+    app.get("/admin/customers/create")
+        .await
+        .assert_inertia()
+        .equals("form.fields.0.kind", "tabs")
+        .equals("form.fields.0.schema.1.label", "Settings")
+        .equals("form.fields.0.schema.1.schema.0.name", "country")
+        .equals("record.is_active", true);
+
+    app.post("/admin/customers")
+        .from("/admin/customers/create")
+        .json(json!({ "name": "Mona", "email": "not-an-email", "country": "XX" }))
+        .header("X-Inertia", "true")
+        .header("Accept", INERTIA_ACCEPT)
+        .await
+        .assert_redirect_back_with_errors(&["email", "country"]);
+
+    app.post("/admin/customers")
+        .json(json!({ "name": "Mona", "email": "mona@example.com", "country": "EG", "is_active": true }))
+        .await
+        .assert_redirect_to("/admin/customers");
+
+    app.assert_database_has("customers", json!({ "email": "mona@example.com", "country": "EG" }))
         .await;
 }

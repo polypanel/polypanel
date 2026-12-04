@@ -26,25 +26,37 @@ impl Resource for ProductResource {
     }
 
     fn form(&self, form: Form) -> Form {
-        form.columns(2).schema([
-            TextInput::make("name").required().max_length(255),
-            TextInput::make("sku").label("SKU").required().max_length(64).unique(),
-            Select::make("category_id")
-                .label("Category")
-                .relationship("categories", "name"),
-            Textarea::make("description").column_span_full(),
-            TextInput::make("price")
-                .numeric()
-                .required()
-                .min_value(0.0)
-                .step(0.01)
-                .prefix("$"),
-            TextInput::make("stock").numeric().required().min_value(0.0).default(0),
-            Select::make("status").options(STATUSES).required().default("draft"),
-            DatePicker::make("published_at").label("Publish date"),
-            Toggle::make("is_featured")
-                .label("Featured")
-                .helper_text("Show on the storefront's home page."),
+        form.columns(3).schema([
+            Section::make("Product")
+                .description("What customers see in the catalog.")
+                .columns(2)
+                .column_span(2)
+                .schema([
+                    TextInput::make("name").required().max_length(255),
+                    TextInput::make("sku").label("SKU").required().max_length(64).unique(),
+                    Select::make("category_id")
+                        .label("Category")
+                        .relationship("categories", "name"),
+                    Textarea::make("description").column_span_full(),
+                ]),
+            Grid::make(1).column_span(1).schema([
+                Section::make("Pricing").schema([
+                    TextInput::make("price")
+                        .numeric()
+                        .required()
+                        .min_value(0.0)
+                        .step(0.01)
+                        .prefix("$"),
+                    TextInput::make("stock").numeric().required().min_value(0.0).default(0),
+                ]),
+                Section::make("Publishing").collapsible().schema([
+                    Select::make("status").options(STATUSES).required().default("draft"),
+                    DatePicker::make("published_at").label("Publish date"),
+                    Toggle::make("is_featured")
+                        .label("Featured")
+                        .helper_text("Show on the storefront's home page."),
+                ]),
+            ]),
         ])
     }
 

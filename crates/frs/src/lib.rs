@@ -36,7 +36,8 @@ pub use resource::Resource;
 pub mod prelude {
     pub use crate::FrsServiceProvider;
     pub use crate::forms::{
-        DatePicker, DateTimePicker, Field, FieldKind, Form, Select, TextInput, TextInputExt as _, Textarea, Toggle,
+        DatePicker, DateTimePicker, Field, FieldKind, Fieldset, Form, Grid, Section, Select, Tab, Tabs, TextInput,
+        TextInputExt as _, Textarea, Toggle,
     };
     pub use crate::panel::Panel;
     pub use crate::relationships::BelongsTo;
@@ -97,6 +98,15 @@ pub(crate) fn headline(name: &str) -> String {
         })
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// `Product details` → `product-details`.
+pub(crate) fn slug(text: &str) -> String {
+    text.split(|character: char| !character.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .collect::<Vec<_>>()
+        .join("-")
 }
 
 /// A naive English singular for table names: `categories` → `category`, `products` → `product`.
