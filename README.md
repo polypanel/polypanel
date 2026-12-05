@@ -8,7 +8,7 @@ Declare a resource's **form** and **table** in Rust with a fluent API you alread
 
 ![List page](docs/screenshots/list.png)
 
-> **Status:** `0.1`. Panels, resources, forms, tables, view pages, actions, authorization, soft
+> **Status:** `0.1`. Panels, resources, forms with reactive fields, tables, view pages, actions, authorization, soft
 > deletes, dashboard widgets, global search, custom pages, generators, dark mode, and Arabic with
 > right-to-left layouts all work and are tested. See the [roadmap](#roadmap) for what's next.
 
@@ -167,6 +167,10 @@ you pass `--force`. Without the service provider, add the commands with
   options, and `unique()` (ignoring the record being edited) become validation rules automatically,
   including the fields inside each repeater item. Lists and objects are stored as JSON text.
   Passwords are hashed, and left unchanged when blank on edit.
+- **Reactive fields**: `visible_when("status", "published")` shows a field from another field's
+  value, in the browser and on the server, where hidden fields are neither validated nor saved.
+  `after_state_updated` runs a Rust hook when a live field changes, to fill or work out other
+  fields, and `depends_on("country")` limits a select's options to those of another field.
 - **View pages and infolists**: a read-only page for each record, with `TextEntry` (text, badge,
   date, money, number, list, markdown, copyable), `IconEntry`, `ColorEntry`, `KeyValueEntry`, and
   `RepeatableEntry`, laid out with the same sections, grids and tabs as forms. Entries read related
@@ -333,6 +337,7 @@ login, soft deletes, dashboard widgets, global search, table extras, custom page
 - File uploads and rich text editing.
 - Has-many relation managers on edit pages.
 - Notifications beyond toasts: a database-backed notifications panel.
+- Live fields inside repeaters and action modals.
 - More languages, and a published npm package for `@tramrs/react`.
 
 ## License

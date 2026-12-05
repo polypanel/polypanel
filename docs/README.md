@@ -9,7 +9,7 @@ components.
 2. [Panels](panels.md): path, branding, login, navigation, theme, and languages.
 3. [Resources](resources.md): labels, relationships, authorization, lifecycle hooks, soft
    deletes, and global search.
-4. [Forms](forms.md): fields, validation, and layouts.
+4. [Forms](forms.md): fields, validation, reactive fields, and layouts.
 5. [Tables](tables.md): columns, filters, summaries, export, and reordering.
 6. [View pages and infolists](infolists.md): read-only record pages.
 7. [Actions](actions.md): record, bulk, and header actions with confirmation and modal forms.

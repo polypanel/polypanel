@@ -92,6 +92,88 @@ Repeater::make("variants")
     ])
 ```
 
+## Reactive fields
+
+Fields can react to each other while the user fills in the form.
+
+### Showing and hiding fields
+
+```rust
+Select::make("status").options([("draft", "Draft"), ("published", "Published")]),
+DatePicker::make("published_at").required().visible_when("status", "published"),
+```
+
+| Method | Shows the field while |
+| --- | --- |
+| `visible_when(field, value)` | `field` has `value`; a checkbox list matches when `value` is checked |
+| `visible_when_in(field, [values])` | `field` has one of `values` |
+| `visible_when_filled(field)` | `field` isn't blank, unchecked, or empty |
+| `hidden_when(field, value)` | `field` doesn't have `value` |
+
+The form updates as the user types, and the server applies the same conditions. A hidden field is
+neither validated nor saved, so `required()` only applies while it shows. Layouts (sections, tabs,
+fieldsets) take conditions too, and hide everything inside. Inside a repeater, a condition looks at
+the fields of its own item:
+
+```rust
+Repeater::make("variants").schema([
+    Toggle::make("on_sale"),
+    TextInput::make("sale_price").numeric().required().visible_when("on_sale", true),
+])
+```
+
+### Live fields
+
+`after_state_updated` runs Rust on the server when a field changes, with the form's values. Fields
+it sets change in the browser:
+
+```rust
+TextInput::make("name")
+    .live_on_blur()
+    .after_state_updated(|state| {
+        if state.text("slug").is_none() {
+            let slug = state.text("name").unwrap_or_default().to_lowercase().replace(' ', "-");
+            state.set("slug", slug);
+        }
+    }),
+TextInput::make("slug"),
+```
+
+| Method | Sends the form's values |
+| --- | --- |
+| `live()` | On each change; text inputs wait until the user stops typing |
+| `live_on_blur()` | When the user leaves the field |
+| `after_state_updated(hook)` | Makes the field `live()` unless it already is |
+
+The hook gets a `FormState`: `get(field)`, `text(field)` and `number(field)` read values,
+`set(field, value)` changes one, `old()` is the changed field's previous value, and
+`is_creating()` tells the create page from the edit page. Live fields work at the top level of
+create and edit forms.
+
+### Dependent selects
+
+A select can offer only the options of another field's value, as cities for a country:
+
+```rust
+Select::make("country").options([("EG", "Egypt"), ("SA", "Saudi Arabia")]),
+Select::make("city")
+    .depends_on("country")
+    .options_when("EG", [("cairo", "Cairo"), ("alexandria", "Alexandria")])
+    .options_when("SA", [("riyadh", "Riyadh"), ("jeddah", "Jeddah")]),
+```
+
+With a relationship, the related table's column named like the parent field holds each option's
+parent; `depends_on_column` names another:
+
+```rust
+Select::make("subcategory_id")
+    .relationship("subcategories", "name")
+    .depends_on("category_id"),
+```
+
+When the parent changes, a selection that no longer fits is cleared. The server rejects an option
+that belongs to another parent.
+
 ## Layouts
 
 The form is a grid of two columns by default; `form.columns(3)` changes that (from 1 to 4).
