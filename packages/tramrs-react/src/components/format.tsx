@@ -1,4 +1,5 @@
 import type { Column, RecordData } from '../types';
+import type { Translate } from './i18n';
 import { Icon } from './Icon';
 import { badgeClasses, isColor } from './theme';
 
@@ -51,4 +52,11 @@ function formatDate(value: string, options: Intl.DateTimeFormatOptions): string 
 /** Read `category.name` from `{ category: { name } }`. */
 export function get(record: RecordData, path: string): unknown {
     return path.split('.').reduce<unknown>((value, key) => (value && typeof value === 'object' ? (value as RecordData)[key] : undefined), record);
+}
+
+/** A pagination link's label: page numbers as they are, "Previous" and "Next" translated. */
+export function pageLabel(label: string, t: Translate): string {
+    const text = label.replace('&laquo;', '').replace('&raquo;', '').trim();
+    if (/^\d+$/.test(text) || text === '...') return text;
+    return label.includes('&laquo;') ? `‹ ${t(text)}` : `${t(text)} ›`;
 }

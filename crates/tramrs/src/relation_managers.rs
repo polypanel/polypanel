@@ -175,6 +175,11 @@ pub(crate) async fn props(
         table["bulkDelete"] = json!(false);
         table["exportable"] = json!(false);
         table["reorderColumn"] = Value::Null;
+        let form = related.form(Form::make());
+        let defaults: Map<String, Value> = form
+            .visible(false)
+            .map(|field| (field.name.clone(), field.empty_value()))
+            .collect();
         managers.push(json!({
             "name": manager.relationship(),
             "title": manager.title(),
@@ -182,8 +187,9 @@ pub(crate) async fn props(
             "primaryKey": manager.primary_key(),
             "url": panel.url(&[&resource.slug(), id, "relations", manager.relationship()]),
             "canCreate": editable && manager.can_create(viewer, &owner.0),
-            "form": related.form(Form::make()).to_json(false).await?,
-            "editForm": related.form(Form::make()).to_json(true).await?,
+            "form": form.to_json(false).await?,
+            "editForm": form.to_json(true).await?,
+            "defaults": defaults,
             "table": table,
         }));
     }

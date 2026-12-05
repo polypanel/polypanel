@@ -183,6 +183,21 @@ export type FormSchema = { columns: number; fields: Field[] };
 
 export type RecordData = Record<string, unknown>;
 
+/** A table of the owner record's related records, with the form that creates and edits them. */
+export type RelationManagerSchema = {
+    name: string;
+    title: string;
+    label: string;
+    primaryKey: string;
+    /** Lists the related records as JSON; creates one on POST, and `{url}/{key}` edits or deletes one. */
+    url: string;
+    canCreate: boolean;
+    form: FormSchema;
+    editForm: FormSchema;
+    defaults: RecordData;
+    table: TableSchema;
+};
+
 export type PaginationLink = { url: string | null; label: string; page?: number; active: boolean };
 
 export type Paginator = {

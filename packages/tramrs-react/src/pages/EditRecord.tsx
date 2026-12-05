@@ -5,8 +5,9 @@ import { Button, ButtonLink } from '../components/Button';
 import { Emphasis, useLanguage, useT } from '../components/i18n';
 import { Layout } from '../components/Layout';
 import { ConfirmModal } from '../components/Modal';
+import { RelationManagers } from '../components/RelationManagers';
 import { RecordForm } from '../components/RecordForm';
-import type { FormSchema, PanelProps, RecordData, ResourceProps } from '../types';
+import type { FormSchema, PanelProps, RecordData, RelationManagerSchema, ResourceProps } from '../types';
 
 type Props = {
     panel: PanelProps;
@@ -15,9 +16,10 @@ type Props = {
     record: RecordData;
     recordTitle: string | null;
     recordUrl: string;
+    relationManagers?: RelationManagerSchema[];
 };
 
-export default function EditRecord({ panel, resource, form, record, recordTitle, recordUrl }: Props) {
+export default function EditRecord({ panel, resource, form, record, recordTitle, recordUrl, relationManagers }: Props) {
     const [confirming, setConfirming] = useState(false);
     const [deleting, setDeleting] = useState(false);
     const t = useT();
@@ -46,6 +48,7 @@ export default function EditRecord({ panel, resource, form, record, recordTitle,
             }
         >
             <RecordForm schema={form} record={record} action={recordUrl} method="put" submitLabel={t('Save changes')} cancelUrl={resource.url} liveUrl={`${resource.url}/form-state`} recordKey={record[resource.primaryKey]} />
+            <RelationManagers managers={relationManagers} />
 
             {confirming && (
                 <ConfirmModal

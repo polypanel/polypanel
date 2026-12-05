@@ -8,9 +8,10 @@ import { Icon } from '../components/Icon';
 import { Emphasis, useLanguage, useT } from '../components/i18n';
 import { Layout } from '../components/Layout';
 import { ConfirmModal } from '../components/Modal';
+import { RelationManagers } from '../components/RelationManagers';
 import { shows } from '../components/conditions';
 import { Components } from '../components/Schema';
-import type { ActionSchema, FormSchema, PanelProps, RecordData, ResourceProps } from '../types';
+import type { ActionSchema, FormSchema, PanelProps, RecordData, RelationManagerSchema, ResourceProps } from '../types';
 
 type Props = {
     panel: PanelProps;
@@ -19,11 +20,12 @@ type Props = {
     record: RecordData;
     recordTitle: string | null;
     recordUrl: string;
+    relationManagers?: RelationManagerSchema[];
     actions: ActionSchema[];
     hiddenActions: string[];
 };
 
-export default function ViewRecord({ panel, resource, infolist, record, recordTitle, recordUrl, actions, hiddenActions }: Props) {
+export default function ViewRecord({ panel, resource, infolist, record, recordTitle, recordUrl, relationManagers, actions, hiddenActions }: Props) {
     const [confirming, setConfirming] = useState(false);
     const [deleting, setDeleting] = useState(false);
     const t = useT();
@@ -74,6 +76,7 @@ export default function ViewRecord({ panel, resource, infolist, record, recordTi
                 </div>
             )}
             <Components fields={infolist.fields} columns={infolist.columns} card errors={{}} visible={(field) => shows(field, record)} render={(field) => <Entry field={field} record={record} />} />
+            <RelationManagers managers={relationManagers} readOnly />
 
             {confirming && (
                 <ConfirmModal

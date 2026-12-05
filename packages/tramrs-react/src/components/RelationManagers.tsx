@@ -1,0 +1,399 @@
+import { router, useForm } from '@inertiajs/react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
+
+import type { FormSchema, ListQuery, Paginator, RecordData, RelationManagerSchema } from '../types';
+import { Button } from './Button';
+import { shows, withDependentsCleared, withOptionsFor } from './conditions';
+import { CellValue, get, pageLabel } from './format';
+import { FieldInput } from './fields';
+import { Emphasis, useLanguage, useT } from './i18n';
+import { Icon } from './Icon';
+import { ConfirmModal } from './Modal';
+import { Components } from './Schema';
+
+type FormValue = string | number | boolean | null | string[] | number[] | Record<string, string>[] | Record<string, string>;
+
+type Listing = { records: Paginator; query: ListQuery };
+
+type Editing = { key: unknown; values: RecordData } | 'new';
+
+/** The owner record's relation managers, below its form or infolist: tabs when there's more than one. */
+export function RelationManagers({ managers, readOnly = false }: { managers?: RelationManagerSchema[]; readOnly?: boolean }) {
+    const t = useT();
+    const [active, setActive] = useState(0);
+    if (!managers?.length) return null;
+    const manager = managers[Math.min(active, managers.length - 1)];
+
+    return (
+        <section className="mt-8 space-y-4">
+            {managers.length > 1 && (
+                <div role="tablist" className="flex gap-1 overflow-x-auto rounded-xl bg-surface p-1 shadow-sm ring-1 ring-gray-950/5">
+                    {managers.map((candidate, index) => (
+                        <button
+                            key={candidate.name}
+                            type="button"
+                            role="tab"
+                            aria-selected={candidate === manager}
+                            onClick={() => setActive(index)}
+                            className={`rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap ${candidate === manager ? 'bg-gray-100 text-(--tram-primary-600)' : 'text-gray-500 hover:text-gray-700'}`}
+                        >
+                            {t(candidate.title)}
+                        </button>
+                    ))}
+                </div>
+            )}
+            <RelationManager key={manager.name} manager={manager} readOnly={readOnly} />
+        </section>
+    );
+}
+
+function RelationManager({ manager, readOnly }: { manager: RelationManagerSchema; readOnly: boolean }) {
+    const t = useT();
+    const { locale } = useLanguage();
+    const lower = (text: string) => (locale === 'en' ? text.toLowerCase() : text);
+    const table = manager.table;
+    const label = t(manager.label);
+    const title = t(manager.title);
+
+    const [query, setQuery] = useState<ListQuery>({ search: '', sort: '', direction: 'asc', perPage: 0, filters: {} });
+    const [page, setPage] = useState(1);
+    const [listing, setListing] = useState<Listing | null>(null);
+    const [version, setVersion] = useState(0);
+    const [search, setSearch] = useState('');
+    const [filtersOpen, setFiltersOpen] = useState(false);
+    const [editing, setEditing] = useState<Editing | null>(null);
+    const [pendingDelete, setPendingDelete] = useState<RecordData | null>(null);
+    const [deleting, setDeleting] = useState(false);
+    const firstRender = useRef(true);
+
+    const reload = () => setVersion((current) => current + 1);
+
+    useEffect(() => {
+        const params = new URLSearchParams();
+        if (query.search) params.set('search', query.search);
+        if (query.sort) params.set('sort', query.sort);
+        if (query.sort) params.set('direction', query.direction);
+        if (query.perPage) params.set('per_page', String(query.perPage));
+        if (page > 1) params.set('page', String(page));
+        for (const [name, value] of Object.entries(query.filters)) if (value) params.set(`filters[${name}]`, value);
+        const controller = new AbortController();
+        fetch(`${manager.url}?${params.toString()}`, { headers: { Accept: 'application/json' }, credentials: 'same-origin', signal: controller.signal })
+            .then((response) => (response.ok ? (response.json() as Promise<Listing>) : null))
+            .then((body) => {
+                if (!body) return;
+                // A page past the end after a delete: go back to the last one.
+                if (body.records.data.length === 0 && body.records.current_page > 1) setPage(body.records.last_page);
+                setListing(body);
+            })
+            .catch(() => {});
+        return () => controller.abort();
+    }, [manager.url, query, page, version]);
+
+    useEffect(() => {
+        if (firstRender.current) {
+            firstRender.current = false;
+            return;
+        }
+        const timer = setTimeout(() => {
+            setPage(1);
+            setQuery((current) => ({ ...current, search }));
+        }, 350);
+        return () => clearTimeout(timer);
+    }, [search]);
+
+    const shown = listing?.query ?? query;
+    const records = listing?.records;
+    const activeFilters = Object.values(query.filters).filter(Boolean).length;
+    const key = manager.primaryKey;
+
+    function sortBy(name: string) {
+        const direction = shown.sort === name && shown.direction === 'asc' ? 'desc' : 'asc';
+        setQuery((current) => ({ ...current, sort: name, direction }));
+    }
+
+    function setFilter(name: string, value: string) {
+        setPage(1);
+        setQuery((current) => ({ ...current, filters: { ...current.filters, [name]: value } }));
+    }
+
+    function edit(record: RecordData) {
+        fetch(`${manager.url}/${String(record[key])}`, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+            .then((response) => (response.ok ? (response.json() as Promise<{ record: RecordData }>) : null))
+            .then((body) => body && setEditing({ key: record[key], values: body.record }))
+            .catch(() => {});
+    }
+
+    function confirmDelete() {
+        if (!pendingDelete) return;
+        setDeleting(true);
+        router.delete(`${manager.url}/${String(pendingDelete[key])}`, {
+            preserveScroll: true,
+            preserveState: true,
+            onSuccess: reload,
+            onFinish: () => {
+                setDeleting(false);
+                setPendingDelete(null);
+            },
+        });
+    }
+
+    const recordTitle = (record: RecordData) => String(get(record, table.columns[0]?.name ?? key) ?? record[key]);
+
+    return (
+        <div className="overflow-hidden rounded-xl bg-surface shadow-sm ring-1 ring-gray-950/5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-4 py-3">
+                <h2 className="text-base font-semibold text-gray-950">{title}</h2>
+                <div className="relative flex items-center gap-2">
+                    {table.searchable && (
+                        <label className="relative">
+                            <span className="sr-only">{t('Search')}</span>
+                            <Icon name="magnifying-glass" className="pointer-events-none absolute top-2.5 start-3 size-4 text-gray-400" />
+                            <input
+                                type="search"
+                                value={search}
+                                onChange={(event) => setSearch(event.target.value)}
+                                placeholder={t('Search')}
+                                className="w-56 rounded-lg border-0 py-2 pe-3 ps-9 text-sm ring-1 ring-gray-300 ring-inset focus:ring-2 focus:ring-(--tram-primary-600)"
+                            />
+                        </label>
+                    )}
+                    {table.filters.length > 0 && (
+                        <button type="button" onClick={() => setFiltersOpen(!filtersOpen)} className="relative rounded-lg p-2 text-gray-500 hover:bg-gray-100">
+                            <span className="sr-only">{t('Filters')}</span>
+                            <Icon name="funnel" />
+                            {activeFilters > 0 && (
+                                <span className="absolute -top-1 -end-1 grid size-4 place-items-center rounded-full bg-(--tram-primary-600) text-[10px] font-bold text-white">{activeFilters}</span>
+                            )}
+                        </button>
+                    )}
+                    {manager.canCreate && !readOnly && (
+                        <Button icon="plus" onClick={() => setEditing('new')}>
+                            {t('New :label', { label: lower(label) })}
+                        </Button>
+                    )}
+                    {filtersOpen && (
+                        <div className="absolute top-full end-0 z-20 mt-2 w-72 space-y-4 rounded-xl bg-surface p-4 shadow-lg ring-1 ring-gray-950/5">
+                            <div className="flex items-center justify-between">
+                                <p className="text-sm font-semibold">{t('Filters')}</p>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setPage(1);
+                                        setQuery((current) => ({ ...current, filters: {} }));
+                                    }}
+                                    className="text-sm font-medium text-rose-600"
+                                >
+                                    {t('Reset')}
+                                </button>
+                            </div>
+                            {table.filters.map((filter) => (
+                                <label key={filter.name} className="block">
+                                    <span className="text-sm font-medium text-gray-700">{t(filter.label)}</span>
+                                    <select
+                                        value={query.filters[filter.name] ?? ''}
+                                        onChange={(event) => setFilter(filter.name, event.target.value)}
+                                        className="mt-1 block w-full rounded-lg border-0 px-3 py-2 text-sm ring-1 ring-gray-300 ring-inset focus:ring-2 focus:ring-(--tram-primary-600)"
+                                    >
+                                        <option value="">{filter.type === 'select' && filter.placeholder ? t(filter.placeholder) : t('All')}</option>
+                                        {filter.type === 'select' ? (
+                                            filter.options.map((option) => (
+                                                <option key={option.value} value={option.value}>
+                                                    {t(option.label)}
+                                                </option>
+                                            ))
+                                        ) : (
+                                            <>
+                                                <option value="true">{t('Yes')}</option>
+                                                <option value="false">{t('No')}</option>
+                                            </>
+                                        )}
+                                    </select>
+                                </label>
+                            ))}
+                        </div>
+                    )}
+                </div>
+            </div>
+
+            <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-gray-200 text-sm">
+                    <thead className="bg-gray-50">
+                        <tr>
+                            {table.columns.map((column) => (
+                                <th key={column.name} scope="col" className="px-4 py-3 text-start font-semibold whitespace-nowrap text-gray-950">
+                                    {column.sortable ? (
+                                        <button type="button" onClick={() => sortBy(column.name)} className="group inline-flex items-center gap-1">
+                                            {t(column.label)}
+                                            <Icon
+                                                name={shown.sort === column.name ? (shown.direction === 'asc' ? 'chevron-up' : 'chevron-down') : 'chevron-up-down'}
+                                                className={`size-4 ${shown.sort === column.name ? 'text-gray-900' : 'text-gray-400 group-hover:text-gray-600'}`}
+                                            />
+                                        </button>
+                                    ) : (
+                                        t(column.label)
+                                    )}
+                                </th>
+                            ))}
+                            {!readOnly && (
+                                <th className="px-4 py-3">
+                                    <span className="sr-only">{t('Actions')}</span>
+                                </th>
+                            )}
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-200">
+                        {records && records.data.length === 0 && (
+                            <tr>
+                                <td colSpan={table.columns.length + 1} className="px-4 py-12 text-center">
+                                    <Icon name="x-mark" className="mx-auto size-8 rounded-full bg-gray-100 p-1.5 text-gray-500" />
+                                    <p className="mt-3 font-semibold text-gray-950">{t('No :label', { label: lower(title) })}</p>
+                                    {(query.search || activeFilters > 0) && <p className="mt-1 text-gray-500">{t('Try changing your search or filters.')}</p>}
+                                </td>
+                            </tr>
+                        )}
+                        {records?.data.map((record) => {
+                            const can = (record._can as { edit: boolean; delete: boolean } | undefined) ?? { edit: false, delete: false };
+                            return (
+                                <tr key={String(record[key])} className="hover:bg-gray-50">
+                                    {table.columns.map((column) => (
+                                        <td key={column.name} className="px-4 py-3 whitespace-nowrap text-gray-700">
+                                            <div className="text-gray-950">
+                                                <CellValue column={column} value={get(record, column.name)} />
+                                            </div>
+                                            {column.description && <div className="text-xs text-gray-500">{String(get(record, column.description) ?? '')}</div>}
+                                        </td>
+                                    ))}
+                                    {!readOnly && (
+                                        <td className="px-4 py-3 text-end whitespace-nowrap">
+                                            <div className="inline-flex items-center gap-3">
+                                                {can.edit && (
+                                                    <button type="button" onClick={() => edit(record)} className="inline-flex items-center gap-1 font-medium text-(--tram-primary-600) hover:text-(--tram-primary-500)">
+                                                        <Icon name="pencil-square" className="size-4" />
+                                                        {t('Edit')}
+                                                        <span className="sr-only">{recordTitle(record)}</span>
+                                                    </button>
+                                                )}
+                                                {can.delete && (
+                                                    <button type="button" onClick={() => setPendingDelete(record)} className="inline-flex items-center gap-1 font-medium text-rose-600 hover:text-rose-500">
+                                                        <Icon name="trash" className="size-4" />
+                                                        {t('Delete')}
+                                                        <span className="sr-only">{recordTitle(record)}</span>
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </td>
+                                    )}
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                </table>
+            </div>
+
+            {records && records.total > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 px-4 py-3 text-sm text-gray-700">
+                    <p>{t('Showing :from to :to of :total results', { from: records.from ?? 0, to: records.to ?? 0, total: records.total })}</p>
+                    {records.last_page > 1 && (
+                        <nav className="isolate inline-flex -space-x-px rounded-lg shadow-sm">
+                            {records.links.map((link, index) => (
+                                <button
+                                    key={`${link.label}-${index}`}
+                                    type="button"
+                                    disabled={!link.url || link.active}
+                                    onClick={() => link.page && setPage(link.page)}
+                                    className={`px-3 py-1.5 ring-1 ring-gray-300 ring-inset first:rounded-s-lg last:rounded-e-lg disabled:cursor-default ${
+                                        link.active ? 'z-10 bg-(--tram-primary-600) text-white ring-(--tram-primary-600)' : 'bg-surface hover:bg-gray-50 disabled:text-gray-400'
+                                    }`}
+                                >
+                                    {pageLabel(link.label, t)}
+                                </button>
+                            ))}
+                        </nav>
+                    )}
+                </div>
+            )}
+
+            {editing && (
+                <RelatedForm
+                    schema={editing === 'new' ? manager.form : manager.editForm}
+                    values={editing === 'new' ? manager.defaults : editing.values}
+                    heading={t(editing === 'new' ? 'New :label' : 'Edit :label', { label: lower(label) })}
+                    submitLabel={t(editing === 'new' ? 'Create' : 'Save changes')}
+                    action={editing === 'new' ? manager.url : `${manager.url}/${String(editing.key)}`}
+                    method={editing === 'new' ? 'post' : 'put'}
+                    onClose={() => setEditing(null)}
+                    onSaved={() => {
+                        setEditing(null);
+                        reload();
+                    }}
+                />
+            )}
+
+            {pendingDelete && (
+                <ConfirmModal title={t('Delete :label', { label: lower(label) })} confirmLabel={t('Delete')} processing={deleting} onConfirm={confirmDelete} onCancel={() => setPendingDelete(null)}>
+                    <Emphasis text={t("Are you sure you want to delete :name? This can't be undone.")} name={recordTitle(pendingDelete)} />
+                </ConfirmModal>
+            )}
+        </div>
+    );
+}
+
+type FormProps = {
+    schema: FormSchema;
+    values: RecordData;
+    heading: string;
+    submitLabel: string;
+    action: string;
+    method: 'post' | 'put';
+    onClose: () => void;
+    onSaved: () => void;
+};
+
+/** The modal form that creates or edits a related record. */
+function RelatedForm({ schema, values, heading, submitLabel, action, method, onClose, onSaved }: FormProps) {
+    const t = useT();
+    const form = useForm<Record<string, FormValue>>(values as Record<string, FormValue>);
+    const errors = form.errors as Record<string, string | undefined>;
+
+    function submit(event: FormEvent) {
+        event.preventDefault();
+        form.submit(method, action, { preserveScroll: true, preserveState: true, onSuccess: onSaved });
+    }
+
+    return (
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="tram-relation-heading">
+            <div className="fixed inset-0 bg-black/50" onClick={onClose} />
+            <form onSubmit={submit} noValidate className="relative w-full max-w-2xl rounded-2xl bg-surface p-6 shadow-xl">
+                <h3 id="tram-relation-heading" className="text-base font-semibold text-gray-950">
+                    {heading}
+                </h3>
+                <div className="mt-5">
+                    <Components
+                        fields={schema.fields}
+                        columns={schema.columns}
+                        errors={errors}
+                        visible={(field) => shows(field, form.data)}
+                        render={(field) => (
+                            <FieldInput
+                                field={withOptionsFor(field, form.data)}
+                                idPrefix="related"
+                                value={form.data[field.name]}
+                                error={errors[field.name]}
+                                errors={errors}
+                                onChange={(value) => form.setData((current) => withDependentsCleared(schema.fields, { ...current, [field.name]: value as FormValue }, field.name) as Record<string, FormValue>)}
+                            />
+                        )}
+                    />
+                </div>
+                <div className="mt-6 flex justify-end gap-3">
+                    <Button variant="secondary" onClick={onClose}>
+                        {t('Cancel')}
+                    </Button>
+                    <Button type="submit" disabled={form.processing}>
+                        {form.processing ? t('Saving…') : submitLabel}
+                    </Button>
+                </div>
+            </form>
+        </div>
+    );
+}

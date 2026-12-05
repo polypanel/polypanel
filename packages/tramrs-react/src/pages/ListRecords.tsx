@@ -3,9 +3,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { ActionButton, ActionGroup } from '../components/actions';
 import { Button, ButtonAnchor, ButtonLink } from '../components/Button';
-import { CellValue, get } from '../components/format';
+import { CellValue, get, pageLabel } from '../components/format';
 import { Icon } from '../components/Icon';
-import { Emphasis, type Translate, useLanguage, useT } from '../components/i18n';
+import { Emphasis, useLanguage, useT } from '../components/i18n';
 import { Layout } from '../components/Layout';
 import { ConfirmModal } from '../components/Modal';
 import type { Column, ListQuery, Paginator, PanelProps, RecordData, ResourceProps, TableSchema } from '../types';
@@ -579,11 +579,4 @@ function SummaryValue({ column, label, value }: { column: Column; label: string;
     const keepsFormat = (column.format.type === 'money' || column.format.type === 'number') && label !== 'Count';
     if (keepsFormat) return <CellValue column={column} value={value} />;
     return <>{value === null ? '—' : new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(Number(value))}</>;
-}
-
-/** A pagination link's label: page numbers as they are, "Previous" and "Next" translated. */
-function pageLabel(label: string, t: Translate): string {
-    const text = label.replace('&laquo;', '').replace('&raquo;', '').trim();
-    if (/^\d+$/.test(text) || text === '...') return text;
-    return label.includes('&laquo;') ? `‹ ${t(text)}` : `${t(text)} ›`;
 }
