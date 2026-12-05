@@ -48,7 +48,7 @@ impl Resource for CustomerResource {
                 TextInput::make("phone").max_length(32),
             ]),
             Tab::make("Settings").columns(2).schema([
-                Select::make("country").options(COUNTRIES),
+                Select::make("country").options(COUNTRIES).searchable(),
                 Select::make("city")
                     .depends_on("country")
                     .options_when(

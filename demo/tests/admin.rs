@@ -228,10 +228,33 @@ async fn relationship_selects_load_options_and_validate_keys(app: Application) {
         .assert_inertia()
         .equals("form.fields.0.schema.2.name", "category_id")
         .equals("form.fields.0.schema.2.numericOptions", true)
-        .has_count("form.fields.0.schema.2.options", 3);
+        .equals("form.fields.0.schema.2.searchable", true)
+        .equals("form.fields.0.schema.2.remote", true)
+        .missing("form.fields.0.schema.2.options");
 
-    let page = app.get("/admin/categories?search=mice").acting_as(&admin).await;
-    let mice = page.assert_inertia().prop("records.data.0.id").cloned().unwrap();
+    // A remote select searches the related table as the user types.
+    let found = app
+        .get("/admin/products/options/category_id?search=ic")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .json();
+    let options = found["options"].as_array().unwrap();
+    assert_eq!(options.len(), 1);
+    assert_eq!(options[0]["label"], "Mice");
+    let mice = options[0]["value"].as_str().unwrap().parse::<i64>().unwrap();
+
+    // ...and labels the values a form starts with.
+    let labeled = app
+        .get(format!("/admin/products/options/category_id?values={mice}"))
+        .acting_as(&admin)
+        .await
+        .json();
+    assert_eq!(labeled["options"][0]["label"], "Mice");
+    app.get("/admin/products/options/name")
+        .acting_as(&admin)
+        .await
+        .assert_not_found();
 
     app.post("/admin/products").acting_as(&admin)
         .from("/admin/products/create")

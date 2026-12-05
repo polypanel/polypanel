@@ -54,7 +54,8 @@ impl Resource for ProductResource {
                     TextInput::make("sku").label("SKU").required().max_length(64).unique(),
                     Select::make("category_id")
                         .label("Category")
-                        .relationship("categories", "name"),
+                        .relationship("categories", "name")
+                        .searchable(),
                     Textarea::make("description").column_span_full(),
                     ColorPicker::make("color"),
                     TagsInput::make("tags").max_items(10),
