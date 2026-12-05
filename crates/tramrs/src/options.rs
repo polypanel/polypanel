@@ -104,6 +104,7 @@ pub(crate) async fn create(
 
     let create = Form::make().schema(field.create_option_form.clone());
     let mut input = input.clone();
+    create.clean(&mut input);
     create.validate(&input, &source.table, None).await?;
     create.clear_hidden(false, &mut input);
     let mut values = record::values(create.visible(false), &input, false).await?;

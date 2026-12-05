@@ -162,10 +162,11 @@ you pass `--force`. Without the service provider, add the commands with
   table name.
 - **Forms**: `TextInput` (text, email, password, numeric), `Textarea`, `Select`, `Toggle`,
   `Checkbox`, `Radio`, `CheckboxList`, `TagsInput`, `KeyValue`, `ColorPicker`, `MarkdownEditor`,
-  `Repeater`, `DatePicker`, `DateTimePicker`, `TimePicker`, `Hidden`, and `Placeholder`, laid out with
+  `RichEditor`, `Repeater`, `Builder`, `DatePicker`, `DateTimePicker`, `TimePicker`, `Hidden`, and `Placeholder`, laid out with
   `Section`, `Grid`, `Fieldset`, and `Tabs`. Required fields, length, value and item limits, select
   options, and `unique()` (ignoring the record being edited) become validation rules automatically,
-  including the fields inside each repeater item. Lists and objects are stored as JSON text.
+  including the fields inside each repeater item and builder block. Lists and objects are stored
+  as JSON text, and rich text is cleaned on the server to formatting only.
   Passwords are hashed, and left unchanged when blank on edit.
 - **File uploads**: `FileUpload` stores one file or a list on a storage disk, with image previews,
   accepted types, and a maximum size. Saving accepts only paths the session uploaded, and deletes
@@ -183,7 +184,7 @@ you pass `--force`. Without the service provider, add the commands with
   and deletes them in a modal form that keeps the foreign key pointing at the owner. Over a pivot
   table, it attaches and detaches many-to-many records.
 - **View pages and infolists**: a read-only page for each record, with `TextEntry` (text, badge,
-  date, money, number, list, markdown, copyable), `IconEntry`, `ColorEntry`, `KeyValueEntry`, and
+  date, money, number, list, markdown, rich text, copyable), `IconEntry`, `ColorEntry`, `KeyValueEntry`, and
   `RepeatableEntry`, laid out with the same sections, grids and tabs as forms. Entries read related
   records with dotted names (`category.name`). A resource without an infolist gets one mirrored from
   its form, with option labels in place of stored values.

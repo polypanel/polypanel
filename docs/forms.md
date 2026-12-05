@@ -25,6 +25,7 @@ fn form(&self, form: Form) -> Form {
 | `TextInput` | Text; `.email()`, `.password()` and `.numeric()` change the input and its rules |
 | `Textarea` | Long text; `.rows(6)` sets its height |
 | `MarkdownEditor` | Markdown text, with a preview |
+| `RichEditor` | Formatted text as HTML, cleaned on the server before it is saved |
 | `Select` | One of `.options([("draft", "Draft")])`, or a related record's key with `.relationship(table, title_column)`; a JSON list with `.multiple()` |
 | `Radio` | One of its options, as radio buttons |
 | `CheckboxList` | Several of its options, as a JSON list |
@@ -34,6 +35,7 @@ fn form(&self, form: Form) -> Form {
 | `TagsInput` | A JSON list of strings |
 | `KeyValue` | A JSON object of string pairs |
 | `Repeater` | A JSON list of objects, each with the repeater's own fields |
+| `Builder` | A JSON list of blocks, each one of the builder's kinds with its own fields |
 | `FileUpload` | A file's path on a storage disk, or a JSON list of paths with `.multiple()` |
 | `Hidden` | A value the user doesn't see, such as one set with `.default(..)` |
 | `Placeholder` | Nothing: read-only text from `.content(..)` |
@@ -165,6 +167,63 @@ Repeater::make("variants")
         TextInput::make("price").numeric().prefix("$"),
     ])
 ```
+
+## Rich text
+
+`RichEditor` edits formatted text and stores it as HTML, in a `text` column:
+
+```rust
+RichEditor::make("body")
+    .toolbar_buttons(["bold", "italic", "link", "bulletList"])
+```
+
+The toolbar has `bold`, `italic`, `underline`, `strike`, `link`, `h2`, `h3`, `blockquote`,
+`bulletList`, `orderedList`, `codeBlock`, `undo`, and `redo`; `toolbar_buttons` keeps only the ones
+you name, in that order.
+
+The HTML is cleaned on the server before it is validated and saved, so a request sent by hand
+can't store scripts either: only paragraphs, line breaks, bold, italic, underlined and struck text,
+links (`http`, `https`, and `mailto`, with `rel="noopener noreferrer nofollow"`), `h2` and `h3`
+headings, lists, quotes, and code are kept, and every attribute but a link's `href` is dropped. Text
+with no words left in it, such as `<p><br></p>`, is saved as `null`, so `.required()` works as on
+any field. The browser cleans it the same way again before it shows it, on view pages and in the
+editor.
+
+## Builder
+
+A builder is a list of blocks of different kinds, each with its own fields, such as a page made of
+headings, paragraphs, and calls to action. It is stored as JSON in a `text` column:
+
+```rust
+Builder::make("content").blocks([
+    Block::make("heading").icon("bars-3").columns(2).schema([
+        TextInput::make("text").required(),
+        Select::make("level").options([("h2", "Large"), ("h3", "Small")]).default("h2"),
+    ]),
+    Block::make("paragraph")
+        .icon("document-text")
+        .schema([RichEditor::make("text").required()]),
+    Block::make("call_to_action")
+        .label("Call to action")
+        .icon("link")
+        .schema([
+            TextInput::make("label").required(),
+            TextInput::make("url").required().rule(Rule::url(["http", "https"])),
+        ]),
+])
+```
+
+Each item is saved as `{"type": "heading", "data": {"text": "…", "level": "h2"}}`, in the order the
+user put them in. A new block starts with its fields' defaults. Like a repeater, the builder takes
+`add_action_label`, `min_items`, and `max_items`.
+
+Each block's fields are validated with their own rules, and errors are keyed by the item's place,
+as `content.1.data.url`. An item of a type the builder doesn't have is refused with an error at
+`content.1`. Fields a block doesn't have are dropped from its `data`, and rich text inside a block
+is cleaned as above.
+
+On view pages, rich text shows formatted, and a builder shows each block with its label, icon, and
+fields.
 
 ## File uploads
 

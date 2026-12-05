@@ -137,7 +137,9 @@ export type FieldKind =
     | 'key_value'
     | 'color_picker'
     | 'markdown_editor'
+    | 'rich_editor'
     | 'repeater'
+    | 'builder'
     | 'hidden'
     | 'placeholder'
     | 'entry'
@@ -149,6 +151,10 @@ export type EntryFormat =
     | ColumnFormat
     | { type: 'color' }
     | { type: 'markdown' }
+    /** HTML from a rich editor. */
+    | { type: 'html' }
+    /** A builder's blocks, each shown with its kind's entries. */
+    | { type: 'blocks' }
     | { type: 'list' }
     | { type: 'key_value' }
     | { type: 'repeatable' }
@@ -208,7 +214,16 @@ export type Field = {
     /** A file upload's settings; `maxSize` is in kilobytes. */
     upload?: { multiple: boolean; image: boolean; accept?: string[]; maxSize?: number };
     schema?: Field[];
+    /** A builder's kinds of block. */
+    blocks?: BlockSchema[];
+    /** The buttons a rich editor's toolbar shows, when not all of them. */
+    toolbarButtons?: string[];
+    /** The value the field starts with on a new record, or in a new repeater item or block. */
+    default?: unknown;
 };
+
+/** One kind of block a builder offers. */
+export type BlockSchema = { name: string; label: string; icon: string | null; columns: number; schema: Field[] };
 
 /** When a field shows, from another field's value: one of `values`, or `filled`; `negate` flips it. */
 export type Condition = { field: string; values?: unknown[]; filled: boolean; negate: boolean };

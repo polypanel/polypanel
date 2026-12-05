@@ -89,6 +89,20 @@ pub async fn database() -> laravel::Result<()> {
         }
     }
 
+    // A page body for the best sellers, written with the rich editor and the builder.
+    let content = serde_json::json!([
+        { "type": "heading", "data": { "text": "This month's favourites", "level": "h2" } },
+        { "type": "paragraph", "data": { "text": "<p>The products our customers <strong>keep coming back for</strong>.</p>" } },
+        { "type": "call_to_action", "data": { "label": "Shop the collection", "url": "https://example.com/best-sellers" } },
+    ]);
+    db::table("collections")
+        .filter(db::col("slug").eq("best-sellers"))
+        .update(values! {
+            body: "<p>Our <em>most loved</em> gear, picked from last month's orders.</p>",
+            content: content.to_string(),
+        })
+        .await?;
+
     let keyboard: Option<i64> = db::table("products")
         .filter(db::col("sku").eq("KB-001"))
         .value("id")

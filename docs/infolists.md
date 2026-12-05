@@ -27,7 +27,8 @@ fn infolist(&self, infolist: Infolist) -> Infolist {
 
 A resource without an infolist gets one mirrored from its form: each field becomes an entry, with
 option labels in place of stored values. An image upload becomes an `ImageEntry`, and any other
-upload a `FileEntry`.
+upload a `FileEntry`. A rich editor shows its formatted text, and a [builder](forms.md#builder)
+shows each block with its label, icon, and fields.
 
 ## Entries
 
@@ -53,6 +54,7 @@ upload a `FileEntry`.
 | `date()`, `date_time()`, `money(..)`, `numeric(n)` | Formats |
 | `boolean()` | Yes or no |
 | `markdown()` | Render Markdown |
+| `html()` | Render rich text, such as a [`RichEditor`](forms.md#rich-text)'s, keeping only formatting |
 | `list()` | A JSON list as separate items |
 | `relationship(table, title)` | Show each key's `title` from `table`, such as a many-to-many select's choices |
 

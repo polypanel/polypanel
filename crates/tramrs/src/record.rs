@@ -105,6 +105,7 @@ pub(crate) async fn cast_values(
             None if editing => continue,
             None => field.default.clone().unwrap_or(Value::Null),
         };
+        let submitted = field.clean(submitted);
         let value = match field.kind() {
             FieldKind::Number => number(&submitted),
             FieldKind::Select if field.has_numeric_options() && !field.is_json() => number(&submitted),

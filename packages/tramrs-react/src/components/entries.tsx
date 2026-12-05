@@ -6,6 +6,7 @@ import { Markdown } from './fields';
 import { CellValue, filePaths, fileUrls, get, Images } from './format';
 import { useT } from './i18n';
 import { Icon } from './Icon';
+import { RichText } from './richEditor';
 
 function isEmpty(value: unknown): boolean {
     return value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0) || (typeof value === 'object' && !Array.isArray(value) && Object.keys(value as object).length === 0);
@@ -32,6 +33,7 @@ export function Entry({ field, record }: { field: Field; record: RecordData }) {
 }
 
 function EntryValue({ field, value, record }: { field: Field; value: unknown; record: RecordData }) {
+    const t = useT();
     const spec = field.entry ?? { format: { type: 'text' as const }, copyable: false };
     const format = spec.format;
 
@@ -57,6 +59,32 @@ function EntryValue({ field, value, record }: { field: Field; value: unknown; re
         }
         case 'markdown':
             return <Markdown source={String(value)} />;
+        case 'html':
+            return <RichText html={String(value)} />;
+        case 'blocks': {
+            const items = Array.isArray(value) ? (value as { type: string; data?: RecordData }[]) : [];
+            return (
+                <div className="space-y-3">
+                    {items.map((item, index) => {
+                        const block = field.blocks?.find((candidate) => candidate.name === item.type);
+                        if (!block) return null;
+                        return (
+                            <div key={index} className="rounded-lg ring-1 ring-gray-200">
+                                <p className="flex items-center gap-2 border-b border-gray-200 bg-gray-50 px-4 py-2 text-xs font-medium text-gray-500">
+                                    {block.icon && <Icon name={block.icon} className="size-4" />}
+                                    {t(block.label)}
+                                </p>
+                                <dl className={`grid grid-cols-1 gap-4 p-4 ${block.columns >= 2 ? 'sm:grid-cols-2' : ''}`}>
+                                    {block.schema.map((child) => (
+                                        <Entry key={child.name} field={child} record={item.data ?? {}} />
+                                    ))}
+                                </dl>
+                            </div>
+                        );
+                    })}
+                </div>
+            );
+        }
         case 'image':
             return <Images paths={filePaths(value)} files={fileUrls(record)} size={format.size} circular={format.circular} />;
         case 'files': {

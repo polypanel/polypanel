@@ -28,7 +28,11 @@ pub enum FieldKind {
     KeyValue,
     ColorPicker,
     MarkdownEditor,
+    /// Formatted text, stored as HTML that Tram cleans of anything but formatting.
+    RichEditor,
     Repeater,
+    /// A list of blocks of different kinds, each with its own fields, stored as JSON.
+    Builder,
     Hidden,
     Placeholder,
     /// One or more uploaded files, stored on a disk; the value is each file's path.
@@ -50,7 +54,7 @@ impl FieldKind {
     pub fn is_json(self) -> bool {
         matches!(
             self,
-            Self::CheckboxList | Self::TagsInput | Self::KeyValue | Self::Repeater
+            Self::CheckboxList | Self::TagsInput | Self::KeyValue | Self::Repeater | Self::Builder
         )
     }
 
@@ -332,6 +336,12 @@ pub struct Field {
     extra_rules: Vec<Rule>,
     #[serde(skip)]
     pub(crate) children: Vec<Field>,
+    /// A [`Builder`]'s kinds of block.
+    #[serde(skip)]
+    pub(crate) blocks: Vec<Block>,
+    /// The buttons a [`RichEditor`]'s toolbar shows, when not all of them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    toolbar_buttons: Option<Vec<String>>,
     #[serde(skip)]
     pub(crate) dehydrated: bool,
     #[serde(skip)]
@@ -388,6 +398,8 @@ impl Field {
             props: Map::new(),
             extra_rules: Vec::new(),
             children: Vec::new(),
+            blocks: Vec::new(),
+            toolbar_buttons: None,
             dehydrated: true,
             unique: false,
             hidden_on_edit: false,
@@ -964,6 +976,14 @@ impl Field {
                 .collect();
             value["createOptionForm"] = json!({ "columns": 1, "fields": fields });
         }
+        if !self.blocks.is_empty() || self.kind == FieldKind::Builder {
+            let blocks: Vec<Value> = self
+                .blocks
+                .iter()
+                .map(|block| block.to_json(editing, options))
+                .collect();
+            value["blocks"] = Value::Array(blocks);
+        }
         if self.kind.is_layout() || self.kind == FieldKind::Repeater || !self.children.is_empty() {
             let children: Vec<Value> = self
                 .children
@@ -1010,6 +1030,76 @@ impl Field {
         self
     }
 
+    /// The kinds of block a [`Builder`] offers.
+    #[must_use]
+    pub fn blocks(mut self, blocks: impl IntoIterator<Item = Block>) -> Self {
+        self.blocks = blocks.into_iter().collect();
+        self
+    }
+
+    /// The buttons a [`RichEditor`]'s toolbar shows, in order: any of `bold`, `italic`,
+    /// `underline`, `strike`, `link`, `h2`, `h3`, `blockquote`, `bulletList`, `orderedList`,
+    /// `codeBlock`, `undo`, and `redo`. All of them by default.
+    #[must_use]
+    pub fn toolbar_buttons<B: Into<String>>(mut self, buttons: impl IntoIterator<Item = B>) -> Self {
+        self.toolbar_buttons = Some(buttons.into_iter().map(Into::into).collect());
+        self
+    }
+
+    /// The submitted value, made safe to store: a rich editor's HTML keeps only formatting, inside
+    /// repeater items and builder blocks too, and a builder keeps only blocks of its kinds.
+    pub(crate) fn clean(&self, value: Value) -> Value {
+        match (self.kind, value) {
+            (FieldKind::RichEditor, Value::String(html)) => {
+                let cleaned = clean_html(&html);
+                if html_is_blank(&cleaned) {
+                    Value::Null
+                } else {
+                    Value::String(cleaned)
+                }
+            }
+            (FieldKind::Repeater, Value::Array(items)) => {
+                let form = Form::make().schema(self.children.clone());
+                Value::Array(
+                    items
+                        .into_iter()
+                        .map(|item| match item {
+                            Value::Object(mut item) => {
+                                form.clean(&mut item);
+                                Value::Object(item)
+                            }
+                            other => other,
+                        })
+                        .collect(),
+                )
+            }
+            (FieldKind::Builder, Value::Array(items)) => Value::Array(
+                items
+                    .into_iter()
+                    .map(|item| {
+                        // Items of no known block are left for validation to refuse.
+                        let Some((kind, block)) = item.get("type").and_then(Value::as_str).and_then(|kind| {
+                            Some((kind.to_owned(), self.blocks.iter().find(|block| block.name == kind)?))
+                        }) else {
+                            return item;
+                        };
+                        let mut data = match item.get("data") {
+                            Some(Value::Object(data)) => data.clone(),
+                            _ => Map::new(),
+                        };
+                        let form = Form::make().schema(block.children.clone());
+                        // Only the block's own fields are kept.
+                        let names: Vec<&str> = form.visible(false).map(|field| field.name()).collect();
+                        data.retain(|key, _| names.contains(&key.as_str()));
+                        form.clean(&mut data);
+                        json!({ "type": kind, "data": data })
+                    })
+                    .collect(),
+            ),
+            (_, value) => value,
+        }
+    }
+
     /// An infolist entry, made by converting an [`Entry`](crate::infolists::Entry).
     pub(crate) fn entry(name: impl Into<String>, spec: EntrySpec) -> Self {
         let mut field = Self::new(name, FieldKind::Entry);
@@ -1034,6 +1124,8 @@ impl Field {
             FieldKind::DateTime => EntryFormat::DateTime,
             FieldKind::ColorPicker => EntryFormat::Color,
             FieldKind::MarkdownEditor => EntryFormat::Markdown,
+            FieldKind::RichEditor => EntryFormat::Html,
+            FieldKind::Builder => EntryFormat::Blocks,
             FieldKind::CheckboxList | FieldKind::TagsInput => EntryFormat::List,
             FieldKind::KeyValue => EntryFormat::KeyValue,
             FieldKind::Repeater => EntryFormat::Repeatable,
@@ -1063,6 +1155,7 @@ impl Field {
         entry.dehydrated = false;
         entry.default = None;
         entry.children = self.children.iter().filter_map(Field::to_entry).collect();
+        entry.blocks = self.blocks.iter().map(Block::to_entry).collect();
         Some(entry)
     }
 
@@ -1072,7 +1165,7 @@ impl Field {
             return default.clone();
         }
         match self.kind {
-            FieldKind::CheckboxList | FieldKind::TagsInput | FieldKind::Repeater => json!([]),
+            FieldKind::CheckboxList | FieldKind::TagsInput | FieldKind::Repeater | FieldKind::Builder => json!([]),
             FieldKind::FileUpload | FieldKind::Select if self.is_json() => json!([]),
             FieldKind::KeyValue => json!({}),
             FieldKind::Toggle | FieldKind::Checkbox => json!(false),
@@ -1107,7 +1200,9 @@ impl Field {
                 rules.push(Rule::one_of(self.options.iter().map(|option| option.value.clone())));
             }
             FieldKind::ColorPicker => rules.push(Rule::hex_color()),
-            FieldKind::CheckboxList | FieldKind::TagsInput | FieldKind::Repeater => rules.push(Rule::list()),
+            FieldKind::CheckboxList | FieldKind::TagsInput | FieldKind::Repeater | FieldKind::Builder => {
+                rules.push(Rule::list());
+            }
             FieldKind::FileUpload if self.is_json() => rules.push(Rule::list()),
             _ => {}
         }
@@ -1365,6 +1460,152 @@ impl MarkdownEditor {
     }
 }
 
+/// Formatted text, edited with a toolbar and stored as HTML. Tram keeps only formatting when
+/// saving: headings, paragraphs, bold and italic text, links, lists, quotes, and code.
+pub struct RichEditor;
+
+impl RichEditor {
+    pub fn make(name: impl Into<String>) -> Field {
+        Field::new(name, FieldKind::RichEditor).column_span_full()
+    }
+}
+
+/// Content built from [`Block`]s of different kinds, each with its own fields, stored as a JSON
+/// list of `{ "type": "heading", "data": { … } }` objects.
+pub struct Builder;
+
+impl Builder {
+    pub fn make(name: impl Into<String>) -> Field {
+        Field::new(name, FieldKind::Builder).column_span_full()
+    }
+}
+
+/// One kind of block a [`Builder`] offers: `Block::make("heading").icon("bars-3").schema([..])`.
+#[derive(Clone, Debug)]
+pub struct Block {
+    pub(crate) name: String,
+    label: Option<String>,
+    icon: Option<String>,
+    columns: u8,
+    pub(crate) children: Vec<Field>,
+}
+
+impl Block {
+    pub fn make(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            label: None,
+            icon: None,
+            columns: 1,
+            children: Vec::new(),
+        }
+    }
+
+    /// The name in the "Add block" menu and on each block. Defaults to the headline of its name.
+    #[must_use]
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    /// A [Heroicon](https://heroicons.com) name, shown in the menu and on each block.
+    #[must_use]
+    pub fn icon(mut self, icon: impl Into<String>) -> Self {
+        self.icon = Some(icon.into());
+        self
+    }
+
+    /// The number of grid columns the block's fields lay out in, from 1 (the default) to 4.
+    #[must_use]
+    pub fn columns(mut self, columns: u8) -> Self {
+        self.columns = columns.clamp(1, 4);
+        self
+    }
+
+    /// The block's fields, as a form's.
+    #[must_use]
+    pub fn schema(mut self, fields: impl IntoIterator<Item = impl Into<Field>>) -> Self {
+        self.children = fields.into_iter().map(Into::into).collect();
+        self
+    }
+
+    pub(crate) fn resolved_label(&self) -> String {
+        self.label.clone().unwrap_or_else(|| crate::headline(&self.name))
+    }
+
+    fn to_json(&self, editing: bool, options: &std::collections::HashMap<String, Vec<SelectOption>>) -> Value {
+        let schema: Vec<Value> = self
+            .children
+            .iter()
+            .filter_map(|child| child.to_json(editing, options))
+            .collect();
+        json!({
+            "name": self.name,
+            "label": self.resolved_label(),
+            "icon": self.icon,
+            "columns": self.columns,
+            "schema": schema,
+        })
+    }
+
+    fn to_entry(&self) -> Self {
+        let mut block = self.clone();
+        block.children = self.children.iter().filter_map(Field::to_entry).collect();
+        block
+    }
+}
+
+/// HTML with only formatting left: the tags and attributes the rich editor makes, with links
+/// limited to web and mail addresses and opened without access to the page.
+/// Whether cleaned rich text has no words in it, as `<p><br></p>` or `<p>&nbsp;</p>`.
+fn html_is_blank(html: &str) -> bool {
+    let mut text = String::new();
+    let mut in_tag = false;
+    for character in html.chars() {
+        match character {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => text.push(character),
+            _ => {}
+        }
+    }
+    text.replace("&nbsp;", " ").replace('\u{a0}', " ").trim().is_empty()
+}
+
+pub(crate) fn clean_html(html: &str) -> String {
+    ammonia::Builder::default()
+        .tags(std::collections::HashSet::from([
+            "p",
+            "br",
+            "strong",
+            "b",
+            "em",
+            "i",
+            "u",
+            "s",
+            "strike",
+            "del",
+            "a",
+            "h2",
+            "h3",
+            "ul",
+            "ol",
+            "li",
+            "blockquote",
+            "pre",
+            "code",
+        ]))
+        .tag_attributes(std::collections::HashMap::from([(
+            "a",
+            std::collections::HashSet::from(["href"]),
+        )]))
+        .generic_attributes(std::collections::HashSet::new())
+        .url_schemes(std::collections::HashSet::from(["http", "https", "mailto"]))
+        .link_rel(Some("noopener noreferrer nofollow"))
+        .clean(html)
+        .to_string()
+}
+
 /// A list of items, each filled in with the same [`schema`](Field::schema), stored as a JSON list
 /// of objects.
 pub struct Repeater;
@@ -1523,12 +1764,32 @@ impl Form {
                         item_form.clear_hidden(false, item);
                     }
                 }
+            } else if field.kind == FieldKind::Builder
+                && let Some(Value::Array(items)) = data.get_mut(&field.name)
+            {
+                for item in items {
+                    let kind = item.get("type").and_then(Value::as_str).unwrap_or_default().to_owned();
+                    let block = field.blocks.iter().find(|block| block.name == kind);
+                    if let (Some(block), Some(Value::Object(data))) = (block, item.get_mut("data")) {
+                        Form::make().schema(block.children.clone()).clear_hidden(false, data);
+                    }
+                }
             }
         }
     }
 
     pub(crate) async fn to_json(&self, editing: bool) -> laravel::Result<Value> {
         self.schema_json(editing, true).await
+    }
+
+    /// Make `data` safe to store, as [`Field::clean`] does for each field.
+    pub(crate) fn clean(&self, data: &mut serde_json::Map<String, Value>) {
+        for field in self.visible(false) {
+            // In place, so the keys keep their order.
+            if let Some(value) = data.get_mut(&field.name) {
+                *value = field.clean(value.take());
+            }
+        }
     }
 
     /// The form's schema with every relationship select's options, for forms that have no
@@ -1624,6 +1885,38 @@ impl Form {
             }
         }
 
+        for builder in self
+            .active(editing.is_some(), input)
+            .filter(|field| field.kind == FieldKind::Builder)
+        {
+            let Some(Value::Array(items)) = input.get(&builder.name) else {
+                continue;
+            };
+            for (index, item) in items.iter().enumerate() {
+                let kind = item.get("type").and_then(Value::as_str).unwrap_or_default();
+                let Some(block) = builder.blocks.iter().find(|block| block.name == kind) else {
+                    invalid.add(
+                        format!("{}.{index}", builder.name),
+                        "This block is not one of the builder's.",
+                    );
+                    continue;
+                };
+                let data = match item.get("data") {
+                    Some(Value::Object(data)) => data.clone(),
+                    _ => Map::new(),
+                };
+                collect(
+                    Form::make()
+                        .schema(block.children.clone())
+                        .rules(table, None, &data)
+                        .validate(&data)
+                        .await,
+                    &format!("{}.{index}.data.", builder.name),
+                    &mut invalid,
+                )?;
+            }
+        }
+
         // A dependent select's option has to belong to the parent field's value.
         for field in self.active(editing.is_some(), input) {
             let Some(parent_field) = &field.depends_on else {
@@ -1683,6 +1976,49 @@ mod tests {
     use serde_json::{Map, Value, json};
 
     use super::*;
+
+    #[test]
+    fn rich_editor_html_keeps_only_formatting() {
+        let cleaned = clean_html(
+            r#"<h2 class="x" onclick="steal()">Title</h2><p>Hi <strong>there</strong><script>alert(1)</script></p><a href="javascript:alert(1)">bad</a><a href="https://example.com" target="_blank">good</a><img src=x onerror=alert(1)><h1>Big</h1>"#,
+        );
+        assert_eq!(
+            cleaned,
+            r#"<h2>Title</h2><p>Hi <strong>there</strong></p><a rel="noopener noreferrer nofollow">bad</a><a href="https://example.com" rel="noopener noreferrer nofollow">good</a>Big"#
+        );
+        let field = RichEditor::make("body");
+        assert_eq!(field.clean(json!("<p>Hi</p>")), json!("<p>Hi</p>"));
+        // Markup with no words in it is empty.
+        assert_eq!(field.clean(json!("<p></p>")), Value::Null);
+        assert_eq!(field.clean(json!("<p><br></p><p>&nbsp;</p>")), Value::Null);
+        assert_eq!(field.clean(json!("<script>x</script>")), Value::Null);
+    }
+
+    #[test]
+    fn builders_keep_their_own_fields_and_clean_inside_blocks() {
+        let builder = Builder::make("content").blocks([
+            Block::make("heading").schema([TextInput::make("text")]),
+            Block::make("text").schema([RichEditor::make("body")]),
+        ]);
+        let cleaned = builder.clean(json!([
+            { "type": "heading", "data": { "text": "Hello", "extra": 1 } },
+            { "type": "unknown", "data": {} },
+            { "type": "text", "data": { "body": "<p onclick=\"x\">Hi</p>" } },
+            { "data": {} },
+        ]));
+        // Items of no known block stay as sent, for validation to refuse.
+        assert_eq!(
+            cleaned,
+            json!([
+                { "type": "heading", "data": { "text": "Hello" } },
+                { "type": "unknown", "data": {} },
+                { "type": "text", "data": { "body": "<p>Hi</p>" } },
+                { "data": {} },
+            ])
+        );
+        assert!(builder.is_json());
+        assert_eq!(builder.empty_value(), json!([]));
+    }
 
     fn data(value: Value) -> Map<String, Value> {
         match value {

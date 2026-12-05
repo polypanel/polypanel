@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use laravel::validation::Rule;
 use tram::prelude::*;
 
 use crate::admin::categories::ProductsRelationManager;
@@ -33,6 +34,34 @@ impl Resource for CollectionResource {
             TextInput::make("name").required().max_length(120),
             TextInput::make("slug").required().max_length(120).unique(),
             Textarea::make("description").column_span_full(),
+            RichEditor::make("body").label("Introduction"),
+            Builder::make("content").label("Page content").blocks([
+                Block::make("heading").icon("bars-3").columns(2).schema([
+                    TextInput::make("text").required().max_length(120),
+                    Select::make("level")
+                        .options([("h2", "Large"), ("h3", "Small")])
+                        .default("h2"),
+                ]),
+                Block::make("paragraph")
+                    .icon("document-text")
+                    .schema([RichEditor::make("text").required().toolbar_buttons([
+                        "bold",
+                        "italic",
+                        "link",
+                        "bulletList",
+                    ])]),
+                Block::make("call_to_action")
+                    .label("Call to action")
+                    .icon("link")
+                    .columns(2)
+                    .schema([
+                        TextInput::make("label").required().max_length(40),
+                        TextInput::make("url")
+                            .label("URL")
+                            .required()
+                            .rule(Rule::url(["http", "https"])),
+                    ]),
+            ]),
         ])
     }
 

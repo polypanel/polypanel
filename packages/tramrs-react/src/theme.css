@@ -75,3 +75,54 @@
     --tram-primary-100: color-mix(in oklab, var(--tram-primary-500) 26%, #111827) !important;
     --tram-primary-700: color-mix(in oklab, var(--tram-primary-500) 60%, #ffffff) !important;
 }
+
+/* Rich text, in the rich editor and on view pages. */
+@layer components {
+    .tram-prose > * + * {
+        margin-top: 0.75em;
+    }
+    .tram-prose h2 {
+        font-size: 1.25rem;
+        font-weight: 700;
+        line-height: 1.4;
+    }
+    .tram-prose h3 {
+        font-size: 1.05rem;
+        font-weight: 600;
+        line-height: 1.4;
+    }
+    .tram-prose a {
+        color: var(--tram-primary-600);
+        text-decoration: underline;
+    }
+    .tram-prose ul {
+        list-style: disc;
+        padding-inline-start: 1.5em;
+    }
+    .tram-prose ol {
+        list-style: decimal;
+        padding-inline-start: 1.5em;
+    }
+    .tram-prose blockquote {
+        border-inline-start: 3px solid var(--color-gray-300);
+        color: var(--color-gray-600);
+        padding-inline-start: 1em;
+    }
+    .tram-prose pre {
+        background: var(--color-gray-100);
+        border-radius: 0.5rem;
+        font-family: var(--font-mono);
+        font-size: 0.8125rem;
+        overflow-x: auto;
+        padding: 0.75em 1em;
+        white-space: pre-wrap;
+    }
+    .tram-prose code {
+        font-family: var(--font-mono);
+    }
+    .tram-rich-editor:empty::before {
+        color: var(--color-gray-400);
+        content: attr(data-placeholder);
+        pointer-events: none;
+    }
+}

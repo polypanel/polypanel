@@ -54,9 +54,9 @@ pub mod prelude {
     pub use crate::actions::{Action, ActionContext};
     pub use crate::auth::{HookFuture, Viewer};
     pub use crate::forms::{
-        Checkbox, CheckboxList, ColorPicker, CustomField, DatePicker, DateTimePicker, Field, FieldKind, Fieldset,
-        FileUpload, Form, FormState, Grid, Hidden, KeyValue, MarkdownEditor, Placeholder, Radio, Repeater, Section,
-        Select, Tab, Tabs, TagsInput, TextInput, TextInputExt as _, Textarea, TimePicker, Toggle,
+        Block, Builder, Checkbox, CheckboxList, ColorPicker, CustomField, DatePicker, DateTimePicker, Field, FieldKind,
+        Fieldset, FileUpload, Form, FormState, Grid, Hidden, KeyValue, MarkdownEditor, Placeholder, Radio, Repeater,
+        RichEditor, Section, Select, Tab, Tabs, TagsInput, TextInput, TextInputExt as _, Textarea, TimePicker, Toggle,
     };
     pub use crate::infolists::{
         ColorEntry, CustomEntry, Entry, FileEntry, IconEntry, ImageEntry, Infolist, KeyValueEntry, RepeatableEntry,

@@ -7,6 +7,7 @@ import { useT } from './i18n';
 import { Icon } from './Icon';
 import { Combobox } from './combobox';
 import { CreateOption } from './createOption';
+import { RichEditor } from './richEditor';
 import { FileUpload } from './upload';
 
 export type FieldValue = string | number | boolean | null | FieldValue[] | { [key: string]: FieldValue };
@@ -25,10 +26,12 @@ export function hasError(errors: Errors, name: string): boolean {
 
 /** The value a new field (or repeater item) starts with. */
 export function emptyValue(field: Field): FieldValue {
+    if (field.default !== undefined && field.default !== null) return field.default as FieldValue;
     switch (field.kind) {
         case 'checkbox_list':
         case 'tags_input':
         case 'repeater':
+        case 'builder':
             return [];
         case 'key_value':
             return {};
@@ -114,6 +117,10 @@ export function FieldInput({ field: given, value, error, errors = {}, path, idPr
         );
     }
 
+    if (field.kind === 'builder') {
+        return <Builder field={field} value={Array.isArray(value) ? (value as BlockItem[]) : []} errors={errors} path={path ?? field.name} idPrefix={idPrefix} error={error} onChange={onChange} />;
+    }
+
     if (field.kind === 'repeater') {
         return <Repeater field={field} value={Array.isArray(value) ? (value as Record<string, FieldValue>[]) : []} errors={errors} path={path ?? field.name} idPrefix={idPrefix} error={error} onChange={onChange} />;
     }
@@ -133,6 +140,21 @@ export function FieldInput({ field: given, value, error, errors = {}, path, idPr
     switch (field.kind) {
         case 'textarea':
             control = <textarea {...common} rows={field.rows ?? 4} maxLength={field.maxLength} value={text} onChange={(event) => onChange(event.target.value)} className={`${inputClasses} ${invalid}`} />;
+            break;
+        case 'rich_editor':
+            control = (
+                <RichEditor
+                    id={id}
+                    value={text}
+                    disabled={field.disabled}
+                    invalid={invalid}
+                    placeholder={field.placeholder ? t(field.placeholder) : undefined}
+                    buttons={field.toolbarButtons}
+                    describedBy={describedBy}
+                    labelledBy={`${id}-label`}
+                    onChange={onChange}
+                />
+            );
             break;
         case 'markdown_editor':
             control = <MarkdownEditor common={common} rows={field.rows ?? 8} value={text} invalid={invalid} onChange={onChange} />;
@@ -551,6 +573,149 @@ function Repeater({ field, value, errors, path, idPrefix, error, onChange }: Rep
                     <Icon name="plus" className="size-4" />
                     {t(field.addActionLabel ?? 'Add item')}
                 </button>
+            )}
+            {error && <p className="mt-2 text-sm text-rose-600">{error}</p>}
+            {!error && field.helperText && <p className="mt-2 text-sm text-gray-500">{t(field.helperText)}</p>}
+        </div>
+    );
+}
+
+type BlockItem = { type: string; data: Record<string, FieldValue> };
+
+type BuilderProps = {
+    field: Field;
+    value: BlockItem[];
+    errors: Errors;
+    path: string;
+    idPrefix?: string;
+    error?: string;
+    onChange: (value: FieldValue) => void;
+};
+
+/** Content made of blocks of different kinds, each with its own fields, added from a menu. */
+function Builder({ field, value, errors, path, idPrefix, error, onChange }: BuilderProps) {
+    const t = useT();
+    const [menu, setMenu] = useState(false);
+    const [collapsed, setCollapsed] = useState<boolean[]>([]);
+    const blocks = field.blocks ?? [];
+    const full = field.maxItems !== undefined && value.length >= field.maxItems;
+    const emit = (items: BlockItem[]) => onChange(items as unknown as FieldValue);
+
+    const add = (name: string) => {
+        const block = blocks.find((candidate) => candidate.name === name);
+        if (!block) return;
+        emit([...value, { type: name, data: Object.fromEntries(leaves(block.schema).map((child) => [child.name, emptyValue(child)])) }]);
+        setCollapsed((list) => [...list.slice(0, value.length), false]);
+        setMenu(false);
+    };
+    const remove = (index: number) => {
+        emit(value.filter((_, i) => i !== index));
+        setCollapsed((list) => list.filter((_, i) => i !== index));
+    };
+    const move = (index: number, by: number) => {
+        const next = [...value];
+        [next[index], next[index + by]] = [next[index + by], next[index]];
+        emit(next);
+        setCollapsed((list) => {
+            const flags = value.map((_, i) => list[i] ?? false);
+            [flags[index], flags[index + by]] = [flags[index + by], flags[index]];
+            return flags;
+        });
+    };
+    const set = (index: number, name: string, item: FieldValue) =>
+        emit(value.map((row, i) => (i === index ? { ...row, data: { ...row.data, [name]: item } } : row)));
+
+    return (
+        <div>
+            <p className="mb-2 block text-sm font-medium text-gray-950">
+                {t(field.label)}
+                {field.required && <span className="ms-0.5 text-rose-600">*</span>}
+            </p>
+            <div className="space-y-3">
+                {value.map((item, index) => {
+                    const block = blocks.find((candidate) => candidate.name === item.type);
+                    const columns = block?.columns ?? 1;
+                    const closed = collapsed[index] ?? false;
+                    const itemPath = `${path}.${index}`;
+                    const failed = hasError(errors, itemPath);
+                    return (
+                        <div key={index} className={`rounded-lg ring-1 ${failed ? 'ring-rose-300' : 'ring-gray-950/10'}`}>
+                            <div className="flex items-center justify-between gap-2 border-b border-gray-200 bg-gray-50 px-3 py-1.5">
+                                <button
+                                    type="button"
+                                    aria-expanded={!closed}
+                                    onClick={() => setCollapsed((list) => value.map((_, i) => (i === index ? !closed : (list[i] ?? false))))}
+                                    className="flex min-w-0 items-center gap-2 text-sm font-medium text-gray-700"
+                                >
+                                    <Icon name={closed ? 'chevron-down' : 'chevron-up'} className="size-4 text-gray-400" />
+                                    {block?.icon && <Icon name={block.icon} className="size-4 text-gray-400" />}
+                                    <span className="truncate">{block ? t(block.label) : item.type}</span>
+                                </button>
+                                {!field.disabled && (
+                                    <div className="flex gap-1 text-gray-400">
+                                        <button type="button" disabled={index === 0} onClick={() => move(index, -1)} className="rounded p-1 hover:text-gray-700 disabled:opacity-30">
+                                            <span className="sr-only">{t('Move up')}</span>
+                                            <Icon name="arrow-up" className="size-4" />
+                                        </button>
+                                        <button type="button" disabled={index === value.length - 1} onClick={() => move(index, 1)} className="rounded p-1 hover:text-gray-700 disabled:opacity-30">
+                                            <span className="sr-only">{t('Move down')}</span>
+                                            <Icon name="arrow-down" className="size-4" />
+                                        </button>
+                                        <button type="button" onClick={() => remove(index)} className="rounded p-1 hover:text-rose-600">
+                                            <span className="sr-only">{t('Remove :name', { name: block ? t(block.label) : item.type })}</span>
+                                            <Icon name="trash" className="size-4" />
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                            {!closed && (
+                                <div className={`grid grid-cols-1 gap-4 p-4 ${columns >= 2 ? 'sm:grid-cols-2' : ''} ${columns >= 3 ? 'lg:grid-cols-3' : ''}`}>
+                                    {errors[itemPath] && <p className="col-span-full text-sm text-rose-600">{errors[itemPath]}</p>}
+                                    {leaves(block?.schema ?? [], item.data)
+                                        .filter((child) => child.kind !== 'hidden')
+                                        .map((child) => {
+                                            const key = `${itemPath}.data.${child.name}`;
+                                            return (
+                                                <div key={child.name} className={child.columnSpan >= columns ? 'col-span-full' : ''}>
+                                                    <FieldInput field={child} value={item.data?.[child.name]} error={errors[key]} errors={errors} path={key} idPrefix={idPrefix} onChange={(next) => set(index, child.name, next)} />
+                                                </div>
+                                            );
+                                        })}
+                                </div>
+                            )}
+                        </div>
+                    );
+                })}
+            </div>
+            {!field.disabled && !full && (
+                <div className="relative mt-3 inline-block">
+                    <button
+                        type="button"
+                        aria-haspopup="menu"
+                        aria-expanded={menu}
+                        onClick={() => setMenu((open) => !open)}
+                        className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-(--tram-primary-600) ring-1 ring-gray-300 hover:bg-gray-50"
+                    >
+                        <Icon name="plus" className="size-4" />
+                        {t(field.addActionLabel ?? 'Add block')}
+                    </button>
+                    {menu && (
+                        <div role="menu" className="absolute start-0 z-20 mt-1 min-w-48 rounded-lg bg-surface p-1 shadow-lg ring-1 ring-gray-950/10">
+                            {blocks.map((block) => (
+                                <button
+                                    key={block.name}
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => add(block.name)}
+                                    className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-start text-sm text-gray-700 hover:bg-gray-100"
+                                >
+                                    {block.icon && <Icon name={block.icon} className="size-4 text-gray-400" />}
+                                    {t(block.label)}
+                                </button>
+                            ))}
+                        </div>
+                    )}
+                </div>
             )}
             {error && <p className="mt-2 text-sm text-rose-600">{error}</p>}
             {!error && field.helperText && <p className="mt-2 text-sm text-gray-500">{t(field.helperText)}</p>}

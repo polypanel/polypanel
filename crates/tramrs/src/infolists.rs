@@ -30,6 +30,10 @@ pub enum EntryFormat {
     },
     Color,
     Markdown,
+    /// HTML from a rich editor, shown formatted.
+    Html,
+    /// A builder's JSON list of blocks, each shown with its kind's entries.
+    Blocks,
     /// A JSON list, shown as badges.
     List,
     /// A JSON object, shown as a table of keys and values.
@@ -59,7 +63,7 @@ impl EntryFormat {
     pub(crate) fn is_json(&self) -> bool {
         matches!(
             self,
-            Self::List | Self::KeyValue | Self::Repeatable | Self::Image { .. } | Self::Files { .. }
+            Self::List | Self::KeyValue | Self::Repeatable | Self::Blocks | Self::Image { .. } | Self::Files { .. }
         )
     }
 
@@ -271,6 +275,14 @@ impl Entry {
     #[must_use]
     pub fn markdown(mut self) -> Self {
         self.spec.format = EntryFormat::Markdown;
+        self
+    }
+
+    /// Render the value as rich text, such as a [`RichEditor`](crate::forms::RichEditor)'s; the
+    /// browser keeps only formatting, as the editor does.
+    #[must_use]
+    pub fn html(mut self) -> Self {
+        self.spec.format = EntryFormat::Html;
         self
     }
 
