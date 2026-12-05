@@ -1211,3 +1211,109 @@ async fn dependent_selects_only_accept_their_parents_options(app: Application) {
     )
     .await;
 }
+
+#[laravel::test]
+async fn relation_managers_list_create_edit_and_delete_related_records(app: Application) {
+    let admin = admin().await;
+    let page = app.get("/admin/categories?search=keyboards").acting_as(&admin).await;
+    let category = page.assert_inertia().prop("records.data.0.id").cloned().unwrap();
+    let page = app.get("/admin/categories?search=mice").acting_as(&admin).await;
+    let other = page.assert_inertia().prop("records.data.0.id").cloned().unwrap();
+    let url = format!("/admin/categories/{category}/relations/products");
+    let edit = format!("/admin/categories/{category}/edit");
+
+    // The edit and view pages describe the manager; only the edit page lets the viewer add records.
+    app.get(&edit)
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .equals("relationManagers.0.name", "products")
+        .equals("relationManagers.0.title", "Products")
+        .equals("relationManagers.0.label", "Product")
+        .equals("relationManagers.0.url", url.as_str())
+        .equals("relationManagers.0.canCreate", true)
+        .has_count("relationManagers.0.table.columns", 4)
+        .has_count("relationManagers.0.form.fields", 6);
+    app.get(format!("/admin/categories/{category}"))
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .equals("relationManagers.0.canCreate", false);
+
+    // Only the category's own products, searched and sorted like a list page.
+    let list = |query: &str| {
+        app.get(format!("{url}{query}"))
+            .acting_as(&admin)
+            .header("Accept", "application/json")
+    };
+    let body: serde_json::Value = list("").await.json();
+    assert_eq!(body["records"]["total"], 2);
+    assert_eq!(body["records"]["data"][0]["name"], "Ergonomic Keyboard");
+    assert_eq!(body["records"]["data"][0]["_can"]["edit"], true);
+    let body: serde_json::Value = list("?search=mech").await.json();
+    assert_eq!(body["records"]["total"], 1);
+    let body: serde_json::Value = list("?filters[status]=archived").await.json();
+    assert_eq!(body["records"]["data"][0]["sku"], "KB-004");
+
+    // Creating validates, then points the new product at the category.
+    app.post(&url)
+        .acting_as(&admin)
+        .from(&edit)
+        .json(json!({ "name": "", "sku": "KB-001", "price": 10, "stock": 1, "status": "draft" }))
+        .header("X-Inertia", "true")
+        .header("Accept", INERTIA_ACCEPT)
+        .await
+        .assert_redirect_back_with_errors(&["name", "sku"]);
+    app.post(&url)
+        .acting_as(&admin)
+        .from(&edit)
+        .json(json!({ "name": "Compact Keyboard", "sku": "KB-006", "price": 59, "stock": 5, "status": "published", "category_id": other }))
+        .await
+        .assert_redirect_to(&edit);
+    app.assert_database_has(
+        "products",
+        json!({ "sku": "KB-006", "category_id": category, "stock": 5 }),
+    )
+    .await;
+    let body: serde_json::Value = list("?search=compact").await.json();
+    let product = body["records"]["data"][0]["id"].clone();
+
+    // Editing loads the form's values and saves the changes.
+    let body: serde_json::Value = list(&format!("/{product}")).await.json();
+    assert_eq!(body["record"]["sku"], "KB-006");
+    assert_eq!(body["record"]["is_featured"], false);
+    app.put(format!("{url}/{product}"))
+        .acting_as(&admin)
+        .from(&edit)
+        .json(json!({ "name": "Compact Keyboard", "sku": "KB-006", "price": 64, "stock": 3, "status": "published" }))
+        .await
+        .assert_redirect_to(&edit);
+    app.assert_database_has("products", json!({ "sku": "KB-006", "price": 64, "stock": 3 }))
+        .await;
+
+    // Another category's products are out of reach.
+    let body: serde_json::Value = app
+        .get(format!("/admin/categories/{other}/relations/products"))
+        .acting_as(&admin)
+        .header("Accept", "application/json")
+        .await
+        .json();
+    let mouse = body["records"]["data"][0]["id"].clone();
+    app.delete(format!("{url}/{mouse}"))
+        .acting_as(&admin)
+        .await
+        .assert_not_found();
+    app.get(format!("/admin/categories/{category}/relations/nothing"))
+        .acting_as(&admin)
+        .await
+        .assert_not_found();
+
+    // Deleting removes the product.
+    app.delete(format!("{url}/{product}"))
+        .acting_as(&admin)
+        .from(&edit)
+        .await
+        .assert_redirect_to(&edit);
+    app.assert_database_missing("products", json!({ "sku": "KB-006" }))
+        .await;
+}

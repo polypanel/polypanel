@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use serde_json::{Map, Value};
 use tram::prelude::*;
 
@@ -24,6 +26,10 @@ impl Resource for CategoryResource {
 
     fn record_title_attribute(&self) -> Option<&str> {
         Some("name")
+    }
+
+    fn relation_managers(&self) -> Vec<Arc<dyn RelationManager>> {
+        vec![Arc::new(ProductsRelationManager)]
     }
 
     /// Only users with a verified email address add categories.
@@ -79,6 +85,57 @@ impl Resource for CategoryResource {
             .filters([TernaryFilter::make("is_visible").label("Visibility")])
             .reorderable("sort_order")
             .default_sort("sort_order", false)
+    }
+}
+
+/// The category's products, managed from the category's edit page.
+pub struct ProductsRelationManager;
+
+impl RelationManager for ProductsRelationManager {
+    fn relationship(&self) -> &str {
+        "products"
+    }
+
+    fn related_table(&self) -> &str {
+        "products"
+    }
+
+    fn foreign_key(&self) -> &str {
+        "category_id"
+    }
+
+    fn form(&self, form: Form) -> Form {
+        form.columns(2).schema([
+            TextInput::make("name").required().max_length(255),
+            TextInput::make("sku").label("SKU").required().max_length(64).unique(),
+            TextInput::make("price")
+                .numeric()
+                .required()
+                .min_value(0.0)
+                .step(0.01)
+                .prefix("$"),
+            TextInput::make("stock").numeric().required().min_value(0.0).default(0),
+            Select::make("status")
+                .options(crate::admin::products::STATUSES)
+                .required()
+                .default("draft"),
+            Toggle::make("is_featured").label("Featured"),
+        ])
+    }
+
+    fn table(&self, table: Table) -> Table {
+        table
+            .columns([
+                TextColumn::make("name").searchable().sortable().description("sku"),
+                TextColumn::make("price").money("USD").sortable(),
+                TextColumn::make("stock").numeric(0).sortable(),
+                TextColumn::make("status")
+                    .colors([("draft", "gray"), ("published", "success"), ("archived", "danger")])
+                    .sortable(),
+            ])
+            .filters([SelectFilter::make("status").options(crate::admin::products::STATUSES)])
+            .default_sort("name", false)
+            .per_page(5)
     }
 }
 

@@ -9,7 +9,8 @@ const CHANNELS: [(&str, &str); 3] = [
     ("marketplace", "Marketplace"),
 ];
 
-const STATUSES: [(&str, &str); 3] = [("draft", "Draft"), ("published", "Published"), ("archived", "Archived")];
+pub(crate) const STATUSES: [(&str, &str); 3] =
+    [("draft", "Draft"), ("published", "Published"), ("archived", "Archived")];
 
 impl Resource for ProductResource {
     fn model_table(&self) -> &str {
