@@ -26,6 +26,10 @@ export type ResourceProps = {
     url: string;
     canView: boolean;
     canCreate: boolean;
+    canRestore: boolean;
+    canForceDelete: boolean;
+    trashed: boolean;
+    softDeletes: boolean;
     canEdit: boolean;
     canDelete: boolean;
 };
@@ -53,7 +57,7 @@ export type Column = {
 export type SelectOption = { value: string; label: string };
 
 export type Filter =
-    | { name: string; column: string; label: string; type: 'select'; options: SelectOption[] }
+    | { name: string; column: string; label: string; type: 'select'; options: SelectOption[]; placeholder?: string }
     | { name: string; column: string; label: string; type: 'ternary' };
 
 export type ActionSchema = {

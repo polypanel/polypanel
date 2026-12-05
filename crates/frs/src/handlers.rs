@@ -59,18 +59,30 @@ fn resource_props(
         "canCreate": resource.can_create(viewer),
         "canEdit": can["edit"],
         "canDelete": can["delete"],
+        "canRestore": can["restore"],
+        "canForceDelete": can["forceDelete"],
+        "trashed": can["trashed"],
+        "softDeletes": resource.soft_deletes(),
     })
 }
 
 /// What `viewer` may do to `record`; without a record, everything, for the list page.
 fn permissions(resource: &dyn Resource, viewer: &Viewer, record: Option<&Map<String, Value>>) -> Value {
     match record {
-        Some(record) => json!({
-            "view": resource.can_view(viewer, record),
-            "edit": resource.can_edit(viewer, record),
-            "delete": resource.can_delete(viewer, record),
-        }),
-        None => json!({ "view": true, "edit": true, "delete": true }),
+        Some(record) => {
+            let trashed = resource.soft_deletes() && record.get("deleted_at").is_some_and(|value| !value.is_null());
+            json!({
+                "trashed": trashed,
+                "view": resource.can_view(viewer, record),
+                "edit": !trashed && resource.can_edit(viewer, record),
+                "delete": Removal::Delete.allowed(resource, viewer, record),
+                "restore": Removal::Restore.allowed(resource, viewer, record),
+                "forceDelete": Removal::ForceDelete.allowed(resource, viewer, record),
+            })
+        }
+        None => {
+            json!({ "trashed": false, "view": true, "edit": true, "delete": true, "restore": false, "forceDelete": false })
+        }
     }
 }
 
@@ -156,7 +168,25 @@ pub async fn index(
         props! {
             panel => panel.shell(Some(&slug), &viewer),
             resource => resource_props(&panel, resource.as_ref(), &viewer, None),
-            table => table.to_json().await?,
+            table => {
+                let mut schema = table.to_json().await?;
+                if resource.soft_deletes()
+                    && let Some(filters) = schema["filters"].as_array_mut()
+                {
+                    filters.push(json!({
+                        "name": query::TRASHED,
+                        "column": "deleted_at",
+                        "label": "Trashed records",
+                        "type": "select",
+                        "placeholder": "Without trashed records",
+                        "options": [
+                            { "value": "with", "label": "With trashed records" },
+                            { "value": "only", "label": "Only trashed records" },
+                        ],
+                    }));
+                }
+                schema
+            },
             records,
             query => json!({
                 "search": query.search,
@@ -350,7 +380,7 @@ pub async fn edit(
     let key = resource.primary_key();
 
     let mut record = find_record(resource.as_ref(), &id).await?;
-    deny(resource.can_edit(&viewer, &record.0))?;
+    deny(permissions(resource.as_ref(), &viewer, Some(&record.0))["edit"] == true)?;
     let props = resource_props(&panel, resource.as_ref(), &viewer, Some(&record.0));
 
     let toggles: Vec<&str> = form
@@ -405,7 +435,7 @@ pub async fn update(
     let resource = find(&panel, &slug)?;
     let viewer = panel.viewer(&request).await?;
     let current = find_record(resource.as_ref(), &id).await?;
-    deny(resource.can_edit(&viewer, &current.0))?;
+    deny(permissions(resource.as_ref(), &viewer, Some(&current.0))["edit"] == true)?;
     let form = resource.form(Form::make());
     let key = resource.primary_key();
     let mut input: Map<String, Value> = request.parse()?;
@@ -431,46 +461,117 @@ pub async fn update(
     Ok(Redirect::to(panel.url(&[&slug])))
 }
 
-/// `DELETE /{panel}/{resource}/{record}`
-pub async fn destroy(
-    panel: Inject<Panel>,
-    Params((slug, id)): Params<(String, String)>,
-    request: Request,
-) -> laravel::Result<Redirect> {
-    let resource = find(&panel, &slug)?;
-    let viewer = panel.viewer(&request).await?;
-    let record = find_record(resource.as_ref(), &id).await?;
-    deny(resource.can_delete(&viewer, &record.0))?;
-
-    resource.before_delete(&record.0, &viewer).await?;
-    record::table(resource.model_table())
-        .filter(col(resource.primary_key()).eq(record::key_from_str(&id)))
-        .delete()
-        .await?;
-    resource.after_delete(&record.0, &viewer).await?;
-
-    notify(format!("{} deleted.", resource.model_label()))?;
-    Ok(Redirect::to(panel.url(&[&slug])))
+/// What a delete-like route does to records.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Removal {
+    /// Trash the record with soft deletes, else delete it.
+    Delete,
+    /// Clear a trashed record's `deleted_at`.
+    Restore,
+    /// Delete a trashed record for good.
+    ForceDelete,
 }
 
-/// `POST /{panel}/{resource}/bulk-delete`
-pub async fn bulk_destroy(
-    panel: Inject<Panel>,
-    Params(slug): Params<String>,
-    request: Request,
+impl Removal {
+    /// Whether the operation applies to `record` and `viewer` may do it.
+    fn allowed(self, resource: &dyn Resource, viewer: &Viewer, record: &Map<String, Value>) -> bool {
+        let trashed = resource.soft_deletes() && record.get("deleted_at").is_some_and(|value| !value.is_null());
+        match self {
+            Self::Delete => !trashed && resource.can_delete(viewer, record),
+            Self::Restore => trashed && resource.can_restore(viewer, record),
+            Self::ForceDelete => trashed && resource.can_force_delete(viewer, record),
+        }
+    }
+
+    fn past_tense(self) -> &'static str {
+        match self {
+            Self::Delete => "deleted",
+            Self::Restore => "restored",
+            Self::ForceDelete => "deleted for good",
+        }
+    }
+
+    /// Apply the operation to `records`, with the lifecycle hooks around it.
+    async fn apply(self, resource: &dyn Resource, viewer: &Viewer, records: &[Record]) -> laravel::Result<u64> {
+        let key = resource.primary_key();
+        if self != Self::Restore {
+            for record in records {
+                resource.before_delete(&record.0, viewer).await?;
+            }
+        }
+        let keys: Vec<DbValue<'static>> = records
+            .iter()
+            .filter_map(|record| record.0.get(key).and_then(record::key_value))
+            .collect();
+        if keys.is_empty() {
+            return Ok(0);
+        }
+        let query = record::table(resource.model_table()).filter(col(key).is_in(keys));
+        let count = match self {
+            Self::Delete if resource.soft_deletes() => {
+                query
+                    .update(laravel::db::Values::new().set("deleted_at", record::now()))
+                    .await?
+            }
+            Self::Restore => {
+                query
+                    .update(laravel::db::Values::new().set("deleted_at", DbValue::Timestamp(None)))
+                    .await?
+            }
+            Self::Delete | Self::ForceDelete => query.delete().await?,
+        };
+        for record in records {
+            match self {
+                Self::Restore => resource.after_restore(&record.0, viewer).await?,
+                _ => resource.after_delete(&record.0, viewer).await?,
+            }
+        }
+        Ok(count)
+    }
+}
+
+/// One record: delete, restore, or force delete it.
+async fn remove_one(
+    panel: &Panel,
+    slug: &str,
+    id: &str,
+    request: &Request,
+    removal: Removal,
 ) -> laravel::Result<Redirect> {
-    let resource = find(&panel, &slug)?;
-    let viewer = panel.viewer(&request).await?;
+    let resource = find(panel, slug)?;
+    if removal != Removal::Delete && !resource.soft_deletes() {
+        return Err(laravel::abort(404));
+    }
+    let viewer = panel.viewer(request).await?;
+    let record = find_record(resource.as_ref(), id).await?;
+    deny(removal.allowed(resource.as_ref(), &viewer, &record.0))?;
+
+    removal
+        .apply(resource.as_ref(), &viewer, std::slice::from_ref(&record))
+        .await?;
+
+    notify(format!("{} {}.", resource.model_label(), removal.past_tense()))?;
+    Ok(match removal {
+        Removal::Restore => Redirect::back(),
+        _ => Redirect::to(panel.url(&[slug])),
+    })
+}
+
+/// The selected records: delete, restore, or force delete those the viewer may.
+async fn remove_many(panel: &Panel, slug: &str, request: &Request, removal: Removal) -> laravel::Result<Redirect> {
+    let resource = find(panel, slug)?;
+    if removal != Removal::Delete && !resource.soft_deletes() {
+        return Err(laravel::abort(404));
+    }
+    let viewer = panel.viewer(request).await?;
     let selection: BulkSelection = request.parse()?;
     let ids: Vec<DbValue<'static>> = selection.ids.iter().filter_map(record::key_value).collect();
-    let key = resource.primary_key();
 
-    // Only the selected records the viewer may delete are deleted.
     let records: Vec<Record> = if ids.is_empty() {
         Vec::new()
     } else {
         record::table(resource.model_table())
-            .filter(col(key).is_in(ids))
+            .filter(col(resource.primary_key()).is_in(ids))
             .get::<Record>()
             .await?
     };
@@ -480,33 +581,83 @@ pub async fn bulk_destroy(
             normalize(resource.as_ref(), &mut found);
             found
         })
-        .filter(|record| resource.can_delete(&viewer, &record.0))
+        .filter(|record| removal.allowed(resource.as_ref(), &viewer, &record.0))
         .collect();
+    let count = removal.apply(resource.as_ref(), &viewer, &allowed).await?;
 
-    for record in &allowed {
-        resource.before_delete(&record.0, &viewer).await?;
-    }
-    let keys: Vec<DbValue<'static>> = allowed
-        .iter()
-        .filter_map(|record| record.0.get(key).and_then(record::key_value))
-        .collect();
-    let deleted = if keys.is_empty() {
-        0
-    } else {
-        record::table(resource.model_table())
-            .filter(col(key).is_in(keys))
-            .delete()
-            .await?
-    };
-    for record in &allowed {
-        resource.after_delete(&record.0, &viewer).await?;
-    }
-
-    notify(format!(
-        "Deleted {deleted} {}.",
+    let verb = removal.past_tense();
+    let mut message = format!(
+        "{} {count} {}.",
+        headline_case(verb),
         resource.plural_model_label().to_lowercase()
-    ))?;
-    Ok(Redirect::to(panel.url(&[&slug])))
+    );
+    if count == 1 {
+        message = format!("{} 1 {}.", headline_case(verb), resource.model_label().to_lowercase());
+    }
+    notify(message)?;
+    Ok(Redirect::to(panel.url(&[slug])))
+}
+
+fn headline_case(text: &str) -> String {
+    let mut characters = text.chars();
+    characters
+        .next()
+        .map(|first| first.to_uppercase().chain(characters).collect())
+        .unwrap_or_default()
+}
+
+/// `DELETE /{panel}/{resource}/{record}`: trash the record with soft deletes, else delete it.
+pub async fn destroy(
+    panel: Inject<Panel>,
+    Params((slug, id)): Params<(String, String)>,
+    request: Request,
+) -> laravel::Result<Redirect> {
+    remove_one(&panel, &slug, &id, &request, Removal::Delete).await
+}
+
+/// `POST /{panel}/{resource}/{record}/restore`
+pub async fn restore(
+    panel: Inject<Panel>,
+    Params((slug, id)): Params<(String, String)>,
+    request: Request,
+) -> laravel::Result<Redirect> {
+    remove_one(&panel, &slug, &id, &request, Removal::Restore).await
+}
+
+/// `DELETE /{panel}/{resource}/{record}/force`
+pub async fn force_destroy(
+    panel: Inject<Panel>,
+    Params((slug, id)): Params<(String, String)>,
+    request: Request,
+) -> laravel::Result<Redirect> {
+    remove_one(&panel, &slug, &id, &request, Removal::ForceDelete).await
+}
+
+/// `POST /{panel}/{resource}/bulk-delete`
+pub async fn bulk_destroy(
+    panel: Inject<Panel>,
+    Params(slug): Params<String>,
+    request: Request,
+) -> laravel::Result<Redirect> {
+    remove_many(&panel, &slug, &request, Removal::Delete).await
+}
+
+/// `POST /{panel}/{resource}/bulk-restore`
+pub async fn bulk_restore(
+    panel: Inject<Panel>,
+    Params(slug): Params<String>,
+    request: Request,
+) -> laravel::Result<Redirect> {
+    remove_many(&panel, &slug, &request, Removal::Restore).await
+}
+
+/// `POST /{panel}/{resource}/bulk-force-delete`
+pub async fn bulk_force_destroy(
+    panel: Inject<Panel>,
+    Params(slug): Params<String>,
+    request: Request,
+) -> laravel::Result<Redirect> {
+    remove_many(&panel, &slug, &request, Removal::ForceDelete).await
 }
 
 /// `POST /{panel}/{resource}/actions/{scope}/{action}`: run a custom action.

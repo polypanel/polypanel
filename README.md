@@ -160,9 +160,13 @@ Application::configure().with_providers(|providers| {
     }
     ```
 
+- **Soft deletes**: a resource whose table has a nullable `deleted_at` column returns `true` from
+  `soft_deletes()`. Deleting then moves records to the trash; a trashed filter shows them, and they
+  can be restored or deleted for good, one by one or in bulk, guarded by `can_restore` and
+  `can_force_delete`. Trashed records can be viewed but not edited.
 - **Lifecycle hooks**: `mutate_before_create` and `mutate_before_save` change the validated input
-  (keys they add are saved too), and `after_create`, `after_save`, `before_delete`, and
-  `after_delete` run async code with the record.
+  (keys they add are saved too), and `after_create`, `after_save`, `before_delete`, `after_delete`,
+  and `after_restore` run async code with the record.
 - **Dashboard**: `Stat::count`, `Stat::sum`, and `Stat::avg` cards with optional conditions.
 - **Notifications**: success toasts through Inertia flash data.
 
@@ -194,7 +198,8 @@ npm run types:check --workspace demo
 ```
 
 The demo's HTTP tests (`demo/tests/admin.rs`) cover the dashboard, searching, sorting, filtering,
-validation, creating, editing, deleting, and bulk deleting.
+validation, creating, editing, deleting, bulk deleting, view pages, actions, policies, hooks,
+login, and soft deletes.
 
 ## Roadmap
 

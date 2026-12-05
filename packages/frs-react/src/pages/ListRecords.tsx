@@ -17,7 +17,9 @@ type Props = {
     query: ListQuery;
 };
 
-type PendingDelete = { ids: unknown[]; label: string } | null;
+type PendingDelete = { ids: unknown[]; label: string; force?: boolean } | null;
+
+type RowPermissions = { trashed: boolean; view: boolean; edit: boolean; delete: boolean; restore: boolean; forceDelete: boolean };
 
 export default function ListRecords({ panel, resource, table, records, query }: Props) {
     const [search, setSearch] = useState(query.search);
@@ -32,7 +34,7 @@ export default function ListRecords({ panel, resource, table, records, query }: 
     const columns = table.columns.filter((column) => !hidden.includes(column.name));
     const activeFilters = Object.values(query.filters).filter(Boolean).length;
     const canBulkDelete = table.bulkDelete && resource.canDelete;
-    const selectable = canBulkDelete || table.bulkActions.length > 0;
+    const selectable = canBulkDelete || table.bulkActions.length > 0 || resource.softDeletes;
     const pageIds = useMemo(() => records.data.map((record) => record[key]), [records.data, key]);
     const allSelected = pageIds.length > 0 && pageIds.every((id) => selected.includes(id));
 
@@ -87,12 +89,24 @@ export default function ListRecords({ panel, resource, table, records, query }: 
                 setSelected([]);
             },
         };
-        if (pendingDelete.ids.length === 1) {
+        const single = pendingDelete.ids.length === 1;
+        if (pendingDelete.force) {
+            if (single) router.delete(`${resource.url}/${String(pendingDelete.ids[0])}/force`, options);
+            else router.post(`${resource.url}/bulk-force-delete`, { ids: pendingDelete.ids } as never, options);
+        } else if (single) {
             router.delete(`${resource.url}/${String(pendingDelete.ids[0])}`, options);
         } else {
             router.post(`${resource.url}/bulk-delete`, { ids: pendingDelete.ids } as never, options);
         }
     }
+
+    function restore(ids: unknown[]) {
+        const options = { preserveScroll: true, onSuccess: () => setSelected([]) };
+        if (ids.length === 1) router.post(`${resource.url}/${String(ids[0])}/restore`, {}, options);
+        else router.post(`${resource.url}/bulk-restore`, { ids } as never, options);
+    }
+
+    const showingTrashed = resource.softDeletes && Boolean(query.filters.trashed);
 
     function title(record: RecordData): string {
         return String(get(record, table.columns[0]?.name ?? key) ?? record[key]);
@@ -130,7 +144,17 @@ export default function ListRecords({ panel, resource, table, records, query }: 
                                     onDone={() => action.deselect && setSelected([])}
                                 />
                             ))}
-                        {canBulkDelete && selected.length > 0 && (
+                        {showingTrashed && selected.length > 0 && (
+                            <>
+                                <Button variant="secondary" icon="arrow-uturn-left" onClick={() => restore(selected)}>
+                                    Restore selected
+                                </Button>
+                                <Button variant="danger" icon="trash" onClick={() => setPendingDelete({ ids: selected, label: `${selected.length} selected`, force: true })}>
+                                    Force delete selected
+                                </Button>
+                            </>
+                        )}
+                        {canBulkDelete && selected.length > 0 && query.filters.trashed !== 'only' && (
                             <Button
                                 variant="danger"
                                 icon="trash"
@@ -196,7 +220,7 @@ export default function ListRecords({ panel, resource, table, records, query }: 
                                             onChange={(event) => setFilter(filter.name, event.target.value)}
                                             className="mt-1 block w-full rounded-lg border-0 px-3 py-2 text-sm ring-1 ring-gray-300 ring-inset focus:ring-2 focus:ring-(--frs-primary-600)"
                                         >
-                                            <option value="">All</option>
+                                            <option value="">{filter.type === 'select' ? (filter.placeholder ?? 'All') : 'All'}</option>
                                             {filter.type === 'select' ? (
                                                 filter.options.map((option) => (
                                                     <option key={option.value} value={option.value}>
@@ -290,15 +314,18 @@ export default function ListRecords({ panel, resource, table, records, query }: 
                             )}
                             {records.data.map((record, index) => {
                                 const id = record[key];
-                                const can = (record._can as { view: boolean; edit: boolean; delete: boolean } | undefined) ?? {
+                                const can = (record._can as RowPermissions | undefined) ?? {
+                                    trashed: false,
                                     view: resource.canView,
                                     edit: resource.canEdit,
                                     delete: resource.canDelete,
+                                    restore: false,
+                                    forceDelete: false,
                                 };
                                 return (
                                     <tr
                                         key={String(id)}
-                                        className={`group hover:bg-gray-50 ${table.striped && index % 2 === 1 ? 'bg-gray-50/60' : ''} ${selected.includes(id) ? 'bg-(--frs-primary-50)' : ''}`}
+                                        className={`group hover:bg-gray-50 ${can.trashed ? 'text-gray-500' : ''} ${table.striped && index % 2 === 1 ? 'bg-gray-50/60' : ''} ${selected.includes(id) ? 'bg-(--frs-primary-50)' : ''}`}
                                     >
                                         {selectable && (
                                             <td className="px-4 py-3">
@@ -349,6 +376,22 @@ export default function ListRecords({ panel, resource, table, records, query }: 
                                                     >
                                                         <Icon name="trash" className="size-4" />
                                                         Delete
+                                                    </button>
+                                                )}
+                                                {can.restore && (
+                                                    <button type="button" onClick={() => restore([id])} className="inline-flex items-center gap-1 font-medium text-gray-700 hover:text-gray-950">
+                                                        <Icon name="arrow-uturn-left" className="size-4" />
+                                                        Restore
+                                                    </button>
+                                                )}
+                                                {can.forceDelete && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setPendingDelete({ ids: [id], label: title(record), force: true })}
+                                                        className="inline-flex items-center gap-1 font-medium text-rose-600 hover:text-rose-700"
+                                                    >
+                                                        <Icon name="trash" className="size-4" />
+                                                        Force delete
                                                     </button>
                                                 )}
                                                 <ActionGroup
@@ -409,13 +452,21 @@ export default function ListRecords({ panel, resource, table, records, query }: 
 
             {pendingDelete && (
                 <ConfirmModal
-                    title={`Delete ${pendingDelete.ids.length === 1 ? resource.label.toLowerCase() : resource.pluralLabel.toLowerCase()}`}
-                    confirmLabel="Delete"
+                    title={`${pendingDelete.force ? 'Force delete' : 'Delete'} ${pendingDelete.ids.length === 1 ? resource.label.toLowerCase() : resource.pluralLabel.toLowerCase()}`}
+                    confirmLabel={pendingDelete.force ? 'Force delete' : 'Delete'}
                     processing={deleting}
                     onConfirm={confirmDelete}
                     onCancel={() => setPendingDelete(null)}
                 >
-                    Are you sure you want to delete <strong>{pendingDelete.label}</strong>? This can't be undone.
+                    {resource.softDeletes && !pendingDelete.force ? (
+                        <>
+                            <strong>{pendingDelete.label}</strong> will move to the trash, where you can restore it.
+                        </>
+                    ) : (
+                        <>
+                            Are you sure you want to delete <strong>{pendingDelete.label}</strong> for good? This can't be undone.
+                        </>
+                    )}
                 </ConfirmModal>
             )}
         </Layout>

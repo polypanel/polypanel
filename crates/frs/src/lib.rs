@@ -96,6 +96,10 @@ fn routes(route: &mut Router) {
     route.post("/{resource}", handlers::store);
     route.get("/{resource}/create", handlers::create);
     route.post("/{resource}/bulk-delete", handlers::bulk_destroy);
+    route.post("/{resource}/bulk-restore", handlers::bulk_restore);
+    route.post("/{resource}/bulk-force-delete", handlers::bulk_force_destroy);
+    route.post("/{resource}/{record}/restore", handlers::restore);
+    route.delete("/{resource}/{record}/force", handlers::force_destroy);
     route.post("/{resource}/actions/{scope}/{action}", handlers::run_action);
     route.get("/{resource}/{record}", handlers::view);
     route.get("/{resource}/{record}/edit", handlers::edit);

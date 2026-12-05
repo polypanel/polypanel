@@ -569,6 +569,96 @@ async fn policies_decide_per_viewer_and_per_record(app: Application) {
         .assert_redirect();
     app.assert_database_has("customers", json!({ "name": "Ahmed Hassan" }))
         .await;
+    app.assert_database_missing("customers", json!({ "name": "Sara Ali", "deleted_at": null }))
+        .await;
+}
+
+#[laravel::test]
+async fn soft_deleted_records_go_to_the_trash(app: Application) {
+    let admin = admin().await;
+    let page = app.get("/admin/customers?search=sara").acting_as(&admin).await;
+    let id = page.assert_inertia().prop("records.data.0.id").cloned().unwrap();
+
+    // Deleting a soft-deleting resource only sets `deleted_at`.
+    app.put(format!("/admin/customers/{id}"))
+        .acting_as(&admin)
+        .json(json!({ "name": "Sara Ali", "email": "sara@example.com", "is_active": false }))
+        .await
+        .assert_redirect();
+    app.delete(format!("/admin/customers/{id}"))
+        .acting_as(&admin)
+        .await
+        .assert_redirect_to("/admin/customers");
+    app.assert_database_has("customers", json!({ "name": "Sara Ali" }))
+        .await;
+
+    // The trashed filter hides, includes, or only shows trashed records.
+    app.get("/admin/customers?search=sara")
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .equals("records.total", 0)
+        .equals("resource.softDeletes", true);
+    app.get("/admin/customers?search=sara&filters[trashed]=with")
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .equals("records.total", 1);
+    app.get("/admin/customers?filters[trashed]=only")
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .equals("records.total", 1)
+        .equals("records.data.0.name", "Sara Ali")
+        .equals("records.data.0._can.restore", true)
+        .equals("records.data.0._can.edit", false);
+
+    // Trashed records can be viewed, but not edited.
+    app.get(format!("/admin/customers/{id}"))
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .equals("resource.trashed", true)
+        .equals("resource.canRestore", true);
+    app.get(format!("/admin/customers/{id}/edit"))
+        .acting_as(&admin)
+        .await
+        .assert_status(403);
+
+    // Restore brings it back; force delete removes it for good.
+    app.post(format!("/admin/customers/{id}/restore"))
+        .acting_as(&admin)
+        .await
+        .assert_redirect();
+    app.assert_database_has("customers", json!({ "name": "Sara Ali", "deleted_at": null }))
+        .await;
+    app.delete(format!("/admin/customers/{id}/force"))
+        .acting_as(&admin)
+        .await
+        .assert_status(403);
+
+    app.post("/admin/customers/bulk-delete")
+        .acting_as(&admin)
+        .json(json!({ "ids": [id] }))
+        .await
+        .assert_redirect();
+    app.post("/admin/customers/bulk-restore")
+        .acting_as(&admin)
+        .json(json!({ "ids": [id] }))
+        .await
+        .assert_redirect();
+    app.assert_database_has("customers", json!({ "name": "Sara Ali", "deleted_at": null }))
+        .await;
+    app.post("/admin/customers/bulk-delete")
+        .acting_as(&admin)
+        .json(json!({ "ids": [id] }))
+        .await
+        .assert_redirect();
+    app.post("/admin/customers/bulk-force-delete")
+        .acting_as(&admin)
+        .json(json!({ "ids": [id] }))
+        .await
+        .assert_redirect();
     app.assert_database_missing("customers", json!({ "name": "Sara Ali" }))
         .await;
 }

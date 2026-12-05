@@ -78,6 +78,13 @@ pub trait Resource: Send + Sync + 'static {
         "id"
     }
 
+    /// Whether deleting fills `deleted_at` instead of removing the row. Trashed records are left
+    /// out of the list until the "Trashed" filter asks for them, and can be restored or deleted
+    /// for good.
+    fn soft_deletes(&self) -> bool {
+        false
+    }
+
     /// Whether to fill `created_at` and `updated_at` on writes.
     fn timestamps(&self) -> bool {
         true
@@ -125,6 +132,16 @@ pub trait Resource: Send + Sync + 'static {
         true
     }
 
+    /// Whether `viewer` may restore a trashed `record`.
+    fn can_restore(&self, _viewer: &Viewer, _record: &Map<String, Value>) -> bool {
+        true
+    }
+
+    /// Whether `viewer` may delete a trashed `record` for good.
+    fn can_force_delete(&self, _viewer: &Viewer, _record: &Map<String, Value>) -> bool {
+        true
+    }
+
     /// Change the validated input before a record is created, such as to set `user_id`. Keys
     /// added here are saved too, even without a form field.
     fn mutate_before_create(&self, _data: &mut Map<String, Value>, _viewer: &Viewer) {}
@@ -147,7 +164,12 @@ pub trait Resource: Send + Sync + 'static {
         done()
     }
 
-    /// Runs after a record was deleted, with the columns it had.
+    /// Runs after a trashed record was restored.
+    fn after_restore<'a>(&'a self, _record: &'a Map<String, Value>, _viewer: &'a Viewer) -> HookFuture<'a> {
+        done()
+    }
+
+    /// Runs after a record was deleted (or trashed), with the columns it had.
     fn after_delete<'a>(&'a self, _record: &'a Map<String, Value>, _viewer: &'a Viewer) -> HookFuture<'a> {
         done()
     }

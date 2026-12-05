@@ -103,6 +103,9 @@ pub(crate) fn rename(record: &mut Record) {
     }
 }
 
+/// The filter that shows trashed records of a resource with soft deletes.
+pub(crate) const TRASHED: &str = "trashed";
+
 /// What the list page asked for.
 pub(crate) struct ListRequest<'a> {
     pub search: &'a str,
@@ -125,6 +128,10 @@ pub(crate) fn build(resource: &dyn Resource, table: &Table, request: &ListReques
                 selections.push(columns.selection(name));
             }
         }
+    }
+
+    if resource.soft_deletes() && !seen.iter().any(|name| name == "deleted_at") {
+        selections.push(columns.selection("deleted_at"));
     }
 
     let mut conditions: Vec<Condition> = Vec::new();
@@ -156,6 +163,15 @@ pub(crate) fn build(resource: &dyn Resource, table: &Table, request: &ListReques
             },
             FilterKind::Ternary => column.eq(value == "true" || value == "1"),
         });
+    }
+
+    if resource.soft_deletes() {
+        let deleted_at = columns.expr("deleted_at");
+        match request.filters.get(TRASHED).map(String::as_str) {
+            Some("with") => {}
+            Some("only") => conditions.push(deleted_at.is_not_null()),
+            _ => conditions.push(deleted_at.is_null()),
+        }
     }
 
     let sort = request
