@@ -106,11 +106,11 @@ Application::configure().with_providers(|providers| {
 
     ```toml
     [dependencies]
-    tramrs = { git = "https://github.com/komtcho/frs" }
+    tramrs = { git = "https://github.com/tramrs/tramrs" }
     ```
 
-2. Add the React package to your frontend (`packages/tramrs-react` in this repository), and let
-   Tailwind scan it in `resources/css/app.css`:
+2. Add the React package to your frontend with `npm install github:tramrs/react` (a read-only
+   copy of `packages/tramrs-react`), and let Tailwind scan it in `resources/css/app.css`:
 
     ```css
     @source '../../node_modules/@tramrs/react/src';

@@ -9,11 +9,12 @@ database.
 
     ```toml
     [dependencies]
-    tramrs = { git = "https://github.com/komtcho/frs" }
+    tramrs = { git = "https://github.com/tramrs/tramrs" }
     ```
 
-2. Add the React package (`packages/tramrs-react` in this repository) to your frontend as
-   `@tramrs/react`, then import its theme and let Tailwind scan it in `resources/css/app.css`:
+2. Add the React package with `npm install github:tramrs/react` (a read-only copy of
+   `packages/tramrs-react` in this repository), then import its theme and let Tailwind scan it in
+   `resources/css/app.css`:
 
     ```css
     @import 'tailwindcss';
