@@ -34,6 +34,7 @@ fn form(&self, form: Form) -> Form {
 | `TagsInput` | A JSON list of strings |
 | `KeyValue` | A JSON object of string pairs |
 | `Repeater` | A JSON list of objects, each with the repeater's own fields |
+| `FileUpload` | A file's path on a storage disk, or a JSON list of paths with `.multiple()` |
 | `Hidden` | A value the user doesn't see, such as one set with `.default(..)` |
 | `Placeholder` | Nothing: read-only text from `.content(..)` |
 
@@ -91,6 +92,44 @@ Repeater::make("variants")
         TextInput::make("price").numeric().prefix("$"),
     ])
 ```
+
+## File uploads
+
+```rust
+FileUpload::make("image")
+    .image()
+    .directory("products")
+    .max_size(2048)
+
+FileUpload::make("attachments")
+    .multiple()
+    .accepted_file_types(["application/pdf"])
+    .max_size(5120)
+    .max_items(5)
+```
+
+| Method | |
+| --- | --- |
+| `disk(name)` | The storage disk; `public` by default |
+| `directory(path)` | The folder on the disk |
+| `image()` | Accept images only, and show previews |
+| `multiple()` | Several files, saved as a JSON list of paths |
+| `accepted_file_types([..])` | Content types (`application/pdf`), groups (`image/*`), or extensions (`.pdf`) |
+| `max_size(kilobytes)` | The largest file |
+| `max_items(n)` | The most files, with `multiple()` |
+
+The browser uploads each file as soon as it's chosen, with a progress bar. The server checks the
+type and size, stores the file, and the form saves its path. Files on the `public` disk get
+public URLs. Files on a private disk get signed URLs that last an hour.
+
+Saving is guarded in two ways:
+
+- **Paths:** saving accepts a path only when the same session uploaded it, or when the record
+  already holds it. A form can't point a record at someone else's file.
+- **Replaced files:** when an edit removes or replaces a file, the old file is deleted.
+
+Upload fields work in resource forms and in [relation manager](resources.md) forms. They don't
+work yet inside repeaters or action modals. Deleting a record keeps its files.
 
 ## Reactive fields
 

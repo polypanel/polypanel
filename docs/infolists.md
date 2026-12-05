@@ -26,7 +26,8 @@ fn infolist(&self, infolist: Infolist) -> Infolist {
 ![View page](screenshots/view.png)
 
 A resource without an infolist gets one mirrored from its form: each field becomes an entry, with
-option labels in place of stored values.
+option labels in place of stored values. An image upload becomes an `ImageEntry`, and any other
+upload a `FileEntry`.
 
 ## Entries
 
@@ -37,6 +38,8 @@ option labels in place of stored values.
 | `ColorEntry` | A color swatch and its hex code |
 | `KeyValueEntry` | A JSON object as a two-column table |
 | `RepeatableEntry` | Each item of a JSON list, with the entry's own `.schema([..])` |
+| `ImageEntry` | The image a [file upload](forms.md#file-uploads) stored; `.circular()`, `.size(px)`, `.disk(..)` |
+| `FileEntry` | Links to the files a file upload stored; `.disk(..)` |
 
 | Method | |
 | --- | --- |

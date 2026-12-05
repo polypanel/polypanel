@@ -26,8 +26,17 @@ fn table(&self, table: Table) -> Table {
 
 ## Columns
 
-`TextColumn` shows a value; `IconColumn::make(..).boolean()` shows a check or a cross. Dotted
-names read a [relationship](resources.md#relationships).
+`TextColumn` shows a value; `IconColumn::make(..).boolean()` shows a check or a cross.
+`ImageColumn` shows the image a [file upload](forms.md#file-uploads) stored, or the first few of a
+list. Dotted names read a [relationship](resources.md#relationships).
+
+```rust
+ImageColumn::make("image").circular()
+ImageColumn::make("photos").size(64).disk("s3")
+```
+
+Image columns use the `public` disk unless you pick another with `disk(..)`. `size(px)` sets the
+height. CSV exports leave image columns out.
 
 | Method | |
 | --- | --- |

@@ -167,6 +167,9 @@ you pass `--force`. Without the service provider, add the commands with
   options, and `unique()` (ignoring the record being edited) become validation rules automatically,
   including the fields inside each repeater item. Lists and objects are stored as JSON text.
   Passwords are hashed, and left unchanged when blank on edit.
+- **File uploads**: `FileUpload` stores one file or a list on a storage disk, with image previews,
+  accepted types, and a maximum size. Saving accepts only paths the session uploaded, and deletes
+  replaced files. `ImageColumn`, `ImageEntry`, and `FileEntry` show what it stored.
 - **Reactive fields**: `visible_when("status", "published")` shows a field from another field's
   value, in the browser and on the server, where hidden fields are neither validated nor saved.
   `after_state_updated` runs a Rust hook when a live field changes, to fill or work out other
@@ -338,12 +341,12 @@ npm run types:check --workspace demo
 The demo's HTTP tests (`demo/tests/admin.rs`) cover the dashboard, searching, sorting, filtering,
 validation, creating, editing, deleting, bulk deleting, view pages, actions, policies, hooks,
 login, soft deletes, dashboard widgets, global search, table extras, custom pages, reactive fields,
-relation managers, plugins, and Arabic localization.
+relation managers, plugins, file uploads, and Arabic localization.
 
 ## Roadmap
 
-[docs/roadmap.md](docs/roadmap.md) lists what's next, in four phases: file uploads, stronger
-relationships, and complete authentication first, then advanced forms and tables,
+[docs/roadmap.md](docs/roadmap.md) lists what's next, in four phases: stronger relationships,
+complete authentication, and editable columns first, then advanced forms and tables,
 notifications and import, and multi-tenancy.
 
 ## License
