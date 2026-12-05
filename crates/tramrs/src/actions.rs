@@ -258,7 +258,7 @@ impl Action {
             "modalDescription": self.modal_description,
             "modalSubmitLabel": self.modal_submit_label.clone().unwrap_or_else(|| "Confirm".to_owned()),
             "deselect": self.deselect,
-            "form": if self.form.is_empty() { Value::Null } else { self.form_schema().to_json(false).await? },
+            "form": if self.form.is_empty() { Value::Null } else { self.form_schema().to_json_preloaded().await? },
         }))
     }
 

@@ -91,7 +91,7 @@ pub(crate) async fn values(
         };
         let value = match field.kind() {
             FieldKind::Number => number(&submitted),
-            FieldKind::Select if field.has_numeric_options() => number(&submitted),
+            FieldKind::Select if field.has_numeric_options() && !field.is_json() => number(&submitted),
             FieldKind::Toggle | FieldKind::Checkbox => DbValue::Boolean(Some(truthy(&submitted))),
             _ if field.is_json() => match submitted {
                 Value::Null => DbValue::Text(None),

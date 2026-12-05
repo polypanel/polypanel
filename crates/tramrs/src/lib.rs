@@ -22,6 +22,7 @@ pub mod handlers;
 pub mod i18n;
 pub mod infolists;
 mod login;
+pub mod options;
 pub mod pages;
 pub mod panel;
 pub mod plugins;
@@ -121,6 +122,7 @@ fn routes(route: &mut Router) {
     route.post("/{resource}/reorder", handlers::reorder);
     route.post("/{resource}/form-state", handlers::form_state);
     route.post("/{resource}/upload", uploads::upload);
+    route.get("/{resource}/options/{field}", options::index);
     route.post("/{resource}/bulk-restore", handlers::bulk_restore);
     route.post("/{resource}/bulk-force-delete", handlers::bulk_force_destroy);
     route.post("/{resource}/{record}/restore", handlers::restore);
@@ -129,6 +131,10 @@ fn routes(route: &mut Router) {
     route.post(
         "/{resource}/{record}/relations/{relation}/upload",
         relation_managers::upload,
+    );
+    route.get(
+        "/{resource}/{record}/relations/{relation}/options/{field}",
+        relation_managers::options,
     );
     route.get(
         "/{resource}/{record}/relations/{relation}/{related}",

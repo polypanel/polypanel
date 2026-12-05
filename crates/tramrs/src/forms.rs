@@ -254,6 +254,16 @@ pub struct Field {
     #[serde(skip)]
     pub(crate) relationship: Option<OptionsSource>,
     numeric_options: bool,
+    /// A select with a search box.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) searchable: bool,
+    /// A select that takes several options; its value is a list, stored as JSON.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) multiple: bool,
+    /// Send a searchable relationship select's options with the form, instead of searching the
+    /// server as the user types.
+    #[serde(skip)]
+    preload: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) default: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -332,6 +342,9 @@ impl Field {
             options: Vec::new(),
             relationship: None,
             numeric_options: false,
+            searchable: false,
+            multiple: false,
+            preload: false,
             default: None,
             min_length: None,
             max_length: None,
@@ -380,7 +393,15 @@ impl Field {
     /// Whether the value is a list or object, stored as JSON: the JSON kinds, and a
     /// [`FileUpload`] that takes several files.
     pub fn is_json(&self) -> bool {
-        self.kind.is_json() || self.upload.as_ref().is_some_and(|upload| upload.multiple)
+        self.kind.is_json()
+            || self.upload.as_ref().is_some_and(|upload| upload.multiple)
+            || (self.kind == FieldKind::Select && self.multiple)
+    }
+
+    /// Whether the browser searches the server for this select's options as the user types: a
+    /// searchable relationship select that isn't [preloaded](Self::preload).
+    pub(crate) fn loads_remotely(&self) -> bool {
+        self.relationship.is_some() && self.searchable && !self.preload
     }
 
     /// The storage disk name of a [`FileUpload`].
@@ -420,13 +441,33 @@ impl Field {
         self
     }
 
-    /// Take several files: the value becomes a list of paths, stored as JSON. Limit the count
-    /// with [`min_items`](Self::min_items) and [`max_items`](Self::max_items).
+    /// Take several files, or several options of a select: the value becomes a list, stored as
+    /// JSON. Limit the count with [`min_items`](Self::min_items) and
+    /// [`max_items`](Self::max_items).
     #[must_use]
     pub fn multiple(mut self) -> Self {
         if let Some(upload) = &mut self.upload {
             upload.multiple = true;
         }
+        if self.kind == FieldKind::Select {
+            self.multiple = true;
+        }
+        self
+    }
+
+    /// Give a select a search box. A [relationship](Self::relationship) select then searches the
+    /// related table as the user types, unless it's [preloaded](Self::preload).
+    #[must_use]
+    pub fn searchable(mut self) -> Self {
+        self.searchable = true;
+        self
+    }
+
+    /// Send a searchable relationship select's options with the form, and search them in the
+    /// browser: for related tables with a few hundred rows at most.
+    #[must_use]
+    pub fn preload(mut self) -> Self {
+        self.preload = true;
         self
     }
 
@@ -819,6 +860,9 @@ impl Field {
         if let Some(loaded) = options.get(&self.name) {
             value["options"] = json!(loaded);
         }
+        if self.loads_remotely() && !options.contains_key(&self.name) {
+            value["remote"] = json!(true);
+        }
         if self.kind.is_layout() || self.kind == FieldKind::Repeater || !self.children.is_empty() {
             let children: Vec<Value> = self
                 .children
@@ -928,7 +972,7 @@ impl Field {
         }
         match self.kind {
             FieldKind::CheckboxList | FieldKind::TagsInput | FieldKind::Repeater => json!([]),
-            FieldKind::FileUpload if self.is_json() => json!([]),
+            FieldKind::FileUpload | FieldKind::Select if self.is_json() => json!([]),
             FieldKind::KeyValue => json!({}),
             FieldKind::Toggle | FieldKind::Checkbox => json!(false),
             _ => Value::Null,
@@ -952,13 +996,11 @@ impl Field {
             FieldKind::Email => rules.push(Rule::email()),
             FieldKind::Date => rules.push(Rule::date()),
             FieldKind::DateTime => rules.push(Rule::datetime()),
+            // Each item of a multiple select is checked in `Form::rules`.
+            FieldKind::Select if self.multiple => rules.push(Rule::list()),
             FieldKind::Select if self.relationship.is_some() => {
                 let source = self.relationship.as_ref().expect("checked above");
-                rules.push(if source.numeric_keys {
-                    Rule::exists_in::<i64>(source.table.clone(), source.key.clone()).into()
-                } else {
-                    Rule::exists_in::<String>(source.table.clone(), source.key.clone()).into()
-                });
+                rules.push(source.exists_rule());
             }
             FieldKind::Select | FieldKind::Radio if !self.options.is_empty() => {
                 rules.push(Rule::one_of(self.options.iter().map(|option| option.value.clone())));
@@ -1375,9 +1417,21 @@ impl Form {
     }
 
     pub(crate) async fn to_json(&self, editing: bool) -> laravel::Result<Value> {
+        self.schema_json(editing, true).await
+    }
+
+    /// The form's schema with every relationship select's options, for forms that have no
+    /// options route to search, such as an action's.
+    pub(crate) async fn to_json_preloaded(&self) -> laravel::Result<Value> {
+        self.schema_json(false, false).await
+    }
+
+    async fn schema_json(&self, editing: bool, remote: bool) -> laravel::Result<Value> {
         let mut options = std::collections::HashMap::new();
         for field in self.visible(editing) {
-            if let Some(source) = &field.relationship {
+            if let Some(source) = &field.relationship
+                && !(remote && field.loads_remotely())
+            {
                 options.insert(field.name.clone(), source.load().await?);
             }
         }
@@ -1406,6 +1460,13 @@ impl Form {
                 }
                 FieldKind::TagsInput => {
                     rules = rules.each_value(field.name.clone(), [Rule::string(), Rule::max_length(255)]);
+                }
+                FieldKind::Select if field.multiple => {
+                    let each = match &field.relationship {
+                        Some(source) => source.exists_rule(),
+                        None => Rule::one_of(field.options.iter().map(|option| option.value.clone())),
+                    };
+                    rules = rules.each_value(field.name.clone(), [each]);
                 }
                 _ => {}
             }
@@ -1455,15 +1516,22 @@ impl Form {
                 continue;
             };
             let parent = input.get(parent_field).unwrap_or(&Value::Null);
-            let belongs = match &field.relationship {
-                Some(source) => source.belongs_to(value, parent).await?,
-                // An option that doesn't exist at all is the `one_of` rule's error.
-                None => {
-                    let matching = field.options.iter().filter(|option| same(&json!(option.value), value));
-                    let mut matching = matching.peekable();
-                    matching.peek().is_none() || matching.any(|option| same(&json!(option.parent), parent))
-                }
+            let values = match value {
+                Value::Array(items) => items.clone(),
+                other => vec![other.clone()],
             };
+            let mut belongs = true;
+            for value in &values {
+                belongs &= match &field.relationship {
+                    Some(source) => source.belongs_to(value, parent).await?,
+                    // An option that doesn't exist at all is the `one_of` rule's error.
+                    None => {
+                        let matching = field.options.iter().filter(|option| same(&json!(option.value), value));
+                        let mut matching = matching.peekable();
+                        matching.peek().is_none() || matching.any(|option| same(&json!(option.parent), parent))
+                    }
+                };
+            }
             if !belongs {
                 let label = field.resolved_label().to_lowercase();
                 invalid.add(field.name.clone(), format!("The selected {label} is invalid."));

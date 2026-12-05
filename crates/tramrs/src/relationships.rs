@@ -1,6 +1,7 @@
 //! Relationships between a resource's table and other tables.
 
 use laravel::db::col;
+use laravel::validation::{DatabaseRules as _, Rule};
 
 use crate::forms::SelectOption;
 use crate::record::{self, Record};
@@ -69,14 +70,38 @@ impl OptionsSource {
     }
 
     pub(crate) async fn load(&self) -> laravel::Result<Vec<SelectOption>> {
+        self.search("", None, None).await
+    }
+
+    /// Up to 50 options whose title contains `term`, or all with an empty term up to 1000: only
+    /// those under `parent`, when given, and only those keyed `keys`, when given.
+    pub(crate) async fn search(
+        &self,
+        term: &str,
+        parent: Option<&str>,
+        keys: Option<&[String]>,
+    ) -> laravel::Result<Vec<SelectOption>> {
         let mut columns = vec![self.key.as_str(), self.title.as_str()];
         columns.extend(self.parent.as_deref());
-        let rows = record::table(&self.table)
+        let mut query = record::table(&self.table)
             .select(columns)
             .order_by(col(self.title.clone()).asc())
-            .limit(1000)
-            .get::<Record>()
-            .await?;
+            .limit(if term.trim().is_empty() && keys.is_none() {
+                1000
+            } else {
+                50
+            });
+        if !term.trim().is_empty() {
+            query = query.filter(col(self.title.clone()).contains(term.trim()));
+        }
+        if let (Some(column), Some(parent)) = (&self.parent, parent) {
+            query = query.filter(col(column.clone()).eq(record::key_from_str(parent)));
+        }
+        if let Some(keys) = keys {
+            let keys: Vec<_> = keys.iter().map(|key| record::key_from_str(key)).collect();
+            query = query.filter(col(self.key.clone()).is_in(keys));
+        }
+        let rows = query.get::<Record>().await?;
         Ok(rows
             .into_iter()
             .map(|row| SelectOption {
@@ -85,6 +110,15 @@ impl OptionsSource {
                 parent: self.parent.as_ref().map(|parent| text(row.0.get(parent))),
             })
             .collect())
+    }
+
+    /// The rule that a value is one of the table's keys.
+    pub(crate) fn exists_rule(&self) -> Rule {
+        if self.numeric_keys {
+            Rule::exists_in::<i64>(self.table.clone(), self.key.clone()).into()
+        } else {
+            Rule::exists_in::<String>(self.table.clone(), self.key.clone()).into()
+        }
     }
 
     /// Whether the row keyed `value` has `parent` in the parent column. A missing row counts as
