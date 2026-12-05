@@ -41,11 +41,11 @@ export function Images({ paths, files, size, circular }: { paths: string[]; file
                     alt=""
                     loading="lazy"
                     style={{ height: size, width: size }}
-                    className={`object-cover ring-2 ring-surface ${circular ? 'rounded-full' : 'rounded-md'}`}
+                    className={`max-w-none shrink-0 object-cover ring-2 ring-surface ${circular ? 'rounded-full' : 'rounded-md'}`}
                 />
             ))}
             {shown.length > 4 && (
-                <span style={{ height: size, width: size }} className={`flex items-center justify-center bg-gray-100 text-xs font-medium text-gray-600 ring-2 ring-surface ${circular ? 'rounded-full' : 'rounded-md'}`}>
+                <span style={{ height: size, width: size }} className={`flex shrink-0 items-center justify-center bg-gray-100 text-xs font-medium text-gray-600 ring-2 ring-surface ${circular ? 'rounded-full' : 'rounded-md'}`}>
                     +{shown.length - 4}
                 </span>
             )}
