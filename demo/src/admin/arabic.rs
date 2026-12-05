@@ -113,4 +113,8 @@ pub const TRANSLATIONS: &[(&str, &str)] = &[
         "السعر مضروبًا في الوحدات المتاحة، لكل منتج.",
     ),
     ("Customers by country", "العملاء حسب الدولة"),
+    (
+        "Free shipping on every order this week.",
+        "شحن مجاني على كل الطلبات هذا الأسبوع.",
+    ),
 ];

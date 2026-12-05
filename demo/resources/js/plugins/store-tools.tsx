@@ -1,0 +1,102 @@
+import { type CustomColumnProps, type CustomEntryProps, type CustomFieldProps, definePlugin, type HookComponentProps, useT } from '@tramrs/react';
+import { useState } from 'react';
+
+/** The browser half of the demo's `StoreToolsPlugin`: the components its Rust half names. */
+export default definePlugin({
+    id: 'store-tools',
+    fields: { 'star-rating': StarRatingField },
+    columns: { 'star-rating': StarRatingColumn },
+    entries: { 'star-rating': StarRatingEntry },
+    components: { 'store-status': StoreStatus, announcement: Announcement },
+});
+
+function maxOf(props: Record<string, unknown>): number {
+    return typeof props.max === 'number' ? props.max : 5;
+}
+
+function Star({ filled, className = 'size-5' }: { filled: boolean; className?: string }) {
+    return (
+        <svg viewBox="0 0 20 20" aria-hidden="true" className={`${className} ${filled ? 'fill-amber-400' : 'fill-gray-200'}`}>
+            <path d="M10 1.5l2.6 5.3 5.9.9-4.25 4.1 1 5.85L10 14.9l-5.25 2.75 1-5.85L1.5 7.7l5.9-.9z" />
+        </svg>
+    );
+}
+
+/** Stars as read-only text for screen readers: "4 of 5 stars", or "Not rated". */
+function Stars({ value, max }: { value: unknown; max: number }) {
+    const t = useT();
+    const count = Number(value) || 0;
+    if (!count) return <span className="text-gray-400">{t('Not rated')}</span>;
+    return (
+        <span className="inline-flex items-center gap-0.5" role="img" aria-label={t(':count of :max stars', { count, max })}>
+            {Array.from({ length: max }, (_, index) => (
+                <Star key={index} filled={index < count} className="size-4" />
+            ))}
+        </span>
+    );
+}
+
+/** A row of radio buttons drawn as stars; clicking the chosen star again clears it. */
+function StarRatingField({ value, onChange, props, id, labelId, describedBy, disabled }: CustomFieldProps) {
+    const t = useT();
+    const max = maxOf(props);
+    const current = Number(value) || 0;
+    const [hovered, setHovered] = useState(0);
+    const shown = hovered || current;
+
+    return (
+        <div role="radiogroup" aria-labelledby={labelId} aria-describedby={describedBy} className="flex items-center gap-1" onMouseLeave={() => setHovered(0)}>
+            {Array.from({ length: max }, (_, index) => {
+                const stars = index + 1;
+                return (
+                    <button
+                        key={stars}
+                        id={index === 0 ? id : undefined}
+                        type="button"
+                        role="radio"
+                        aria-checked={current === stars}
+                        aria-label={t(':count of :max stars', { count: stars, max })}
+                        disabled={disabled}
+                        onMouseEnter={() => setHovered(stars)}
+                        onClick={() => onChange(current === stars ? null : stars)}
+                        className="rounded p-0.5 focus-visible:outline-2 focus-visible:outline-(--tram-primary-600)"
+                    >
+                        <Star filled={stars <= shown} className="size-6" />
+                    </button>
+                );
+            })}
+        </div>
+    );
+}
+
+function StarRatingColumn({ value, props }: CustomColumnProps) {
+    return <Stars value={value} max={maxOf(props)} />;
+}
+
+function StarRatingEntry({ value, props }: CustomEntryProps) {
+    return <Stars value={value} max={maxOf(props)} />;
+}
+
+function StoreStatus() {
+    const t = useT();
+    return (
+        <span className="hidden items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 ring-1 ring-emerald-600/20 sm:inline-flex">
+            <span className="size-1.5 rounded-full bg-emerald-500" />
+            {t('Store open')}
+        </span>
+    );
+}
+
+function Announcement({ props }: HookComponentProps) {
+    const t = useT();
+    const [open, setOpen] = useState(true);
+    if (!open || typeof props.message !== 'string') return null;
+    return (
+        <div className="flex items-center gap-3 rounded-xl bg-(--tram-primary-50) px-4 py-3 text-sm text-(--tram-primary-700) ring-1 ring-(--tram-primary-600)/20">
+            <p className="flex-1">{t(props.message)}</p>
+            <button type="button" onClick={() => setOpen(false)} className="font-medium hover:underline">
+                {t('Dismiss')}
+            </button>
+        </div>
+    );
+}

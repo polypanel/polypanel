@@ -1,6 +1,8 @@
 use laravel::db::{Values, col};
 use tram::prelude::*;
 
+use crate::plugins::store_tools::StarRating;
+
 pub struct ProductResource;
 
 const CHANNELS: [(&str, &str); 3] = [
@@ -56,6 +58,7 @@ impl Resource for ProductResource {
                     Textarea::make("description").column_span_full(),
                     ColorPicker::make("color"),
                     TagsInput::make("tags").max_items(10),
+                    StarRating::make("rating"),
                 ]),
             Grid::make(1).column_span(1).schema([
                 Section::make("Pricing").schema([
@@ -137,6 +140,7 @@ impl Resource for ProductResource {
                 TextEntry::make("status").colors([("draft", "gray"), ("published", "success"), ("archived", "danger")]),
                 ColorEntry::make("color").copyable(),
                 TextEntry::make("tags").list(),
+                StarRating::entry("rating"),
                 TextEntry::make("description").column_span_full(),
             ]),
             Section::make("Pricing").column_span(1).schema([
@@ -186,6 +190,7 @@ impl Resource for ProductResource {
                     .numeric(0)
                     .sortable()
                     .summarize(Summary::sum().label("Total")),
+                StarRating::column("rating").sortable().toggleable(),
                 TextColumn::make("status")
                     .colors([("draft", "gray"), ("published", "success"), ("archived", "danger")])
                     .sortable(),

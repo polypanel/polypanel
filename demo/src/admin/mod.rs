@@ -7,6 +7,8 @@ mod reports;
 use laravel::db::col;
 use tram::prelude::*;
 
+use crate::plugins::store_tools::StoreToolsPlugin;
+
 pub use categories::CategoryResource;
 pub use customers::CustomerResource;
 pub use products::ProductResource;
@@ -32,6 +34,7 @@ pub fn panel() -> Panel {
                 .open_in_new_tab(),
         )
         .navigation_groups(["Shop", "Insights"])
+        .plugin(StoreToolsPlugin::make().announcement("Free shipping on every order this week."))
         .widgets([
             Stat::count("Products", "products")
                 .icon("shopping-bag")

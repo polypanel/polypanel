@@ -3,6 +3,7 @@ mod app;
 mod config;
 pub mod http;
 pub mod models;
+pub mod plugins;
 pub mod routes;
 #[path = "../database/seeders/mod.rs"]
 pub mod seeders;

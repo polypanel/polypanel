@@ -59,6 +59,13 @@ pub async fn database() -> laravel::Result<()> {
             .await?;
     }
 
+    for (sku, rating) in [("KB-001", 5), ("MS-002", 4), ("MN-003", 4), ("MS-005", 3)] {
+        db::table("products")
+            .filter(db::col("sku").eq(sku))
+            .update(values! { rating: rating })
+            .await?;
+    }
+
     // Customers who signed up over the last two weeks, for the dashboard's trend chart.
     for (name, email, country, days_ago) in [
         ("Ahmed Hassan", "ahmed@example.com", "EG", 12),

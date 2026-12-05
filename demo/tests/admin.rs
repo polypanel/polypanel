@@ -1317,3 +1317,70 @@ async fn relation_managers_list_create_edit_and_delete_related_records(app: Appl
     app.assert_database_missing("products", json!({ "sku": "KB-006" }))
         .await;
 }
+
+#[laravel::test]
+async fn plugins_bring_render_hooks_and_custom_fields(app: Application) {
+    let admin = admin().await;
+
+    // The store tools plugin's top bar badge shows everywhere, its announcement on the dashboard.
+    let page = app.get("/admin").acting_as(&admin).await;
+    let hooks = page.assert_inertia().prop("panel.hooks").cloned().unwrap();
+    assert_eq!(hooks["topbar.end"][0]["component"], "store-status");
+    assert_eq!(hooks["content.start"][0]["component"], "announcement");
+    assert_eq!(
+        hooks["content.start"][0]["props"]["message"],
+        "Free shipping on every order this week."
+    );
+    let page = app.get("/admin/products").acting_as(&admin).await;
+    let inertia = page.assert_inertia();
+    let hooks = inertia.prop("panel.hooks").cloned().unwrap();
+    assert_eq!(hooks["topbar.end"][0]["component"], "store-status");
+    assert!(hooks.get("content.start").is_none());
+
+    // Its star rating renders through the registered component, in the table and the form.
+    let columns = inertia.prop("table.columns").cloned().unwrap();
+    let rating = columns
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|column| column["name"] == "rating")
+        .unwrap();
+    assert_eq!(
+        rating["format"],
+        json!({ "type": "custom", "component": "star-rating" })
+    );
+    assert_eq!(rating["props"], json!({ "max": 5 }));
+
+    let page = app.get("/admin/products/create").acting_as(&admin).await;
+    let fields = page.assert_inertia().prop("form.fields.0.schema").cloned().unwrap();
+    let field = fields
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|field| field["name"] == "rating")
+        .unwrap();
+    assert_eq!(field["kind"], "custom");
+    assert_eq!(field["component"], "star-rating");
+
+    // The value is validated by the field's rules, and saved as a number.
+    let product = json!({ "name": "Desk Lamp", "sku": "LP-010", "price": 30, "stock": 2, "status": "draft", "channels": ["web"] });
+    let mut invalid = product.clone();
+    invalid["rating"] = json!(9);
+    app.post("/admin/products")
+        .acting_as(&admin)
+        .from("/admin/products/create")
+        .json(invalid)
+        .header("X-Inertia", "true")
+        .header("Accept", INERTIA_ACCEPT)
+        .await
+        .assert_redirect_back_with_errors(&["rating"]);
+    let mut valid = product;
+    valid["rating"] = json!(4);
+    app.post("/admin/products")
+        .acting_as(&admin)
+        .json(valid)
+        .await
+        .assert_redirect_to("/admin/products");
+    app.assert_database_has("products", json!({ "sku": "LP-010", "rating": 4 }))
+        .await;
+}
