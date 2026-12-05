@@ -19,6 +19,7 @@ components.
     and entries for other panels.
 11. [The React package](frontend.md): page files, theme, dark mode, and translations in your own
     components.
+12. [Roadmap](roadmap.md): what Tram still needs to match Filament.
 
 Colors used by badges, stats, charts and actions are one of `primary`, `success`, `warning`,
 `danger`, `info`, and `gray`. Icons are [Heroicons](https://heroicons.com) names, such as

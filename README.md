@@ -342,11 +342,9 @@ relation managers, plugins, and Arabic localization.
 
 ## Roadmap
 
-- File uploads and rich text editing.
-- Many-to-many relation managers: attach and detach through a pivot table.
-- Notifications beyond toasts: a database-backed notifications panel.
-- Live fields inside repeaters and action modals.
-- More languages, and a published npm package for `@tramrs/react`.
+[docs/roadmap.md](docs/roadmap.md) lists what's next, in four phases: file uploads, stronger
+relationships, and complete authentication first, then advanced forms and tables,
+notifications and import, and multi-tenancy.
 
 ## License
 
