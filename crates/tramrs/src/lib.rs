@@ -54,7 +54,8 @@ pub mod prelude {
         Select, Tab, Tabs, TagsInput, TextInput, TextInputExt as _, Textarea, TimePicker, Toggle,
     };
     pub use crate::infolists::{
-        ColorEntry, CustomEntry, Entry, IconEntry, Infolist, KeyValueEntry, RepeatableEntry, TextEntry,
+        ColorEntry, CustomEntry, Entry, FileEntry, IconEntry, ImageEntry, Infolist, KeyValueEntry, RepeatableEntry,
+        TextEntry,
     };
     pub use crate::pages::{CustomPage, NavigationItem, PropsFuture};
     pub use crate::panel::{Panel, PanelBuilder};
@@ -64,7 +65,7 @@ pub mod prelude {
     pub use crate::render_hooks::{HookComponent, RenderHook};
     pub use crate::resource::Resource;
     pub use crate::tables::{
-        Column, CustomColumn, Filter, IconColumn, SelectFilter, Summary, Table, TernaryFilter, TextColumn,
+        Column, CustomColumn, Filter, IconColumn, ImageColumn, SelectFilter, Summary, Table, TernaryFilter, TextColumn,
     };
     pub use crate::widgets::{Chart, ChartType, Stat, TableWidget, Widget};
 }
