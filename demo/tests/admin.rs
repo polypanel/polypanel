@@ -1079,3 +1079,46 @@ async fn the_panel_switches_to_arabic_and_right_to_left(app: Application) {
         .assert_inertia()
         .equals("panel.language.locale", "en");
 }
+
+#[laravel::test]
+async fn hidden_fields_are_neither_required_nor_saved(app: Application) {
+    let admin = admin().await;
+    let product = |on_sale: bool, sale_price: serde_json::Value| {
+        json!({
+            "name": "Desk Lamp",
+            "sku": "DL-001",
+            "price": 30,
+            "stock": 4,
+            "status": "draft",
+            "published_at": "2026-12-01",
+            "variants": [{ "name": "Black", "on_sale": on_sale, "price": 30, "sale_price": sale_price, "sku": "DL-001-B" }],
+        })
+    };
+
+    // A variant on sale shows its sale price, which is required.
+    app.post("/admin/products")
+        .acting_as(&admin)
+        .from("/admin/products/create")
+        .json(product(true, serde_json::Value::Null))
+        .header("X-Inertia", "true")
+        .header("Accept", INERTIA_ACCEPT)
+        .await
+        .assert_redirect_back_with_errors(&["variants.0.sale_price"]);
+
+    // Off sale, the sale price is hidden: not required, and dropped. A draft has no publish date.
+    app.post("/admin/products")
+        .acting_as(&admin)
+        .json(product(false, json!("12")))
+        .await
+        .assert_redirect_to("/admin/products");
+
+    app.assert_database_has(
+        "products",
+        json!({
+            "sku": "DL-001",
+            "published_at": null,
+            "variants": r#"[{"name":"Black","on_sale":false,"price":30,"sku":"DL-001-B"}]"#,
+        }),
+    )
+    .await;
+}

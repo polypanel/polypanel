@@ -44,6 +44,8 @@ pub const TRANSLATIONS: &[(&str, &str)] = &[
     ("Attributes", "الخصائص"),
     ("Variants", "الأنواع"),
     ("Add variant", "إضافة نوع"),
+    ("On sale", "عليه خصم"),
+    ("Sale Price", "سعر الخصم"),
     ("Notes", "ملاحظات"),
     ("Internal notes", "ملاحظات داخلية"),
     ("Age check", "التحقق من العمر"),

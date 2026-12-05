@@ -68,7 +68,9 @@ impl Resource for ProductResource {
                 ]),
                 Section::make("Publishing").collapsible().schema([
                     Select::make("status").options(STATUSES).required().default("draft"),
-                    DatePicker::make("published_at").label("Publish date"),
+                    DatePicker::make("published_at")
+                        .label("Publish date")
+                        .visible_when("status", "published"),
                     Toggle::make("is_featured")
                         .label("Featured")
                         .helper_text("Show on the storefront's home page."),
@@ -99,6 +101,13 @@ impl Resource for ProductResource {
                         TextInput::make("name").required().max_length(64),
                         TextInput::make("sku").label("SKU").required().max_length(64),
                         TextInput::make("price").numeric().min_value(0.0).prefix("$"),
+                        Toggle::make("on_sale").label("On sale"),
+                        TextInput::make("sale_price")
+                            .numeric()
+                            .required()
+                            .min_value(0.0)
+                            .prefix("$")
+                            .visible_when("on_sale", true),
                     ])]),
                 Tab::make("Attributes")
                     .schema([KeyValue::make("attributes").helper_text("Shown in the product's specification table.")]),

@@ -274,6 +274,7 @@ pub async fn store(panel: Inject<Panel>, Params(slug): Params<String>, request: 
     let form = resource.form(Form::make());
     let mut input: Map<String, Value> = request.parse()?;
     form.validate(&input, resource.model_table(), None).await?;
+    form.clear_hidden(false, &mut input);
 
     let submitted: Vec<String> = input.keys().cloned().collect();
     resource.mutate_before_create(&mut input, &viewer);
@@ -497,6 +498,7 @@ pub async fn update(
     let mut input: Map<String, Value> = request.parse()?;
     form.validate(&input, resource.model_table(), Some(&Value::String(id.clone())))
         .await?;
+    form.clear_hidden(true, &mut input);
 
     let submitted: Vec<String> = input.keys().cloned().collect();
     resource.mutate_before_save(&mut input, &current.0, &viewer);
@@ -774,6 +776,7 @@ pub async fn run_action(
 
     let form = action.form_schema();
     form.validate(&data, resource.model_table(), None).await?;
+    form.clear_hidden(false, &mut data);
     let names: Vec<&str> = form.visible(false).map(|field| field.name()).collect();
     data.retain(|key, _| names.contains(&key.as_str()));
 

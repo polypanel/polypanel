@@ -28,16 +28,20 @@ type ComponentsProps = {
     card?: boolean;
     errors: Record<string, string | undefined>;
     render: (field: Field) => ReactNode;
+    /** Whether a field or layout shows; a form passes one that checks `visibleWhen`. */
+    visible?: (field: Field) => boolean;
 };
+
+const always = () => true;
 
 /**
  * Lays out a form's fields or an infolist's entries in a grid, with sections, fieldsets and tabs.
  * At the top level (`card`), runs of plain fields are wrapped in a card.
  */
-export function Components({ fields, columns, card = false, errors, render }: ComponentsProps) {
+export function Components({ fields: all, columns, card = false, errors, render, visible = always }: ComponentsProps) {
+    const fields = all.filter((field) => field.kind !== 'hidden' && visible(field));
     const groups: { layout: boolean; fields: Field[] }[] = [];
     for (const field of fields) {
-        if (field.kind === 'hidden') continue;
         const layout = isLayout(field);
         const last = groups[groups.length - 1];
         if (card && last && !last.layout && !layout) last.fields.push(field);
@@ -46,9 +50,9 @@ export function Components({ fields, columns, card = false, errors, render }: Co
 
     const grid = (items: Field[]) => (
         <div className={`grid grid-cols-1 gap-6 ${grids[columns] ?? grids[2]}`}>
-            {items.filter((field) => field.kind !== 'hidden').map((field) => (
+            {items.map((field) => (
                 <div key={field.name} className={spanClass(field, columns)}>
-                    {isLayout(field) ? <Layout field={field} errors={errors} render={render} /> : render(field)}
+                    {isLayout(field) ? <Layout field={field} errors={errors} render={render} visible={visible} /> : render(field)}
                 </div>
             ))}
         </div>
@@ -61,7 +65,7 @@ export function Components({ fields, columns, card = false, errors, render }: Co
             {groups.map((group, index) =>
                 group.layout ? (
                     <div key={group.fields[0].name} className={spanClass(group.fields[0], columns)}>
-                        <Layout field={group.fields[0]} errors={errors} render={render} />
+                        <Layout field={group.fields[0]} errors={errors} render={render} visible={visible} />
                     </div>
                 ) : (
                     <div key={`fields-${index}`} className="rounded-xl bg-surface p-6 shadow-sm ring-1 ring-gray-950/5 sm:col-span-full">
@@ -73,13 +77,22 @@ export function Components({ fields, columns, card = false, errors, render }: Co
     );
 }
 
-function Layout({ field, errors, render }: { field: Field; errors: Record<string, string | undefined>; render: (field: Field) => ReactNode }) {
+type LayoutProps = {
+    field: Field;
+    errors: Record<string, string | undefined>;
+    render: (field: Field) => ReactNode;
+    visible: (field: Field) => boolean;
+};
+
+function Layout({ field, errors, render, visible }: LayoutProps) {
     const t = useT();
     const [collapsed, setCollapsed] = useState(field.collapsed);
-    const [active, setActive] = useState(0);
-    const children = field.schema ?? [];
+    const [chosen, setActive] = useState(0);
+    const children = (field.schema ?? []).filter(visible);
+    // When the chosen tab is hidden, show the first one.
+    const active = chosen < children.length ? chosen : 0;
     const columns = field.columns ?? 1;
-    const inner = <Components fields={children} columns={columns} errors={errors} render={render} />;
+    const inner = <Components fields={children} columns={columns} errors={errors} render={render} visible={visible} />;
 
     switch (field.kind) {
         case 'section':
@@ -132,7 +145,7 @@ function Layout({ field, errors, render }: { field: Field; errors: Record<string
                     </nav>
                     {children.map((tab, index) => (
                         <div key={tab.name} role="tabpanel" hidden={index !== active} className="p-6">
-                            <Components fields={tab.schema ?? []} columns={tab.columns ?? 1} errors={errors} render={render} />
+                            <Components fields={tab.schema ?? []} columns={tab.columns ?? 1} errors={errors} render={render} visible={visible} />
                         </div>
                     ))}
                 </div>

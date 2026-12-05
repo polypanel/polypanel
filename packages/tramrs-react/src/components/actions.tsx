@@ -7,6 +7,7 @@ import { Button } from './Button';
 import { emptyValue, FieldInput } from './fields';
 import { useT } from './i18n';
 import { Icon } from './Icon';
+import { shows } from './conditions';
 import { Components } from './Schema';
 import { isColor } from './theme';
 
@@ -239,6 +240,7 @@ function ActionModal({ action, color, endpoint, payload, onClose, onDone }: Moda
                             fields={fields}
                             columns={action.form?.columns ?? 1}
                             errors={errors}
+                            visible={(field) => shows(field, form.data)}
                             render={(field) => (
                                 <FieldInput field={field} value={form.data[field.name]} error={errors[field.name]} errors={errors} onChange={(value) => form.setData(field.name, value as FormValue)} />
                             )}

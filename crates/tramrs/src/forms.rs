@@ -82,6 +82,72 @@ pub(crate) fn options<V: Into<String>, L: Into<String>>(
         .collect()
 }
 
+/// When a field shows, judged from the value of another field in the same form (or the same
+/// repeater item). A hidden field is neither validated nor saved.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Condition {
+    field: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    values: Vec<Value>,
+    filled: bool,
+    negate: bool,
+}
+
+impl Condition {
+    fn new(field: impl Into<String>, values: Vec<Value>, filled: bool, negate: bool) -> Self {
+        Self {
+            field: field.into(),
+            values,
+            filled,
+            negate,
+        }
+    }
+
+    /// Whether the condition holds for `data`.
+    pub fn matches(&self, data: &serde_json::Map<String, Value>) -> bool {
+        let current = data.get(&self.field).unwrap_or(&Value::Null);
+        let holds = if self.filled {
+            is_filled(current)
+        } else {
+            match current {
+                // A checkbox list matches when any of its checked values does.
+                Value::Array(items) => items
+                    .iter()
+                    .any(|item| self.values.iter().any(|value| same(item, value))),
+                _ => self.values.iter().any(|value| same(current, value)),
+            }
+        };
+        holds != self.negate
+    }
+}
+
+/// Compare values the way a form submits them: `1`, `1.0` and `"1"` are the same.
+fn same(left: &Value, right: &Value) -> bool {
+    fn text(value: &Value) -> String {
+        match value {
+            Value::Null => String::new(),
+            Value::String(text) => text.clone(),
+            Value::Number(number) => match number.as_f64() {
+                Some(float) if float.fract() == 0.0 && float.abs() < 1e15 => format!("{}", float as i64),
+                _ => number.to_string(),
+            },
+            other => other.to_string(),
+        }
+    }
+    text(left) == text(right)
+}
+
+fn is_filled(value: &Value) -> bool {
+    match value {
+        Value::Null | Value::Bool(false) => false,
+        Value::String(text) => !text.trim().is_empty(),
+        Value::Array(items) => !items.is_empty(),
+        Value::Object(map) => !map.is_empty(),
+        _ => true,
+    }
+}
+
 /// A form field. Build one with [`TextInput`], [`Textarea`], [`Select`], [`Toggle`], or
 /// [`DatePicker`], then chain modifiers such as [`required`](Self::required).
 #[derive(Clone, Debug, Serialize)]
@@ -137,6 +203,8 @@ pub struct Field {
     add_action_label: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) entry: Option<EntrySpec>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    visible_when: Option<Condition>,
     #[serde(skip)]
     pub(crate) children: Vec<Field>,
     #[serde(skip)]
@@ -180,6 +248,7 @@ impl Field {
             max_items: None,
             add_action_label: None,
             entry: None,
+            visible_when: None,
             children: Vec::new(),
             dehydrated: true,
             unique: false,
@@ -302,6 +371,49 @@ impl Field {
         self
     }
 
+    /// Show the field (or layout) only while `field` has `value`, as
+    /// `.visible_when("status", "published")`. While hidden it isn't validated or saved, so a
+    /// required field is only required when it shows. A checkbox list matches when `value` is
+    /// checked.
+    #[must_use]
+    pub fn visible_when(mut self, field: impl Into<String>, value: impl Into<Value>) -> Self {
+        self.visible_when = Some(Condition::new(field, vec![value.into()], false, false));
+        self
+    }
+
+    /// Show the field only while `field` has one of `values`.
+    #[must_use]
+    pub fn visible_when_in<V: Into<Value>>(
+        mut self,
+        field: impl Into<String>,
+        values: impl IntoIterator<Item = V>,
+    ) -> Self {
+        let values = values.into_iter().map(Into::into).collect();
+        self.visible_when = Some(Condition::new(field, values, false, false));
+        self
+    }
+
+    /// Show the field only while `field` is filled in: not blank, not unchecked, not empty.
+    #[must_use]
+    pub fn visible_when_filled(mut self, field: impl Into<String>) -> Self {
+        self.visible_when = Some(Condition::new(field, Vec::new(), true, false));
+        self
+    }
+
+    /// Hide the field while `field` has `value`.
+    #[must_use]
+    pub fn hidden_when(mut self, field: impl Into<String>, value: impl Into<Value>) -> Self {
+        self.visible_when = Some(Condition::new(field, vec![value.into()], false, true));
+        self
+    }
+
+    /// Whether the field shows for `data`.
+    pub(crate) fn shows_for(&self, data: &serde_json::Map<String, Value>) -> bool {
+        self.visible_when
+            .as_ref()
+            .is_none_or(|condition| condition.matches(data))
+    }
+
     /// Leave the field out of the edit form, as for a password that is only set on create.
     #[must_use]
     pub fn hidden_on_edit(mut self) -> Self {
@@ -384,13 +496,21 @@ impl Field {
         self
     }
 
-    pub(crate) fn collect_leaves<'a>(&'a self, editing: bool, leaves: &mut Vec<&'a Field>) {
+    pub(crate) fn collect_leaves<'a>(
+        &'a self,
+        editing: bool,
+        data: Option<&serde_json::Map<String, Value>>,
+        leaves: &mut Vec<&'a Field>,
+    ) {
         if editing && self.hidden_on_edit {
+            return;
+        }
+        if data.is_some_and(|data| !self.shows_for(data)) {
             return;
         }
         if self.kind.is_layout() {
             for child in &self.children {
-                child.collect_leaves(editing, leaves);
+                child.collect_leaves(editing, data, leaves);
             }
         } else {
             leaves.push(self);
@@ -847,11 +967,40 @@ impl Form {
     }
 
     pub(crate) fn visible(&self, editing: bool) -> std::vec::IntoIter<&Field> {
+        self.leaves(editing, None)
+    }
+
+    /// The fields that show for `data`: those whose conditions (and their layouts') hold.
+    pub(crate) fn active(&self, editing: bool, data: &serde_json::Map<String, Value>) -> std::vec::IntoIter<&Field> {
+        self.leaves(editing, Some(data))
+    }
+
+    fn leaves(&self, editing: bool, data: Option<&serde_json::Map<String, Value>>) -> std::vec::IntoIter<&Field> {
         let mut leaves = Vec::new();
         for field in &self.fields {
-            field.collect_leaves(editing, &mut leaves);
+            field.collect_leaves(editing, data, &mut leaves);
         }
         leaves.into_iter()
+    }
+
+    /// Remove the values of fields hidden by their conditions from `data`, inside repeater items
+    /// too, so they are left as they are on edit and get their defaults on create.
+    pub(crate) fn clear_hidden(&self, editing: bool, data: &mut serde_json::Map<String, Value>) {
+        let active: Vec<String> = self.active(editing, data).map(|field| field.name.clone()).collect();
+        for field in self.visible(editing) {
+            if !active.contains(&field.name) {
+                data.remove(&field.name);
+            } else if field.kind == FieldKind::Repeater
+                && let Some(Value::Array(items)) = data.get_mut(&field.name)
+            {
+                let item_form = Form::make().schema(field.children.clone());
+                for item in items {
+                    if let Value::Object(item) = item {
+                        item_form.clear_hidden(false, item);
+                    }
+                }
+            }
+        }
     }
 
     pub(crate) async fn to_json(&self, editing: bool) -> laravel::Result<Value> {
@@ -869,9 +1018,10 @@ impl Form {
         Ok(json!({ "columns": self.columns, "fields": fields }))
     }
 
-    pub(crate) fn rules(&self, table: &str, editing: Option<&Value>) -> Rules {
+    /// The rules of the fields that show for `data`.
+    pub(crate) fn rules(&self, table: &str, editing: Option<&Value>, data: &serde_json::Map<String, Value>) -> Rules {
         let mut rules = Rules::new();
-        for field in self.visible(editing.is_some()).filter(|field| field.dehydrated) {
+        for field in self.active(editing.is_some(), data).filter(|field| field.dehydrated) {
             rules = rules
                 .field(field.name.clone(), field.rules(table, editing))
                 .label(field.name.clone(), field.resolved_label().to_lowercase());
@@ -901,21 +1051,24 @@ impl Form {
         editing: Option<&Value>,
     ) -> laravel::Result<()> {
         let mut invalid = InvalidInput::new();
-        collect(self.rules(table, editing).validate(input).await, "", &mut invalid)?;
+        collect(
+            self.rules(table, editing, input).validate(input).await,
+            "",
+            &mut invalid,
+        )?;
 
         for repeater in self
-            .visible(editing.is_some())
+            .active(editing.is_some(), input)
             .filter(|field| field.kind == FieldKind::Repeater)
         {
             let Some(Value::Array(items)) = input.get(&repeater.name) else {
                 continue;
             };
             let item_form = Form::make().schema(repeater.children.clone());
-            let rules = item_form.rules(table, None);
             for (index, item) in items.iter().enumerate() {
                 let Value::Object(item) = item else { continue };
                 collect(
-                    rules.validate(item).await,
+                    item_form.rules(table, None, item).validate(item).await,
                     &format!("{}.{index}.", repeater.name),
                     &mut invalid,
                 )?;
@@ -942,5 +1095,91 @@ fn collect(result: Result<(), ValidationError>, prefix: &str, into: &mut Invalid
             Ok(())
         }
         Err(ValidationError::Failed(error)) => Err(error),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Map, Value, json};
+
+    use super::*;
+
+    fn data(value: Value) -> Map<String, Value> {
+        match value {
+            Value::Object(map) => map,
+            _ => unreachable!(),
+        }
+    }
+
+    #[test]
+    fn conditions_compare_values_as_forms_submit_them() {
+        let published = Condition::new("status", vec![json!("published")], false, false);
+        assert!(published.matches(&data(json!({ "status": "published" }))));
+        assert!(!published.matches(&data(json!({ "status": "draft" }))));
+        assert!(!published.matches(&data(json!({}))));
+
+        let category = Condition::new("category_id", vec![json!(2)], false, false);
+        assert!(category.matches(&data(json!({ "category_id": "2" }))));
+        assert!(category.matches(&data(json!({ "category_id": 2.0 }))));
+
+        let retail = Condition::new("channels", vec![json!("retail")], false, false);
+        assert!(retail.matches(&data(json!({ "channels": ["web", "retail"] }))));
+        assert!(!retail.matches(&data(json!({ "channels": ["web"] }))));
+
+        let filled = Condition::new("company", Vec::new(), true, false);
+        assert!(filled.matches(&data(json!({ "company": "Acme" }))));
+        assert!(!filled.matches(&data(json!({ "company": "  " }))));
+        assert!(!filled.matches(&data(json!({ "company": false }))));
+
+        let not_archived = Condition::new("status", vec![json!("archived")], false, true);
+        assert!(not_archived.matches(&data(json!({ "status": "draft" }))));
+        assert!(!not_archived.matches(&data(json!({ "status": "archived" }))));
+    }
+
+    #[test]
+    fn hidden_fields_and_layouts_are_left_out() {
+        let form = Form::make().schema([
+            Select::make("status").options([("draft", "Draft"), ("published", "Published")]),
+            DatePicker::make("published_at")
+                .required()
+                .visible_when("status", "published"),
+            Section::make("Discount")
+                .visible_when_filled("discounted")
+                .schema([TextInput::make("discount").required()]),
+            Toggle::make("discounted"),
+        ]);
+
+        let draft =
+            data(json!({ "status": "draft", "published_at": "2026-01-01", "discount": "5", "discounted": false }));
+        let names: Vec<&str> = form.active(false, &draft).map(|field| field.name()).collect();
+        assert_eq!(names, ["status", "discounted"]);
+
+        let mut cleared = draft.clone();
+        form.clear_hidden(false, &mut cleared);
+        assert_eq!(
+            Value::Object(cleared),
+            json!({ "status": "draft", "discounted": false })
+        );
+
+        let published = data(json!({ "status": "published", "discounted": true }));
+        let names: Vec<&str> = form.active(false, &published).map(|field| field.name()).collect();
+        assert_eq!(names, ["status", "published_at", "discount", "discounted"]);
+    }
+
+    #[test]
+    fn hidden_fields_inside_repeater_items_are_cleared() {
+        let form = Form::make().schema([Repeater::make("variants").schema([
+            Toggle::make("on_sale"),
+            TextInput::make("sale_price").visible_when("on_sale", true),
+        ])]);
+        let mut input = data(json!({ "variants": [
+            { "on_sale": true, "sale_price": "9" },
+            { "on_sale": false, "sale_price": "9" },
+        ] }));
+        form.clear_hidden(false, &mut input);
+        assert_eq!(
+            input["variants"],
+            json!([{ "on_sale": true, "sale_price": "9" }, { "on_sale": false }])
+        );
     }
 }

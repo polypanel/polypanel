@@ -8,6 +8,7 @@ import { Icon } from '../components/Icon';
 import { Emphasis, useLanguage, useT } from '../components/i18n';
 import { Layout } from '../components/Layout';
 import { ConfirmModal } from '../components/Modal';
+import { shows } from '../components/conditions';
 import { Components } from '../components/Schema';
 import type { ActionSchema, FormSchema, PanelProps, RecordData, ResourceProps } from '../types';
 
@@ -72,7 +73,7 @@ export default function ViewRecord({ panel, resource, infolist, record, recordTi
                     {t('This :label is in the trash.', { label: lower(label) })}
                 </div>
             )}
-            <Components fields={infolist.fields} columns={infolist.columns} card errors={{}} render={(field) => <Entry field={field} record={record} />} />
+            <Components fields={infolist.fields} columns={infolist.columns} card errors={{}} visible={(field) => shows(field, record)} render={(field) => <Entry field={field} record={record} />} />
 
             {confirming && (
                 <ConfirmModal

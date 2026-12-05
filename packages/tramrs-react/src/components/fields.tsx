@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from 'react';
 
 import type { Field } from '../types';
+import { shows } from './conditions';
 import { useT } from './i18n';
 import { Icon } from './Icon';
 
@@ -35,8 +36,11 @@ export function emptyValue(field: Field): FieldValue {
     }
 }
 
-function leaves(fields: Field[]): Field[] {
-    return fields.flatMap((field) => (field.schema && field.kind !== 'repeater' ? leaves(field.schema) : [field]));
+/** The value fields inside `fields`, through layouts; with `row`, only those that show for it. */
+function leaves(fields: Field[], row?: Record<string, FieldValue>): Field[] {
+    return fields
+        .filter((field) => !row || shows(field, row))
+        .flatMap((field) => (field.schema && field.kind !== 'repeater' ? leaves(field.schema, row) : [field]));
 }
 
 type FieldProps = {
@@ -487,7 +491,7 @@ function Repeater({ field, value, errors, path, error, onChange }: RepeaterProps
                             )}
                         </div>
                         <div className={`grid grid-cols-1 gap-4 p-4 ${columns >= 2 ? 'sm:grid-cols-2' : ''}`}>
-                            {children
+                            {leaves(field.schema ?? [], row)
                                 .filter((child) => child.kind !== 'hidden')
                                 .map((child) => {
                                     const key = `${path}.${index}.${child.name}`;

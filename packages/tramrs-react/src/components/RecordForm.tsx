@@ -3,6 +3,7 @@ import { type FormEvent, type ReactNode } from 'react';
 
 import type { FormSchema, RecordData } from '../types';
 import { Button, ButtonLink } from './Button';
+import { shows } from './conditions';
 import { FieldInput } from './fields';
 import { useT } from './i18n';
 import { Components } from './Schema';
@@ -38,6 +39,7 @@ export function RecordForm({ schema, record, action, method, submitLabel, cancel
                 fields={schema.fields}
                 columns={schema.columns}
                 card
+                visible={(field) => shows(field, form.data)}
                 render={(field) => (
                     <FieldInput
                         field={field}

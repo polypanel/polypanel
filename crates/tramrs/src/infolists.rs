@@ -363,7 +363,7 @@ impl Infolist {
     pub(crate) fn entries(&self) -> Vec<&Field> {
         let mut entries = Vec::new();
         for component in &self.components {
-            component.collect_leaves(false, &mut entries);
+            component.collect_leaves(false, None, &mut entries);
         }
         entries
     }

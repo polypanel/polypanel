@@ -167,8 +167,12 @@ export type Field = {
     maxItems?: number;
     addActionLabel?: string;
     entry?: EntrySpec;
+    visibleWhen?: Condition;
     schema?: Field[];
 };
+
+/** When a field shows, from another field's value: one of `values`, or `filled`; `negate` flips it. */
+export type Condition = { field: string; values?: unknown[]; filled: boolean; negate: boolean };
 
 export type FormSchema = { columns: number; fields: Field[] };
 
