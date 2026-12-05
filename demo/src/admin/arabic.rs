@@ -9,7 +9,6 @@ pub const TRANSLATIONS: &[(&str, &str)] = &[
     ("Category", "التصنيف"),
     ("Collections", "المجموعات"),
     ("Collection", "المجموعة"),
-    ("The products in this collection.", "المنتجات في هذه المجموعة."),
     ("Customers", "العملاء"),
     ("Customer", "عميل"),
     ("Shop", "المتجر"),

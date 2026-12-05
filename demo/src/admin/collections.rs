@@ -1,4 +1,8 @@
+use std::sync::Arc;
+
 use tram::prelude::*;
+
+use crate::admin::categories::ProductsRelationManager;
 
 /// Hand-picked groups of products, such as a sale: many-to-many with products.
 pub struct CollectionResource;
@@ -29,12 +33,11 @@ impl Resource for CollectionResource {
             TextInput::make("name").required().max_length(120),
             TextInput::make("slug").required().max_length(120).unique(),
             Textarea::make("description").column_span_full(),
-            Select::make("products")
-                .relationship("products", "name")
-                .pivot("collection_product")
-                .helper_text("The products in this collection.")
-                .column_span_full(),
         ])
+    }
+
+    fn relation_managers(&self) -> Vec<Arc<dyn RelationManager>> {
+        vec![Arc::new(CollectionProductsRelationManager)]
     }
 
     fn table(&self, table: Table) -> Table {
@@ -45,5 +48,36 @@ impl Resource for CollectionResource {
                 TextColumn::make("created_at").label("Created").date().sortable(),
             ])
             .default_sort("name", false)
+    }
+}
+
+/// The collection's products, through the `collection_product` pivot: attach existing products,
+/// detach them, or create new ones in the collection. The form and table are the category's.
+pub struct CollectionProductsRelationManager;
+
+impl RelationManager for CollectionProductsRelationManager {
+    fn relationship(&self) -> &str {
+        "products"
+    }
+
+    fn related_table(&self) -> &str {
+        "products"
+    }
+
+    fn pivot_table(&self) -> Option<&str> {
+        Some("collection_product")
+    }
+
+    /// The pivot's column that points to the collection.
+    fn foreign_key(&self) -> &str {
+        "collection_id"
+    }
+
+    fn form(&self, form: Form) -> Form {
+        ProductsRelationManager.form(form)
+    }
+
+    fn table(&self, table: Table) -> Table {
+        ProductsRelationManager.table(table)
     }
 }

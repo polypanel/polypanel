@@ -1625,37 +1625,117 @@ async fn many_to_many_selects_save_through_the_pivot_table(app: Application) {
         .await;
 
     // The other side of the relationship sees the change.
-    let page = app
-        .get(format!("/admin/collections/{clearance}/edit"))
+    let listed = app
+        .get(format!("/admin/collections/{clearance}/relations/products"))
         .acting_as(&admin)
-        .await;
-    let products = page.assert_inertia().prop("record.products").cloned().unwrap();
-    assert_eq!(products.as_array().unwrap().len(), 2);
-    let view = app
-        .get(format!("/admin/collections/{clearance}"))
-        .acting_as(&admin)
-        .await;
-    assert_eq!(
-        view.assert_inertia()
-            .prop("record.products")
-            .cloned()
-            .unwrap()
-            .as_array()
-            .unwrap()
-            .len(),
-        2
-    );
+        .await
+        .json();
+    assert_eq!(listed["records"]["total"], 2);
+    assert_eq!(listed["records"]["data"][0]["_can"]["detach"], true);
+}
 
-    // Creating saves pivot rows for the new record.
+#[laravel::test]
+async fn many_to_many_relation_managers_attach_and_detach(app: Application) {
+    let admin = admin().await;
     app.post("/admin/collections")
         .acting_as(&admin)
-        .json(json!({ "name": "New in", "slug": "new-in", "products": [1, 2] }))
+        .json(json!({ "name": "New in", "slug": "new-in" }))
         .await
         .assert_redirect_to("/admin/collections");
-    let new_in = collection("new-in").await;
+    let new_in = laravel::db::table("collections")
+        .filter(laravel::db::col("slug").eq("new-in"))
+        .value::<i64>("id")
+        .await
+        .unwrap()
+        .unwrap();
+    let url = format!("/admin/collections/{new_in}/relations/products");
+
+    let page = app
+        .get(format!("/admin/collections/{new_in}/edit"))
+        .acting_as(&admin)
+        .await;
+    page.assert_inertia()
+        .equals("relationManagers.0.pivot", true)
+        .equals("relationManagers.0.canAttach", true);
+    let empty = app.get(&url).acting_as(&admin).await.json();
+    assert_eq!(empty["records"]["total"], 0);
+
+    // Every product can be attached at first; searching narrows them.
+    let all = app.get(format!("{url}/attachable")).acting_as(&admin).await.json();
+    assert_eq!(all["options"].as_array().unwrap().len(), 5);
+    let mice = app
+        .get(format!("{url}/attachable?search=mouse"))
+        .acting_as(&admin)
+        .await
+        .json();
+    assert_eq!(mice["options"].as_array().unwrap().len(), 2);
+
+    app.post(format!("{url}/attach"))
+        .acting_as(&admin)
+        .json(json!({ "records": [1, "2"] }))
+        .await
+        .assert_redirect();
     app.assert_database_has(
         "collection_product",
         json!({ "collection_id": new_in, "product_id": 2 }),
     )
     .await;
+    // Attaching again adds no second row.
+    app.post(format!("{url}/attach"))
+        .acting_as(&admin)
+        .json(json!({ "records": [1] }))
+        .await
+        .assert_redirect();
+    assert_eq!(app.get(&url).acting_as(&admin).await.json()["records"]["total"], 2);
+    let rest = app.get(format!("{url}/attachable")).acting_as(&admin).await.json();
+    assert_eq!(rest["options"].as_array().unwrap().len(), 3);
+    app.post(format!("{url}/attach"))
+        .acting_as(&admin)
+        .header("Accept", "application/json")
+        .json(json!({ "records": [] }))
+        .await
+        .assert_status(422);
+
+    // Detaching unlinks the product and keeps it.
+    app.post(format!("{url}/detach"))
+        .acting_as(&admin)
+        .json(json!({ "records": [2] }))
+        .await
+        .assert_redirect();
+    app.assert_database_missing(
+        "collection_product",
+        json!({ "collection_id": new_in, "product_id": 2 }),
+    )
+    .await;
+    app.assert_database_has("products", json!({ "id": 2 })).await;
+    // A product outside the collection can't be detached from it.
+    app.post(format!("{url}/detach"))
+        .acting_as(&admin)
+        .json(json!({ "records": [3] }))
+        .await
+        .assert_not_found();
+
+    // A product created here joins the collection.
+    app.post(&url)
+        .acting_as(&admin)
+        .json(json!({ "name": "Webcam", "sku": "WC-1", "price": 59, "stock": 3, "status": "draft" }))
+        .await
+        .assert_redirect();
+    let webcam = laravel::db::table("products")
+        .filter(laravel::db::col("sku").eq("WC-1"))
+        .value::<i64>("id")
+        .await
+        .unwrap()
+        .unwrap();
+    app.assert_database_has(
+        "collection_product",
+        json!({ "collection_id": new_in, "product_id": webcam }),
+    )
+    .await;
+
+    // A has-many relation manager has no pivot to attach through.
+    app.get("/admin/categories/1/relations/products/attachable")
+        .acting_as(&admin)
+        .await
+        .assert_not_found();
 }

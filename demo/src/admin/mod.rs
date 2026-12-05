@@ -1,5 +1,5 @@
 mod arabic;
-mod categories;
+pub(crate) mod categories;
 mod collections;
 mod customers;
 mod products;
