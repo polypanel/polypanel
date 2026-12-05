@@ -59,6 +59,8 @@ export type ColumnFormat =
     | { type: 'date_time' }
     | { type: 'money'; currency: string }
     | { type: 'number'; decimals: number }
+    /** The file's image, from the record's `_files`; `size` is its height in pixels. */
+    | { type: 'image'; circular: boolean; size: number }
     /** Drawn by a component registered with `registerColumn` (or a plugin's `columns`). */
     | { type: 'custom'; component: string };
 
@@ -143,7 +145,9 @@ export type EntryFormat =
     | { type: 'markdown' }
     | { type: 'list' }
     | { type: 'key_value' }
-    | { type: 'repeatable' };
+    | { type: 'repeatable' }
+    /** Links to the files, from the record's `_files`. */
+    | { type: 'files' };
 
 export type EntrySpec = { format: EntryFormat; placeholder?: string; copyable: boolean; limit?: number; props?: Record<string, unknown> };
 

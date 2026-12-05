@@ -8,8 +8,58 @@ function truncate(text: string, limit?: number): string {
     return limit && text.length > limit ? `${text.slice(0, limit)}…` : text;
 }
 
-export function CellValue({ column, value }: { column: Column; value: unknown }) {
+/** The paths a file value holds: one path, a list, or that list as JSON text. */
+export function filePaths(value: unknown): string[] {
+    if (Array.isArray(value)) return value.filter((item): item is string => typeof item === 'string' && item !== '');
+    if (typeof value !== 'string' || value === '') return [];
+    if (value.trimStart().startsWith('[')) {
+        try {
+            return filePaths(JSON.parse(value));
+        } catch {
+            return [];
+        }
+    }
+    return [value];
+}
+
+/** The URL of each file a record holds, by path: its `_files`. */
+export function fileUrls(record: RecordData | undefined): Record<string, string> {
+    const files = record?._files;
+    return files && typeof files === 'object' ? (files as Record<string, string>) : {};
+}
+
+/** The images at `paths`, overlapping when there are several. */
+export function Images({ paths, files, size, circular }: { paths: string[]; files: Record<string, string>; size: number; circular: boolean }) {
+    const shown = paths.filter((path) => files[path]);
+    if (shown.length === 0) return <span className="text-gray-400">—</span>;
+    return (
+        <span className="flex -space-x-2 rtl:space-x-reverse">
+            {shown.slice(0, 4).map((path) => (
+                <img
+                    key={path}
+                    src={files[path]}
+                    alt=""
+                    loading="lazy"
+                    style={{ height: size, width: size }}
+                    className={`object-cover ring-2 ring-surface ${circular ? 'rounded-full' : 'rounded-md'}`}
+                />
+            ))}
+            {shown.length > 4 && (
+                <span style={{ height: size, width: size }} className={`flex items-center justify-center bg-gray-100 text-xs font-medium text-gray-600 ring-2 ring-surface ${circular ? 'rounded-full' : 'rounded-md'}`}>
+                    +{shown.length - 4}
+                </span>
+            )}
+        </span>
+    );
+}
+
+/** `record` supplies the URLs of an image column's files. */
+export function CellValue({ column, value, record }: { column: Column; value: unknown; record?: RecordData }) {
     const { format } = column;
+
+    if (format.type === 'image') {
+        return <Images paths={filePaths(value)} files={fileUrls(record)} size={format.size} circular={format.circular} />;
+    }
 
     if (format.type === 'custom') {
         const Custom = registry.column(format.component);

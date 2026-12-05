@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { registry } from '../registry';
 import type { Column, Field, RecordData } from '../types';
 import { Markdown } from './fields';
-import { CellValue, get } from './format';
+import { CellValue, filePaths, fileUrls, get, Images } from './format';
 import { useT } from './i18n';
 import { Icon } from './Icon';
 
@@ -57,6 +57,27 @@ function EntryValue({ field, value, record }: { field: Field; value: unknown; re
         }
         case 'markdown':
             return <Markdown source={String(value)} />;
+        case 'image':
+            return <Images paths={filePaths(value)} files={fileUrls(record)} size={format.size} circular={format.circular} />;
+        case 'files': {
+            const files = fileUrls(record);
+            return (
+                <ul className="space-y-1">
+                    {filePaths(value).map((path) => (
+                        <li key={path} className="flex items-center gap-2">
+                            <Icon name="document-text" className="size-4 shrink-0 text-gray-400" />
+                            {files[path] ? (
+                                <a href={files[path]} target="_blank" rel="noreferrer" className="truncate text-(--tram-primary-600) hover:underline">
+                                    {path.split('/').pop()}
+                                </a>
+                            ) : (
+                                <span className="truncate">{path.split('/').pop()}</span>
+                            )}
+                        </li>
+                    ))}
+                </ul>
+            );
+        }
         case 'list': {
             const items = Array.isArray(value) ? value : [value];
             return (

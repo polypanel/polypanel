@@ -259,7 +259,7 @@ function RelationManager({ manager, readOnly }: { manager: RelationManagerSchema
                                     {table.columns.map((column) => (
                                         <td key={column.name} className="px-4 py-3 whitespace-nowrap text-gray-700">
                                             <div className="text-gray-950">
-                                                <CellValue column={column} value={get(record, column.name)} />
+                                                <CellValue column={column} value={get(record, column.name)} record={record} />
                                             </div>
                                             {column.description && <div className="text-xs text-gray-500">{String(get(record, column.description) ?? '')}</div>}
                                         </td>
