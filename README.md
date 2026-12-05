@@ -8,8 +8,22 @@ Declare a resource's **form** and **table** in Rust with a fluent API you alread
 
 ![List page](docs/screenshots/list.png)
 
-> **Status:** early (`0.1`). The core loop (panel, resources, forms, tables, filters, validation,
-> dashboard stats) works and is tested. See the [roadmap](#roadmap) for what's next.
+> **Status:** `0.1`. Panels, resources, forms, tables, view pages, actions, authorization, soft
+> deletes, dashboard widgets, global search, custom pages, generators, dark mode, and Arabic with
+> right-to-left layouts all work and are tested. See the [roadmap](#roadmap) for what's next.
+
+| | |
+| --- | --- |
+| ![Dashboard](docs/screenshots/dashboard.png) | ![View page](docs/screenshots/view.png) |
+| ![Dark mode](docs/screenshots/dark.png) | ![Arabic](docs/screenshots/rtl.png) |
+
+## Documentation
+
+Read the [guides](docs/README.md): [getting started](docs/getting-started.md),
+[panels](docs/panels.md), [resources](docs/resources.md), [forms](docs/forms.md),
+[tables](docs/tables.md), [view pages](docs/infolists.md), [actions](docs/actions.md),
+[dashboard](docs/dashboard.md), [custom pages](docs/custom-pages.md), and
+[the React package](docs/frontend.md).
 
 ## Why not Filament itself?
 
@@ -316,10 +330,10 @@ login, soft deletes, dashboard widgets, global search, table extras, custom page
 
 ## Roadmap
 
-- Relationships: `Select::make("category_id").relationship("categories", "name")` and related
-  columns.
-- File uploads and rich text.
-- A published npm package.
+- File uploads and rich text editing.
+- Has-many relation managers on edit pages.
+- Notifications beyond toasts: a database-backed notifications panel.
+- More languages, and a published npm package for `@frs/react`.
 
 ## License
 
