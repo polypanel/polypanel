@@ -15,7 +15,9 @@ components.
 7. [Actions](actions.md): record, bulk, and header actions with confirmation and modal forms.
 8. [Dashboard](dashboard.md): stats, charts, and table widgets.
 9. [Custom pages](custom-pages.md): your own React pages inside the panel.
-10. [The React package](frontend.md): page files, theme, dark mode, and translations in your own
+10. [Plugins](plugins.md): package resources, pages, render hooks, and custom fields, columns,
+    and entries for other panels.
+11. [The React package](frontend.md): page files, theme, dark mode, and translations in your own
     components.
 
 Colors used by badges, stats, charts and actions are one of `primary`, `success`, `warning`,

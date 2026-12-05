@@ -223,6 +223,10 @@ you pass `--force`. Without the service provider, add the commands with
 - **Lifecycle hooks**: `mutate_before_create` and `mutate_before_save` change the validated input
   (keys they add are saved too), and `after_create`, `after_save`, `before_delete`, `after_delete`,
   and `after_restore` run async code with the record.
+- **Plugins**: a `Plugin` adds its resources, pages, widgets, translations, and render hooks with
+  `Panel::make().plugin(..)`. `CustomField`, `CustomColumn`, and `CustomEntry` render React
+  components a plugin registers with `registerPlugin`, and render hooks place components in the
+  sidebar, top bar, page content, and login page.
 - **Custom pages and navigation**: a `CustomPage` (slug, title, Inertia component, async props,
   and `can_access`) is served at `/{panel}/{slug}` inside the panel's layout and navigation.
   `NavigationItem::make("Storefront", "/").open_in_new_tab()` adds links, and
@@ -334,7 +338,7 @@ npm run types:check --workspace demo
 The demo's HTTP tests (`demo/tests/admin.rs`) cover the dashboard, searching, sorting, filtering,
 validation, creating, editing, deleting, bulk deleting, view pages, actions, policies, hooks,
 login, soft deletes, dashboard widgets, global search, table extras, custom pages, reactive fields,
-relation managers, and Arabic localization.
+relation managers, plugins, and Arabic localization.
 
 ## Roadmap
 
