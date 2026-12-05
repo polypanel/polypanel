@@ -869,3 +869,37 @@ async fn global_search_finds_records_across_resources(app: Application) {
         .await
         .assert_status(401);
 }
+
+#[laravel::test]
+async fn tables_export_csv(app: Application) {
+    let admin = admin().await;
+    let response = app
+        .get("/admin/products/export?sort=name&filters[status]=published")
+        .acting_as(&admin)
+        .await;
+    response.assert_ok();
+    assert!(response.header("content-type").unwrap().starts_with("text/csv"));
+    assert!(response.header("content-disposition").unwrap().contains(".csv"));
+    let body = response.text();
+    let lines: Vec<&str> = body.lines().collect();
+    assert_eq!(lines.len(), 4, "{body}");
+    assert!(lines[0].starts_with("Name,Category,"), "{body}");
+    assert!(lines[1].starts_with("Gaming Mouse,Mice,"), "{body}");
+
+    // Only the selected rows.
+    let page = app.get("/admin/products?search=monitor").acting_as(&admin).await;
+    let id = page.assert_inertia().prop("records.data.0.id").cloned().unwrap();
+    let body = app
+        .get(format!("/admin/products/export?ids={id}"))
+        .acting_as(&admin)
+        .await
+        .text();
+    assert_eq!(body.lines().count(), 2);
+    assert!(body.contains("4K Monitor"));
+
+    // Tables that aren't exportable answer 403.
+    app.get("/admin/categories/export")
+        .acting_as(&admin)
+        .await
+        .assert_status(403);
+}

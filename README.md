@@ -130,7 +130,8 @@ Application::configure().with_providers(|providers| {
   its form, with option labels in place of stored values.
 - **Tables**: searchable and sortable columns (against an allowlist), text, badge, boolean, date,
   money and number formats, descriptions under a value, toggleable columns, select and ternary
-  filters, per-page options, and pagination.
+  filters, per-page options, and pagination. `.exportable()` adds a CSV download of the filtered
+  rows or the selected ones (fields that look like spreadsheet formulas are defused).
 - **Actions**: custom record actions (in each row's menu and on the view page), bulk actions, and
   header actions, each running an async Rust closure. An action can ask for confirmation, collect
   validated input in a modal form, and hide itself per record:

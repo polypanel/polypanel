@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use laravel::db::{Value as DbValue, col};
+use laravel::http::Download;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::{Map, Value, json};
@@ -28,6 +29,9 @@ pub struct ListQuery {
     per_page: Option<u64>,
     #[default]
     filters: HashMap<String, String>,
+    /// Comma-separated keys of the selected rows, for an export of only those.
+    #[serde(skip_serializing)]
+    ids: Option<String>,
 }
 
 #[laravel::input]
@@ -821,4 +825,106 @@ pub async fn global_search(
         }
     }
     Ok(Json(json!({ "results": groups })))
+}
+
+/// `GET /{panel}/{resource}/export`: the list's rows as CSV, with the list's search, filters, and
+/// sort, or only the rows in `ids`.
+pub async fn export(
+    panel: Inject<Panel>,
+    Params(slug): Params<String>,
+    Query(query): Query<ListQuery>,
+    request: Request,
+) -> laravel::Result<Download> {
+    let resource = find(&panel, &slug)?;
+    let viewer = panel.viewer(&request).await?;
+    deny(resource.can_view_any(&viewer))?;
+    let table = resource.table(Table::make());
+    deny(table.exportable)?;
+
+    let list = ListRequest {
+        search: &query.search,
+        sort: query
+            .sort
+            .clone()
+            .map(|sort| (sort, query.direction.as_deref() == Some("desc"))),
+        filters: &query.filters,
+    };
+    let (mut builder, _) = query::build(resource.as_ref(), &table, &list);
+    if let Some(ids) = query.ids.as_deref().filter(|ids| !ids.is_empty()) {
+        let keys: Vec<DbValue<'static>> = ids
+            .split(',')
+            .filter(|id| !id.is_empty())
+            .map(record::key_from_str)
+            .collect();
+        let key = format!("{}.{}", resource.model_table(), resource.primary_key());
+        builder = builder.filter(col(key).is_in(keys));
+    }
+    let rows = builder.get::<Record>().await?;
+
+    let mut csv = String::new();
+    let header: Vec<String> = table
+        .columns
+        .iter()
+        .map(|column| csv_field(&column.resolved_label()))
+        .collect();
+    csv.push_str(&header.join(","));
+    csv.push_str("\r\n");
+    for mut record in rows {
+        query::rename(&mut record);
+        let line: Vec<String> = table
+            .columns
+            .iter()
+            .map(|column| {
+                let mut value = record.0.get(column.name.split('.').next().unwrap_or_default());
+                for part in column.name.split('.').skip(1) {
+                    value = value.and_then(|value| value.get(part));
+                }
+                let text = match value {
+                    None | Some(Value::Null) => String::new(),
+                    Some(value) if column.is_boolean() => {
+                        let truthy = matches!(value, Value::Bool(true)) || value.as_i64() == Some(1);
+                        (if truthy { "Yes" } else { "No" }).to_owned()
+                    }
+                    Some(Value::String(text)) => text.clone(),
+                    Some(other) => other.to_string(),
+                };
+                csv_field(&text)
+            })
+            .collect();
+        csv.push_str(&line.join(","));
+        csv.push_str("\r\n");
+    }
+
+    let date = laravel::now().strftime("%Y-%m-%d").to_string();
+    Ok(Download::new(format!("{slug}-{date}.csv"), csv).content_type("text/csv; charset=utf-8"))
+}
+
+/// One CSV field: quoted when it holds a comma, quote, or line break, and with a leading `'` when
+/// it starts like a spreadsheet formula, so opening the file can't run it.
+fn csv_field(text: &str) -> String {
+    let text = if text.starts_with(['=', '+', '-', '@', '\t', '\r']) && text.parse::<f64>().is_err() {
+        format!("'{text}")
+    } else {
+        text.to_owned()
+    };
+    if text.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", text.replace('"', "\"\""))
+    } else {
+        text
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::csv_field;
+
+    #[test]
+    fn csv_fields_are_quoted_and_defused() {
+        assert_eq!(csv_field("plain"), "plain");
+        assert_eq!(csv_field("a,b"), "\"a,b\"");
+        assert_eq!(csv_field("say \"hi\""), "\"say \"\"hi\"\"\"");
+        assert_eq!(csv_field("=SUM(A1)"), "'=SUM(A1)");
+        assert_eq!(csv_field("-12.5"), "-12.5");
+        assert_eq!(csv_field("@cmd"), "'@cmd");
+    }
 }

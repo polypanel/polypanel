@@ -56,6 +56,7 @@ impl Resource for CustomerResource {
 
     fn table(&self, table: Table) -> Table {
         table
+            .exportable()
             .columns([
                 TextColumn::make("name").searchable().sortable().description("email"),
                 TextColumn::make("phone").searchable(),

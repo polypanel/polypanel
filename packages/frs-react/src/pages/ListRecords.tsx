@@ -2,7 +2,7 @@ import { Link, router } from '@inertiajs/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { ActionButton, ActionGroup } from '../components/actions';
-import { Button, ButtonLink } from '../components/Button';
+import { Button, ButtonAnchor, ButtonLink } from '../components/Button';
 import { CellValue, get } from '../components/format';
 import { Icon } from '../components/Icon';
 import { Layout } from '../components/Layout';
@@ -34,7 +34,7 @@ export default function ListRecords({ panel, resource, table, records, query }: 
     const columns = table.columns.filter((column) => !hidden.includes(column.name));
     const activeFilters = Object.values(query.filters).filter(Boolean).length;
     const canBulkDelete = table.bulkDelete && resource.canDelete;
-    const selectable = canBulkDelete || table.bulkActions.length > 0 || resource.softDeletes;
+    const selectable = canBulkDelete || table.bulkActions.length > 0 || resource.softDeletes || table.exportable;
     const pageIds = useMemo(() => records.data.map((record) => record[key]), [records.data, key]);
     const allSelected = pageIds.length > 0 && pageIds.every((id) => selected.includes(id));
 
@@ -51,6 +51,18 @@ export default function ListRecords({ panel, resource, table, records, query }: 
             if (value) params[`filters[${name}]`] = value;
         }
         router.get(resource.url, params as never, { preserveState: true, preserveScroll: true, replace: true });
+    }
+
+    /** The CSV export of what the table shows (search, filters, sort), or of the selected rows. */
+    function exportUrl(ids?: unknown[]): string {
+        const params = new URLSearchParams();
+        if (query.search) params.set('search', query.search);
+        if (query.sort) params.set('sort', query.sort);
+        if (query.direction) params.set('direction', query.direction);
+        for (const [name, value] of Object.entries(query.filters)) if (value) params.set(`filters[${name}]`, value);
+        if (ids) params.set('ids', ids.map(String).join(','));
+        const search = params.toString();
+        return `${resource.url}/export${search ? `?${search}` : ''}`;
     }
 
     useEffect(() => {
@@ -122,6 +134,11 @@ export default function ListRecords({ panel, resource, table, records, query }: 
                     {table.headerActions.map((action) => (
                         <ActionButton key={action.name} action={action} url={resource.url} scope="header" />
                     ))}
+                    {table.exportable && (
+                        <ButtonAnchor variant="secondary" icon="arrow-down-tray" href={exportUrl()}>
+                            Export
+                        </ButtonAnchor>
+                    )}
                     {resource.canCreate && (
                         <ButtonLink href={`${resource.url}/create`} icon="plus">
                             New {resource.label.toLowerCase()}
@@ -144,6 +161,11 @@ export default function ListRecords({ panel, resource, table, records, query }: 
                                     onDone={() => action.deselect && setSelected([])}
                                 />
                             ))}
+                        {table.exportable && selected.length > 0 && (
+                            <ButtonAnchor variant="secondary" icon="arrow-down-tray" href={exportUrl(selected)}>
+                                Export selected
+                            </ButtonAnchor>
+                        )}
                         {showingTrashed && selected.length > 0 && (
                             <>
                                 <Button variant="secondary" icon="arrow-uturn-left" onClick={() => restore(selected)}>

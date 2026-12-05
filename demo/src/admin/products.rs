@@ -152,6 +152,7 @@ impl Resource for ProductResource {
 
     fn table(&self, table: Table) -> Table {
         table
+            .exportable()
             .columns([
                 TextColumn::make("name").searchable().sortable().description("sku"),
                 TextColumn::make("category.name")

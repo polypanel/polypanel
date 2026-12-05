@@ -262,6 +262,7 @@ pub struct Table {
     pub(crate) columns: Vec<Column>,
     pub(crate) filters: Vec<Filter>,
     pub(crate) default_sort: Option<(String, bool)>,
+    pub(crate) exportable: bool,
     pub(crate) per_page: u64,
     pub(crate) per_page_options: Vec<u64>,
     pub(crate) bulk_delete: bool,
@@ -277,6 +278,7 @@ impl Table {
             columns: Vec::new(),
             filters: Vec::new(),
             default_sort: None,
+            exportable: false,
             per_page: 10,
             per_page_options: vec![10, 25, 50, 100],
             bulk_delete: true,
@@ -320,6 +322,13 @@ impl Table {
     #[must_use]
     pub fn without_bulk_delete(mut self) -> Self {
         self.bulk_delete = false;
+        self
+    }
+
+    /// Offer a CSV download of the table's columns, for the filtered rows or the selected ones.
+    #[must_use]
+    pub fn exportable(mut self) -> Self {
+        self.exportable = true;
         self
     }
 
@@ -386,6 +395,7 @@ impl Table {
             "perPageOptions": self.per_page_options,
             "bulkDelete": self.bulk_delete,
             "striped": self.striped,
+            "exportable": self.exportable,
             "actions": actions::to_json(&self.actions).await?,
             "bulkActions": actions::to_json(&self.bulk_actions).await?,
             "headerActions": actions::to_json(&self.header_actions).await?,

@@ -81,6 +81,7 @@ export type TableSchema = {
     perPageOptions: number[];
     bulkDelete: boolean;
     striped: boolean;
+    exportable: boolean;
     actions: ActionSchema[];
     bulkActions: ActionSchema[];
     headerActions: ActionSchema[];

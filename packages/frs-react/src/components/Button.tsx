@@ -33,3 +33,13 @@ export function ButtonLink({ variant = 'primary', icon, children, href }: Props 
         </Link>
     );
 }
+
+/** A plain link styled as a button, for downloads and other non-Inertia URLs. */
+export function ButtonAnchor({ variant = 'primary', icon, children, href }: Props & { href: string }) {
+    return (
+        <a href={href} className={`${base} ${variants[variant]}`}>
+            {icon && <Icon name={icon} className="-ml-0.5 size-4" />}
+            {children}
+        </a>
+    );
+}
