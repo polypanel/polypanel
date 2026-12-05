@@ -1,10 +1,13 @@
 //! The `Resource` trait: one database table managed through a list, create, and edit page.
 
+use std::sync::Arc;
+
 use serde_json::{Map, Value};
 
 use crate::auth::{HookFuture, Viewer, done};
 use crate::forms::Form;
 use crate::infolists::Infolist;
+use crate::relation_managers::RelationManager;
 use crate::relationships::BelongsTo;
 use crate::tables::Table;
 
@@ -51,6 +54,12 @@ pub trait Resource: Send + Sync + 'static {
 
     /// Relationships that table columns may read through, as `category.name`.
     fn relations(&self) -> Vec<BelongsTo> {
+        Vec::new()
+    }
+
+    /// Tables of related records shown below the edit form and the infolist, such as a category's
+    /// products.
+    fn relation_managers(&self) -> Vec<Arc<dyn RelationManager>> {
         Vec::new()
     }
 

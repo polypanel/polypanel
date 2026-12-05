@@ -17,6 +17,7 @@ use crate::pages::CustomPage;
 use crate::panel::Panel;
 use crate::query::{self, ListRequest};
 use crate::record::{self, Record};
+use crate::relation_managers;
 use crate::resource::Resource;
 use crate::tables::{Column, Table, TextColumn};
 
@@ -24,12 +25,12 @@ use crate::tables::{Column, Table, TextColumn};
 #[derive(serde::Serialize)]
 pub struct ListQuery {
     #[default]
-    search: String,
-    sort: Option<String>,
-    direction: Option<String>,
-    per_page: Option<u64>,
+    pub(crate) search: String,
+    pub(crate) sort: Option<String>,
+    pub(crate) direction: Option<String>,
+    pub(crate) per_page: Option<u64>,
     #[default]
-    filters: HashMap<String, String>,
+    pub(crate) filters: HashMap<String, String>,
     /// Comma-separated keys of the selected rows, for an export of only those.
     #[serde(skip_serializing)]
     ids: Option<String>,
@@ -40,7 +41,7 @@ pub struct BulkSelection {
     ids: Vec<Value>,
 }
 
-fn find(panel: &Panel, slug: &str) -> laravel::Result<Arc<dyn Resource>> {
+pub(crate) fn find(panel: &Panel, slug: &str) -> laravel::Result<Arc<dyn Resource>> {
     panel.resource(slug).cloned().or_abort(404)
 }
 
@@ -73,7 +74,7 @@ fn resource_props(
 }
 
 /// What `viewer` may do to `record`; without a record, everything, for the list page.
-fn permissions(resource: &dyn Resource, viewer: &Viewer, record: Option<&Map<String, Value>>) -> Value {
+pub(crate) fn permissions(resource: &dyn Resource, viewer: &Viewer, record: Option<&Map<String, Value>>) -> Value {
     match record {
         Some(record) => {
             let trashed = resource.soft_deletes() && record.get("deleted_at").is_some_and(|value| !value.is_null());
@@ -92,7 +93,7 @@ fn permissions(resource: &dyn Resource, viewer: &Viewer, record: Option<&Map<Str
     }
 }
 
-fn deny(allowed: bool) -> laravel::Result<()> {
+pub(crate) fn deny(allowed: bool) -> laravel::Result<()> {
     if allowed { Ok(()) } else { Err(laravel::abort(403)) }
 }
 
@@ -109,14 +110,14 @@ pub async fn switch_locale(panel: Inject<Panel>, request: Request) -> laravel::R
 }
 
 /// `message` in the viewer's language, with `:label` filled by a translated label.
-fn say(panel: &Panel, viewer: &Viewer, message: &str, label: &str, count: Option<u64>) -> String {
+pub(crate) fn say(panel: &Panel, viewer: &Viewer, message: &str, label: &str, count: Option<u64>) -> String {
     let locale = viewer.locale();
     let label = panel.translate(locale, label, &[]);
     let count = count.map(|count| count.to_string()).unwrap_or_default();
     panel.translate(locale, message, &[("label", &label), ("count", &count)])
 }
 
-fn notify(message: impl Into<String>) -> laravel::Result<()> {
+pub(crate) fn notify(message: impl Into<String>) -> laravel::Result<()> {
     inertia::flash("tram", json!({ "type": "success", "message": message.into() }))
 }
 
@@ -360,7 +361,7 @@ pub async fn form_state(
 }
 
 /// The record with key `id`, or a 404, normalized with [`normalize`].
-async fn find_record(resource: &dyn Resource, id: &str) -> laravel::Result<Record> {
+pub(crate) async fn find_record(resource: &dyn Resource, id: &str) -> laravel::Result<Record> {
     let mut found = record::table(resource.model_table())
         .filter(col(resource.primary_key()).eq(record::key_from_str(id)))
         .first::<Record>()
@@ -372,7 +373,7 @@ async fn find_record(resource: &dyn Resource, id: &str) -> laravel::Result<Recor
 
 /// Turn the 0 and 1 of boolean form fields and table columns into `false` and `true`, and the
 /// JSON text of list and object fields into JSON, so policies and hooks see real values.
-fn normalize(resource: &dyn Resource, found: &mut Record) {
+pub(crate) fn normalize(resource: &dyn Resource, found: &mut Record) {
     let form = resource.form(Form::make());
     let table = resource.table(Table::make());
     let booleans: Vec<&str> = form
@@ -453,6 +454,7 @@ pub async fn view(
     let title = record_title(resource.as_ref(), &record);
     let table = resource.table(Table::make());
     let hidden = actions::hidden_for(&table.actions, &record.0);
+    let managers = relation_managers::props(&panel, resource.as_ref(), &viewer, &record, &id, false).await?;
     Ok(inertia::render(
         "Tram/ViewRecord",
         props! {
@@ -464,6 +466,7 @@ pub async fn view(
             record => record.0,
             recordTitle => title,
             recordUrl => panel.url(&[&slug, &id]),
+            relationManagers => managers,
         },
     ))
 }
@@ -487,20 +490,39 @@ pub async fn edit(
     deny(permissions(resource.as_ref(), &viewer, Some(&record.0))["edit"] == true)?;
     let props = resource_props(&panel, resource.as_ref(), &viewer, Some(&record.0));
 
+    let title = record_title(resource.as_ref(), &record);
+    let managers = relation_managers::props(&panel, resource.as_ref(), &viewer, &record, &id, true).await?;
+    let values = form_values(&form, &mut record, key);
+
+    Ok(inertia::render(
+        "Tram/EditRecord",
+        props! {
+            panel => panel.shell(Some(&slug), &viewer),
+            resource => props,
+            form => form.to_json(true).await?,
+            record => values,
+            recordTitle => title,
+            recordUrl => panel.url(&[&slug, &id]),
+            relationManagers => managers,
+        },
+    ))
+}
+
+/// What the edit form starts with: the record's key and each visible field's value, with booleans
+/// and JSON decoded, and a blank password.
+pub(crate) fn form_values(form: &Form, record: &mut Record, key: &str) -> Map<String, Value> {
     let toggles: Vec<&str> = form
         .visible(true)
         .filter(|field| field.kind().is_boolean())
         .map(|field| field.name())
         .collect();
-    record::coerce_booleans(&mut record, toggles);
+    record::coerce_booleans(record, toggles);
     let json_fields: Vec<&str> = form
         .visible(true)
         .filter(|field| field.kind().is_json())
         .map(|field| field.name())
         .collect();
-    record::decode_json(&mut record, json_fields);
-
-    let title = record_title(resource.as_ref(), &record);
+    record::decode_json(record, json_fields);
 
     let mut values = Map::new();
     values.insert(key.to_owned(), record.0.get(key).cloned().unwrap_or(Value::Null));
@@ -516,18 +538,7 @@ pub async fn edit(
         };
         values.insert(field.name.clone(), value);
     }
-
-    Ok(inertia::render(
-        "Tram/EditRecord",
-        props! {
-            panel => panel.shell(Some(&slug), &viewer),
-            resource => props,
-            form => form.to_json(true).await?,
-            record => values,
-            recordTitle => title,
-            recordUrl => panel.url(&[&slug, &id]),
-        },
-    ))
+    values
 }
 
 /// `PUT /{panel}/{resource}/{record}`

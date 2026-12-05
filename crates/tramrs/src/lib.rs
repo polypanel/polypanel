@@ -26,6 +26,7 @@ pub mod pages;
 pub mod panel;
 mod query;
 pub mod record;
+pub mod relation_managers;
 pub mod relationships;
 pub mod resource;
 pub mod tables;
@@ -52,6 +53,7 @@ pub mod prelude {
     pub use crate::infolists::{ColorEntry, Entry, IconEntry, Infolist, KeyValueEntry, RepeatableEntry, TextEntry};
     pub use crate::pages::{CustomPage, NavigationItem, PropsFuture};
     pub use crate::panel::Panel;
+    pub use crate::relation_managers::RelationManager;
     pub use crate::relationships::BelongsTo;
     pub use crate::resource::Resource;
     pub use crate::tables::{Column, Filter, IconColumn, SelectFilter, Summary, Table, TernaryFilter, TextColumn};
@@ -111,6 +113,20 @@ fn routes(route: &mut Router) {
     route.post("/{resource}/bulk-restore", handlers::bulk_restore);
     route.post("/{resource}/bulk-force-delete", handlers::bulk_force_destroy);
     route.post("/{resource}/{record}/restore", handlers::restore);
+    route.get("/{resource}/{record}/relations/{relation}", relation_managers::index);
+    route.post("/{resource}/{record}/relations/{relation}", relation_managers::store);
+    route.get(
+        "/{resource}/{record}/relations/{relation}/{related}",
+        relation_managers::show,
+    );
+    route.put(
+        "/{resource}/{record}/relations/{relation}/{related}",
+        relation_managers::update,
+    );
+    route.delete(
+        "/{resource}/{record}/relations/{relation}/{related}",
+        relation_managers::destroy,
+    );
     route.delete("/{resource}/{record}/force", handlers::force_destroy);
     route.post("/{resource}/actions/{scope}/{action}", handlers::run_action);
     route.get("/{resource}/{record}", handlers::view);
