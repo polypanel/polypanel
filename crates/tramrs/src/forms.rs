@@ -148,6 +148,84 @@ fn is_filled(value: &Value) -> bool {
     }
 }
 
+/// When a [live](Field::live) field sends the form's state to the server.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Live {
+    /// On each change, a moment after the user stops typing.
+    Change,
+    /// When the field loses focus.
+    Blur,
+}
+
+/// The form's values while a [live](Field::live) field's
+/// [`after_state_updated`](Field::after_state_updated) hook runs. Fields it [`set`](Self::set)s
+/// change in the browser.
+#[derive(Debug)]
+pub struct FormState {
+    data: serde_json::Map<String, Value>,
+    old: Value,
+    creating: bool,
+}
+
+impl FormState {
+    pub(crate) fn new(data: serde_json::Map<String, Value>, old: Value, creating: bool) -> Self {
+        Self { data, old, creating }
+    }
+
+    /// A field's current value.
+    pub fn get(&self, field: &str) -> Option<&Value> {
+        self.data.get(field).filter(|value| !value.is_null())
+    }
+
+    /// A field's value as text, when it's text and not blank.
+    pub fn text(&self, field: &str) -> Option<&str> {
+        self.get(field)
+            .and_then(Value::as_str)
+            .filter(|text| !text.trim().is_empty())
+    }
+
+    /// A field's value as a number, from a number or numeric text.
+    pub fn number(&self, field: &str) -> Option<f64> {
+        match self.get(field)? {
+            Value::Number(number) => number.as_f64(),
+            Value::String(text) => text.trim().parse().ok(),
+            _ => None,
+        }
+    }
+
+    /// Change a field's value in the form.
+    pub fn set(&mut self, field: impl Into<String>, value: impl Into<Value>) {
+        self.data.insert(field.into(), value.into());
+    }
+
+    /// The changed field's value before the change.
+    pub fn old(&self) -> &Value {
+        &self.old
+    }
+
+    /// Whether the form creates a record, rather than editing one.
+    pub fn is_creating(&self) -> bool {
+        self.creating
+    }
+
+    pub(crate) fn into_data(self) -> serde_json::Map<String, Value> {
+        self.data
+    }
+}
+
+type StateHookFn = dyn Fn(&mut FormState) + Send + Sync;
+
+/// A field's `after_state_updated` hook.
+#[derive(Clone)]
+pub(crate) struct StateHook(std::sync::Arc<StateHookFn>);
+
+impl std::fmt::Debug for StateHook {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("StateHook")
+    }
+}
+
 /// A form field. Build one with [`TextInput`], [`Textarea`], [`Select`], [`Toggle`], or
 /// [`DatePicker`], then chain modifiers such as [`required`](Self::required).
 #[derive(Clone, Debug, Serialize)]
@@ -205,6 +283,10 @@ pub struct Field {
     pub(crate) entry: Option<EntrySpec>,
     #[serde(skip_serializing_if = "Option::is_none")]
     visible_when: Option<Condition>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    live: Option<Live>,
+    #[serde(skip)]
+    pub(crate) after_state_updated: Option<StateHook>,
     #[serde(skip)]
     pub(crate) children: Vec<Field>,
     #[serde(skip)]
@@ -249,6 +331,8 @@ impl Field {
             add_action_label: None,
             entry: None,
             visible_when: None,
+            live: None,
+            after_state_updated: None,
             children: Vec::new(),
             dehydrated: true,
             unique: false,
@@ -405,6 +489,47 @@ impl Field {
     pub fn hidden_when(mut self, field: impl Into<String>, value: impl Into<Value>) -> Self {
         self.visible_when = Some(Condition::new(field, vec![value.into()], false, true));
         self
+    }
+
+    /// Send the form's state to the server as the field changes, to run its
+    /// [`after_state_updated`](Self::after_state_updated) hook. Text inputs wait until the user
+    /// stops typing; [`live_on_blur`](Self::live_on_blur) waits until they leave the field.
+    #[must_use]
+    pub fn live(mut self) -> Self {
+        self.live = Some(Live::Change);
+        self
+    }
+
+    /// Send the form's state to the server when the user leaves the field.
+    #[must_use]
+    pub fn live_on_blur(mut self) -> Self {
+        self.live = Some(Live::Blur);
+        self
+    }
+
+    /// Run `hook` on the server when this field changes, to change other fields: fill a slug from
+    /// a name, or work out a total. Makes the field [live](Self::live) unless it already is.
+    ///
+    /// ```ignore
+    /// TextInput::make("name").live_on_blur().after_state_updated(|state| {
+    ///     if state.text("slug").is_none() {
+    ///         let slug = state.text("name").unwrap_or_default().to_lowercase().replace(' ', "-");
+    ///         state.set("slug", slug);
+    ///     }
+    /// })
+    /// ```
+    #[must_use]
+    pub fn after_state_updated(mut self, hook: impl Fn(&mut FormState) + Send + Sync + 'static) -> Self {
+        self.after_state_updated = Some(StateHook(std::sync::Arc::new(hook)));
+        self.live.get_or_insert(Live::Change);
+        self
+    }
+
+    /// Run the field's `after_state_updated` hook, if it has one.
+    pub(crate) fn update_state(&self, state: &mut FormState) {
+        if let Some(StateHook(hook)) = &self.after_state_updated {
+            hook(state);
+        }
     }
 
     /// Whether the field shows for `data`.

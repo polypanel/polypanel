@@ -45,7 +45,7 @@ export default function EditRecord({ panel, resource, form, record, recordTitle,
                 </>
             }
         >
-            <RecordForm schema={form} record={record} action={recordUrl} method="put" submitLabel={t('Save changes')} cancelUrl={resource.url} />
+            <RecordForm schema={form} record={record} action={recordUrl} method="put" submitLabel={t('Save changes')} cancelUrl={resource.url} liveUrl={`${resource.url}/form-state`} recordKey={record[resource.primaryKey]} />
 
             {confirming && (
                 <ConfirmModal

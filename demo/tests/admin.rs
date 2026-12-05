@@ -1122,3 +1122,52 @@ async fn hidden_fields_are_neither_required_nor_saved(app: Application) {
     )
     .await;
 }
+
+#[laravel::test]
+async fn live_fields_run_their_hooks_and_return_the_changes(app: Application) {
+    let admin = admin().await;
+    let state = |resource: &str, body: serde_json::Value| {
+        app.post(format!("/admin/{resource}/form-state"))
+            .acting_as(&admin)
+            .header("Accept", "application/json")
+            .json(body)
+    };
+
+    // Leaving the name fills a blank slug, and leaves a typed one alone.
+    let response = state(
+        "categories",
+        json!({ "field": "name", "data": { "name": "Gaming Chairs", "slug": "" } }),
+    )
+    .await;
+    response.assert_ok();
+    let body: serde_json::Value = response.json();
+    assert_eq!(body["changes"], json!({ "slug": "gaming-chairs" }));
+
+    let response = state(
+        "categories",
+        json!({ "field": "name", "data": { "name": "Gaming Chairs", "slug": "chairs" } }),
+    )
+    .await;
+    let body: serde_json::Value = response.json();
+    assert_eq!(body["changes"], json!({}));
+
+    // Publishing a product without a date dates it today.
+    let response = state(
+        "products",
+        json!({ "field": "status", "old": "draft", "data": { "status": "published", "published_at": null } }),
+    )
+    .await;
+    let body: serde_json::Value = response.json();
+    let today = laravel::now().strftime("%Y-%m-%d").to_string();
+    assert_eq!(body["changes"], json!({ "published_at": today }));
+
+    // Fields without a hook change nothing.
+    let response = state("products", json!({ "field": "name", "data": { "name": "Lamp" } })).await;
+    let body: serde_json::Value = response.json();
+    assert_eq!(body["changes"], json!({}));
+
+    // Editing needs a record the viewer may edit.
+    state("products", json!({ "field": "status", "record": 999, "data": {} }))
+        .await
+        .assert_not_found();
+}

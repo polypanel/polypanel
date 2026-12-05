@@ -11,7 +11,7 @@ use serde_json::{Map, Value, json};
 
 use crate::actions::{self, ActionScope};
 use crate::auth::Viewer;
-use crate::forms::{FieldKind, Form};
+use crate::forms::{FieldKind, Form, FormState};
 use crate::infolists::{self, Infolist};
 use crate::pages::CustomPage;
 use crate::panel::Panel;
@@ -310,6 +310,53 @@ pub async fn store(panel: Inject<Panel>, Params(slug): Params<String>, request: 
 
     notify(say(&panel, &viewer, ":label created.", &resource.model_label(), None))?;
     Ok(Redirect::to(panel.url(&[&slug])))
+}
+
+/// `POST /{panel}/{resource}/form-state`: run a live field's `after_state_updated` hook on the
+/// form's values, and answer with the fields it changed.
+pub async fn form_state(
+    panel: Inject<Panel>,
+    Params(slug): Params<String>,
+    request: Request,
+) -> laravel::Result<Json<Value>> {
+    let resource = find(&panel, &slug)?;
+    let viewer = panel.viewer(&request).await?;
+    let body: Map<String, Value> = request.parse()?;
+    let editing = match body.get("record") {
+        Some(Value::Null) | None => {
+            deny(resource.can_create(&viewer))?;
+            false
+        }
+        Some(key) => {
+            let id = match key {
+                Value::String(text) => text.clone(),
+                other => other.to_string(),
+            };
+            let current = find_record(resource.as_ref(), &id).await?;
+            deny(permissions(resource.as_ref(), &viewer, Some(&current.0))["edit"] == true)?;
+            true
+        }
+    };
+    let data = match body.get("data") {
+        Some(Value::Object(data)) => data.clone(),
+        _ => return Err(laravel::abort(422)),
+    };
+    let name = body.get("field").and_then(Value::as_str).unwrap_or_default();
+
+    let form = resource.form(Form::make());
+    let Some(field) = form.active(editing, &data).find(|field| field.name() == name) else {
+        return Ok(Json(json!({ "changes": {} })));
+    };
+    let old = body.get("old").cloned().unwrap_or(Value::Null);
+    let mut state = FormState::new(data.clone(), old, !editing);
+    field.update_state(&mut state);
+
+    let changes: Map<String, Value> = state
+        .into_data()
+        .into_iter()
+        .filter(|(key, value)| data.get(key) != Some(value))
+        .collect();
+    Ok(Json(json!({ "changes": changes })))
 }
 
 /// The record with key `id`, or a 404, normalized with [`normalize`].

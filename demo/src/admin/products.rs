@@ -67,7 +67,16 @@ impl Resource for ProductResource {
                     TextInput::make("stock").numeric().required().min_value(0.0).default(0),
                 ]),
                 Section::make("Publishing").collapsible().schema([
-                    Select::make("status").options(STATUSES).required().default("draft"),
+                    Select::make("status")
+                        .options(STATUSES)
+                        .required()
+                        .default("draft")
+                        .after_state_updated(|state| {
+                            // Publishing without a date publishes today.
+                            if state.text("status") == Some("published") && state.get("published_at").is_none() {
+                                state.set("published_at", laravel::now().strftime("%Y-%m-%d").to_string());
+                            }
+                        }),
                     DatePicker::make("published_at")
                         .label("Publish date")
                         .visible_when("status", "published"),

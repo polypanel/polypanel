@@ -168,6 +168,8 @@ export type Field = {
     addActionLabel?: string;
     entry?: EntrySpec;
     visibleWhen?: Condition;
+    /** Send the form's state to the server on each change or when the field loses focus. */
+    live?: 'change' | 'blur';
     schema?: Field[];
 };
 

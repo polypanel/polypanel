@@ -45,8 +45,8 @@ pub mod prelude {
     pub use crate::actions::{Action, ActionContext};
     pub use crate::auth::{HookFuture, Viewer};
     pub use crate::forms::{
-        Checkbox, CheckboxList, ColorPicker, DatePicker, DateTimePicker, Field, FieldKind, Fieldset, Form, Grid,
-        Hidden, KeyValue, MarkdownEditor, Placeholder, Radio, Repeater, Section, Select, Tab, Tabs, TagsInput,
+        Checkbox, CheckboxList, ColorPicker, DatePicker, DateTimePicker, Field, FieldKind, Fieldset, Form, FormState,
+        Grid, Hidden, KeyValue, MarkdownEditor, Placeholder, Radio, Repeater, Section, Select, Tab, Tabs, TagsInput,
         TextInput, TextInputExt as _, Textarea, TimePicker, Toggle,
     };
     pub use crate::infolists::{ColorEntry, Entry, IconEntry, Infolist, KeyValueEntry, RepeatableEntry, TextEntry};
@@ -107,6 +107,7 @@ fn routes(route: &mut Router) {
     route.get("/{resource}/export", handlers::export);
     route.post("/{resource}/bulk-delete", handlers::bulk_destroy);
     route.post("/{resource}/reorder", handlers::reorder);
+    route.post("/{resource}/form-state", handlers::form_state);
     route.post("/{resource}/bulk-restore", handlers::bulk_restore);
     route.post("/{resource}/bulk-force-delete", handlers::bulk_force_destroy);
     route.post("/{resource}/{record}/restore", handlers::restore);

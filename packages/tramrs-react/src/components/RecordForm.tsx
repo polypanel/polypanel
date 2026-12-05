@@ -1,7 +1,7 @@
 import { useForm } from '@inertiajs/react';
-import { type FormEvent, type ReactNode } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useRef } from 'react';
 
-import type { FormSchema, RecordData } from '../types';
+import type { Field, FormSchema, RecordData } from '../types';
 import { Button, ButtonLink } from './Button';
 import { shows } from './conditions';
 import { FieldInput } from './fields';
@@ -20,13 +20,60 @@ type Props = {
     submitLabel: string;
     cancelUrl: string;
     extraActions?: ReactNode;
+    /** Where live fields send the form's state: the resource's `form-state` URL. */
+    liveUrl?: string;
+    /** The key of the record being edited, for live fields. */
+    recordKey?: unknown;
 };
 
-export function RecordForm({ schema, record, action, method, submitLabel, cancelUrl, extraActions }: Props) {
+/** Text-like fields wait until the user stops typing before a live update. */
+const typed = ['text', 'email', 'number', 'textarea', 'markdown_editor', 'color_picker'];
+
+function xsrfToken(): string {
+    const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/);
+    return match ? decodeURIComponent(match[1]) : '';
+}
+
+export function RecordForm({ schema, record, action, method, submitLabel, cancelUrl, extraActions, liveUrl, recordKey }: Props) {
     const t = useT();
     const form = useForm<Record<string, FormValue>>(record as Record<string, FormValue>);
+    const latest = useRef(form.data);
+    latest.current = form.data;
+    const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+    const focused = useRef<unknown>(null);
+    useEffect(() => () => clearTimeout(timer.current), []);
 
     const errors = form.errors as Record<string, string | undefined>;
+
+    /** Run the field's server hook on the form's values, then apply the fields it changed. */
+    function update(field: Field, data: Record<string, FormValue>, old: unknown) {
+        if (!liveUrl) return;
+        fetch(liveUrl, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-XSRF-TOKEN': xsrfToken() },
+            body: JSON.stringify({ field: field.name, data, old, record: recordKey ?? null }),
+        })
+            .then((response) => (response.ok ? response.json() : null))
+            .then((body: { changes?: Record<string, FormValue> } | null) => {
+                const changes = body?.changes ?? {};
+                if (Object.keys(changes).length > 0) form.setData((current) => ({ ...current, ...changes }));
+            })
+            .catch(() => {});
+    }
+
+    function change(field: Field, value: FormValue) {
+        const old = latest.current[field.name];
+        form.setData(field.name, value);
+        if (field.live !== 'change') return;
+        const data = { ...latest.current, [field.name]: value };
+        clearTimeout(timer.current);
+        if (typed.includes(field.kind)) {
+            timer.current = setTimeout(() => update(field, { ...latest.current }, old), 500);
+        } else {
+            update(field, data, old);
+        }
+    }
 
     function submit(event: FormEvent) {
         event.preventDefault();
@@ -41,13 +88,16 @@ export function RecordForm({ schema, record, action, method, submitLabel, cancel
                 card
                 visible={(field) => shows(field, form.data)}
                 render={(field) => (
-                    <FieldInput
-                        field={field}
-                        value={form.data[field.name]}
-                        error={errors[field.name]}
-                        errors={errors}
-                        onChange={(value) => form.setData(field.name, value as FormValue)}
-                    />
+                    <div
+                        onFocus={() => (focused.current = latest.current[field.name])}
+                        onBlur={(event) => {
+                            // Only when focus leaves the field, not when it moves inside it.
+                            if (field.live !== 'blur' || event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+                            if (latest.current[field.name] !== focused.current) update(field, { ...latest.current }, focused.current);
+                        }}
+                    >
+                        <FieldInput field={field} value={form.data[field.name]} error={errors[field.name]} errors={errors} onChange={(value) => change(field, value as FormValue)} />
+                    </div>
                 )}
                 errors={errors}
             />

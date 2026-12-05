@@ -43,7 +43,19 @@ impl Resource for CategoryResource {
 
     fn form(&self, form: Form) -> Form {
         form.schema([
-            TextInput::make("name").required().max_length(120),
+            TextInput::make("name")
+                .required()
+                .max_length(120)
+                .live_on_blur()
+                .after_state_updated(|state| {
+                    // Suggest a slug from the name until one is typed.
+                    if state.text("slug").is_none()
+                        && let Some(name) = state.text("name")
+                    {
+                        let slug = slugify(name);
+                        state.set("slug", slug);
+                    }
+                }),
             TextInput::make("slug")
                 .max_length(120)
                 .unique()
@@ -77,12 +89,15 @@ fn fill_slug(data: &mut Map<String, Value>) {
         .and_then(Value::as_str)
         .is_none_or(|slug| slug.trim().is_empty());
     if blank && let Some(name) = data.get("name").and_then(Value::as_str) {
-        let slug = name
-            .to_lowercase()
-            .split(|character: char| !character.is_alphanumeric())
-            .filter(|word| !word.is_empty())
-            .collect::<Vec<_>>()
-            .join("-");
-        data.insert("slug".to_owned(), Value::String(slug));
+        data.insert("slug".to_owned(), Value::String(slugify(name)));
     }
+}
+
+/// "Gaming Chairs" → "gaming-chairs".
+fn slugify(name: &str) -> String {
+    name.to_lowercase()
+        .split(|character: char| !character.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join("-")
 }
