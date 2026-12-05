@@ -1,12 +1,14 @@
 //! Options for searchable selects: the browser asks for those matching what the user types, and
 //! for the labels of the values a form starts with.
 
+use laravel::db::col;
 use laravel::prelude::*;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
-use crate::forms::{FieldKind, Form, SelectOption};
+use crate::forms::{Field, FieldKind, Form, SelectOption};
 use crate::handlers;
 use crate::panel::Panel;
+use crate::record::{self, Record};
 
 /// What a searchable select asks for.
 #[laravel::query]
@@ -47,12 +49,99 @@ pub async fn index(
     Ok(Json(search(&form, editing, &name, &query).await?))
 }
 
+/// `POST /{panel}/{resource}/options/{field}`: create a related row from the select's create
+/// option form, and answer with it as an option: `{ "option": { "value", "label" } }`.
+pub async fn store(
+    panel: Inject<Panel>,
+    Params((slug, name)): Params<(String, String)>,
+    Query(query): Query<OptionsQuery>,
+    request: Request,
+) -> laravel::Result<Json<Value>> {
+    let resource = handlers::find(&panel, &slug)?;
+    let viewer = panel.viewer(&request).await?;
+    let editing = match &query.record {
+        None => {
+            handlers::deny(resource.can_create(&viewer))?;
+            false
+        }
+        Some(id) => {
+            let current = handlers::find_record(resource.as_ref(), id).await?;
+            handlers::deny(handlers::permissions(resource.as_ref(), &viewer, Some(&current.0))["edit"] == true)?;
+            true
+        }
+    };
+    let form = resource.form(Form::make());
+    let input: Map<String, Value> = request.parse()?;
+    Ok(Json(
+        create(&panel, &viewer, &form, editing, &name, &query, &input).await?,
+    ))
+}
+
+/// Create a row of the related table of the form's select `name` from `input`, through the
+/// select's create option form.
+pub(crate) async fn create(
+    panel: &Panel,
+    viewer: &crate::auth::Viewer,
+    form: &Form,
+    editing: bool,
+    name: &str,
+    query: &OptionsQuery,
+    input: &Map<String, Value>,
+) -> laravel::Result<Value> {
+    let field = select(form, editing, name)?;
+    let source = field.relationship.as_ref().or_abort(404)?;
+    if field.create_option_form.is_empty() {
+        return Err(laravel::abort(404));
+    }
+    // A resource over the related table has its say, and its timestamps.
+    let owner = panel
+        .resources()
+        .iter()
+        .find(|resource| resource.model_table() == source.table);
+    if let Some(owner) = owner {
+        handlers::deny(owner.can_create(viewer))?;
+    }
+
+    let create = Form::make().schema(field.create_option_form.clone());
+    let mut input = input.clone();
+    create.validate(&input, &source.table, None).await?;
+    create.clear_hidden(false, &mut input);
+    let mut values = record::values(create.visible(false), &input, false).await?;
+    // A dependent select's new option belongs to the parent field's value.
+    if let (Some(column), Some(parent)) = (
+        &source.parent,
+        query.parent.as_deref().filter(|parent| !parent.is_empty()),
+    ) {
+        values = values.set(column.as_str(), record::key_from_str(parent));
+    }
+    if owner.is_some_and(|owner| owner.timestamps()) {
+        values = values.set("created_at", record::now()).set("updated_at", record::now());
+    }
+    let id = record::table(&source.table).insert_get_id(values, &source.key).await?;
+    let row = record::table(&source.table)
+        .filter(col(source.key.clone()).eq(id))
+        .first::<Record>()
+        .await?
+        .or_abort(500)?;
+    let text = |value: Option<&Value>| match value {
+        Some(Value::String(text)) => text.clone(),
+        Some(Value::Null) | None => String::new(),
+        Some(other) => other.to_string(),
+    };
+    Ok(json!({
+        "option": { "value": text(row.0.get(&source.key)), "label": text(row.0.get(&source.title)) },
+    }))
+}
+
+fn select<'a>(form: &'a Form, editing: bool, name: &str) -> laravel::Result<&'a Field> {
+    form.visible(editing)
+        .find(|field| field.name() == name && field.kind() == FieldKind::Select)
+        .or_abort(404)
+}
+
 /// The options of the form's select `name` that match the query.
 pub(crate) async fn search(form: &Form, editing: bool, name: &str, query: &OptionsQuery) -> laravel::Result<Value> {
-    let field = form
-        .visible(editing)
-        .find(|field| field.name() == name && field.kind() == FieldKind::Select)
-        .or_abort(404)?;
+    let field = select(form, editing, name)?;
     let keys: Option<Vec<String>> = query.values.as_ref().map(|values| {
         values
             .split(',')

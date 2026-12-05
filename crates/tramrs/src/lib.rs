@@ -123,6 +123,7 @@ fn routes(route: &mut Router) {
     route.post("/{resource}/form-state", handlers::form_state);
     route.post("/{resource}/upload", uploads::upload);
     route.get("/{resource}/options/{field}", options::index);
+    route.post("/{resource}/options/{field}", options::store);
     route.post("/{resource}/bulk-restore", handlers::bulk_restore);
     route.post("/{resource}/bulk-force-delete", handlers::bulk_force_destroy);
     route.post("/{resource}/{record}/restore", handlers::restore);
@@ -135,6 +136,10 @@ fn routes(route: &mut Router) {
     route.get(
         "/{resource}/{record}/relations/{relation}/options/{field}",
         relation_managers::options,
+    );
+    route.post(
+        "/{resource}/{record}/relations/{relation}/options/{field}",
+        relation_managers::create_option,
     );
     route.get(
         "/{resource}/{record}/relations/{relation}/{related}",

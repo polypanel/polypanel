@@ -264,6 +264,9 @@ pub struct Field {
     /// server as the user types.
     #[serde(skip)]
     preload: bool,
+    /// The fields of the modal that creates a related row from a relationship select.
+    #[serde(skip)]
+    pub(crate) create_option_form: Vec<Field>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) default: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -345,6 +348,7 @@ impl Field {
             searchable: false,
             multiple: false,
             preload: false,
+            create_option_form: Vec::new(),
             default: None,
             min_length: None,
             max_length: None,
@@ -460,6 +464,21 @@ impl Field {
     #[must_use]
     pub fn searchable(mut self) -> Self {
         self.searchable = true;
+        self
+    }
+
+    /// Let users create a related row from a [relationship](Self::relationship) select, in a
+    /// modal with these fields, and select it. The fields are validated and saved to the related
+    /// table like a resource form's.
+    ///
+    /// ```ignore
+    /// Select::make("category_id")
+    ///     .relationship("categories", "name")
+    ///     .create_option_form([TextInput::make("name").required(), TextInput::make("slug").required()])
+    /// ```
+    #[must_use]
+    pub fn create_option_form(mut self, fields: impl IntoIterator<Item = impl Into<Field>>) -> Self {
+        self.create_option_form = fields.into_iter().map(Into::into).collect();
         self
     }
 
@@ -862,6 +881,14 @@ impl Field {
         }
         if self.loads_remotely() && !options.contains_key(&self.name) {
             value["remote"] = json!(true);
+        }
+        if self.relationship.is_some() && !self.create_option_form.is_empty() {
+            let fields: Vec<Value> = self
+                .create_option_form
+                .iter()
+                .filter_map(|field| field.to_json(false, options))
+                .collect();
+            value["createOptionForm"] = json!({ "columns": 1, "fields": fields });
         }
         if self.kind.is_layout() || self.kind == FieldKind::Repeater || !self.children.is_empty() {
             let children: Vec<Value> = self
@@ -1433,6 +1460,12 @@ impl Form {
                 && !(remote && field.loads_remotely())
             {
                 options.insert(field.name.clone(), source.load().await?);
+            }
+            // The selects of a create option form, too.
+            for child in Form::make().schema(field.create_option_form.clone()).visible(false) {
+                if let Some(source) = &child.relationship {
+                    options.insert(child.name.clone(), source.load().await?);
+                }
             }
         }
         let fields: Vec<Value> = self

@@ -498,6 +498,40 @@ pub async fn options(
     Ok(Json(crate::options::search(&form, editing, &name, &query).await?))
 }
 
+/// `POST /{panel}/{resource}/{record}/relations/{relation}/options/{field}`: create a related row
+/// from one of the relation manager form's selects, and answer with it as an option.
+pub async fn create_option(
+    panel: Inject<Panel>,
+    Params((slug, id, relationship, name)): Params<(String, String, String, String)>,
+    Query(query): Query<crate::options::OptionsQuery>,
+    request: Request,
+) -> laravel::Result<Json<Value>> {
+    let viewer = panel.viewer(&request).await?;
+    let Target {
+        owner,
+        owner_key,
+        manager,
+        ..
+    } = resolve(&panel, (&slug, &id, &relationship), &viewer, true).await?;
+    let related = Related(manager.clone());
+    let editing = match &query.record {
+        None => {
+            handlers::deny(manager.can_create(&viewer, &owner.0))?;
+            false
+        }
+        Some(key) => {
+            let found = find_related(&related, owner_key, key).await?;
+            handlers::deny(manager.can_edit(&viewer, &owner.0, &found.0))?;
+            true
+        }
+    };
+    let form = related.form(Form::make());
+    let input: Map<String, Value> = request.parse()?;
+    Ok(Json(
+        crate::options::create(&panel, &viewer, &form, editing, &name, &query, &input).await?,
+    ))
+}
+
 /// `DELETE /{panel}/{resource}/{record}/relations/{relation}/{related}`
 pub async fn destroy(
     panel: Inject<Panel>,
