@@ -16,6 +16,7 @@
 
 pub mod actions;
 pub mod auth;
+pub mod commands;
 pub mod forms;
 pub mod handlers;
 pub mod i18n;
@@ -71,6 +72,7 @@ impl FrsServiceProvider {
 impl ServiceProvider for FrsServiceProvider {
     fn register(&self, app: &mut Registrar) {
         app.instance(self.panel.clone());
+        commands::register(app.commands());
 
         let panel = self.panel.clone();
         app.routing().web(move |route| {

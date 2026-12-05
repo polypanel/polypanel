@@ -102,14 +102,44 @@ Application::configure().with_providers(|providers| {
     @source '../../node_modules/@frs/react/src';
     ```
 
-3. Create one-line page files so Inertia (and Vite) can find the panel's pages, the way you would
-   publish a package's views in Laravel:
+3. Serve a panel from a service provider. `FrsServiceProvider` also adds FRS's console commands:
+
+    ```rust
+    providers.add(FrsServiceProvider::new(Panel::make().build()));
+    ```
+
+4. Run `frs:install`. It writes the one-line page files Inertia (and Vite) need to find the
+   panel's pages, the way you would publish a package's views in Laravel, and a panel in
+   `src/admin/mod.rs`:
+
+    ```shell
+    cargo run -- frs:install
+    ```
 
     ```tsx
     // resources/js/pages/Frs/ListRecords.tsx (and Dashboard, CreateRecord, EditRecord, ViewRecord,
     // Login, EditProfile)
     export { default } from '@frs/react/pages/ListRecords';
     ```
+
+    Then add `pub mod admin;` to `src/lib.rs` and serve `crate::admin::panel()` instead.
+
+## Generators
+
+```shell
+cargo run -- make:frs-resource Product              # src/admin/products.rs, for the products table
+cargo run -- make:frs-resource Product --generate   # build the form and table from the columns
+cargo run -- make:frs-resource Person --table people
+cargo run -- make:frs-page SalesOverview            # a custom page and its React component
+```
+
+Each command registers what it writes in `src/admin/mod.rs`: the `mod` line and a `.resource(..)`
+or `.page(..)` call on the panel. `--generate` reads the table from the database, so run its
+migration first. It picks a field and a column from each column's type: toggles for booleans,
+numeric inputs, date pickers, text areas for long text, and a relationship select and
+`category.name` column for a `category_id` foreign key. Generators never overwrite a file unless
+you pass `--force`. Without the service provider, add the commands with
+`.with_commands(|commands, _| frs::commands::register(commands))`.
 
 ## Features
 
@@ -289,7 +319,7 @@ login, soft deletes, dashboard widgets, global search, table extras, custom page
 - Relationships: `Select::make("category_id").relationship("categories", "name")` and related
   columns.
 - File uploads and rich text.
-- A `frs:install` command that writes the page stubs, and a published npm package.
+- A published npm package.
 
 ## License
 
