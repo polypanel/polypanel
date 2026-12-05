@@ -1006,9 +1006,14 @@ pub async fn export(
     }
     let rows = builder.get::<Record>().await?;
 
-    let mut csv = String::new();
-    let header: Vec<String> = table
+    // Images are files, not text a spreadsheet can show.
+    let columns: Vec<&Column> = table
         .columns
+        .iter()
+        .filter(|column| column.image_disk().is_none())
+        .collect();
+    let mut csv = String::new();
+    let header: Vec<String> = columns
         .iter()
         .map(|column| csv_field(&column.resolved_label()))
         .collect();
@@ -1016,8 +1021,7 @@ pub async fn export(
     csv.push_str("\r\n");
     for mut record in rows {
         query::rename(&mut record);
-        let line: Vec<String> = table
-            .columns
+        let line: Vec<String> = columns
             .iter()
             .map(|column| {
                 let mut value = record.0.get(column.name.split('.').next().unwrap_or_default());
