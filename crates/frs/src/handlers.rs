@@ -929,21 +929,6 @@ fn csv_field(text: &str) -> String {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::csv_field;
-
-    #[test]
-    fn csv_fields_are_quoted_and_defused() {
-        assert_eq!(csv_field("plain"), "plain");
-        assert_eq!(csv_field("a,b"), "\"a,b\"");
-        assert_eq!(csv_field("say \"hi\""), "\"say \"\"hi\"\"\"");
-        assert_eq!(csv_field("=SUM(A1)"), "'=SUM(A1)");
-        assert_eq!(csv_field("-12.5"), "-12.5");
-        assert_eq!(csv_field("@cmd"), "'@cmd");
-    }
-}
-
 /// `POST /{panel}/{resource}/reorder` with `ids` in their new order: give those records the same
 /// set of positions they had, in the new order, so records on other pages keep their places.
 pub async fn reorder(
@@ -1005,4 +990,19 @@ fn same_key(left: &Value, right: &Value) -> bool {
         other => other.to_string(),
     };
     text(left) == text(right)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::csv_field;
+
+    #[test]
+    fn csv_fields_are_quoted_and_defused() {
+        assert_eq!(csv_field("plain"), "plain");
+        assert_eq!(csv_field("a,b"), "\"a,b\"");
+        assert_eq!(csv_field("say \"hi\""), "\"say \"\"hi\"\"\"");
+        assert_eq!(csv_field("=SUM(A1)"), "'=SUM(A1)");
+        assert_eq!(csv_field("-12.5"), "-12.5");
+        assert_eq!(csv_field("@cmd"), "'@cmd");
+    }
 }
