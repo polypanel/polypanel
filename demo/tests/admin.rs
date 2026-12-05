@@ -1500,3 +1500,48 @@ async fn file_uploads_store_files_and_save_only_their_own_paths(app: Application
     disk.assert_missing(&path).await;
     disk.assert_exists(&replacement).await;
 }
+
+#[laravel::test]
+async fn relationship_selects_create_options_in_a_modal(app: Application) {
+    let admin = admin().await;
+    app.get("/admin/products/create")
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .equals("form.fields.0.schema.2.createOptionForm.fields.1.name", "slug");
+
+    let taken = app
+        .post("/admin/products/options/category_id")
+        .acting_as(&admin)
+        .json(json!({ "name": "Webcams", "slug": "mice" }))
+        .await;
+    taken.assert_status(422);
+    assert!(taken.json()["errors"]["slug"].is_array());
+
+    let created = app
+        .post("/admin/products/options/category_id")
+        .acting_as(&admin)
+        .json(json!({ "name": "Webcams", "slug": "webcams" }))
+        .await;
+    created.assert_ok();
+    let option = created.json()["option"].clone();
+    assert_eq!(option["label"], "Webcams");
+    app.assert_database_has("categories", json!({ "name": "Webcams", "slug": "webcams" }))
+        .await;
+    let row = laravel::db::table("categories")
+        .filter(laravel::db::col("slug").eq("webcams"))
+        .first::<tram::record::Record>()
+        .await
+        .unwrap()
+        .unwrap()
+        .0;
+    assert_eq!(row["id"].to_string(), option["value"].as_str().unwrap());
+    assert!(!row["created_at"].is_null(), "the categories resource keeps timestamps");
+
+    // Only a select with a create option form creates rows.
+    app.post("/admin/products/options/status")
+        .acting_as(&admin)
+        .json(json!({ "name": "x" }))
+        .await
+        .assert_not_found();
+}

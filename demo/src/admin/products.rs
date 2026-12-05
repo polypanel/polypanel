@@ -55,7 +55,15 @@ impl Resource for ProductResource {
                     Select::make("category_id")
                         .label("Category")
                         .relationship("categories", "name")
-                        .searchable(),
+                        .searchable()
+                        .create_option_form([
+                            TextInput::make("name").required().max_length(120),
+                            TextInput::make("slug")
+                                .required()
+                                .max_length(120)
+                                .unique()
+                                .helper_text("Used in the category's address."),
+                        ]),
                     Textarea::make("description").column_span_full(),
                     ColorPicker::make("color"),
                     TagsInput::make("tags").max_items(10),
