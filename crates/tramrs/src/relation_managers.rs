@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use laravel::db::{Builder, Value as DbValue, Values, col};
+use laravel::http::{IntoResponse, Response};
 use laravel::prelude::*;
 use laravel::validation::ValidRequest;
 use serde_json::{Map, Value, json};
@@ -12,13 +13,13 @@ use crate::auth::Viewer;
 use crate::forms::Form;
 use crate::handlers::{self, ListQuery};
 use crate::panel::Panel;
-use crate::pivots;
 use crate::query::{self, ListRequest};
 use crate::record::{self, Record};
 use crate::relationships::BelongsTo;
 use crate::resource::Resource;
 use crate::tables::Table;
 use crate::uploads::{self, UploadInput};
+use crate::{pivots, wizard};
 
 /// The records of another table that point to the owner record, such as a category's products.
 /// Implement [`relationship`](Self::relationship), [`related_table`](Self::related_table),
@@ -453,7 +454,7 @@ pub async fn store(
     panel: Inject<Panel>,
     Params((slug, id, relationship)): Params<(String, String, String)>,
     request: Request,
-) -> laravel::Result<Redirect> {
+) -> laravel::Result<Response> {
     let viewer = panel.viewer(&request).await?;
     let Target {
         owner,
@@ -467,6 +468,9 @@ pub async fn store(
 
     let mut input: Map<String, Value> = request.parse()?;
     form.clean(&mut input);
+    if let Some(checked) = wizard::check_step(&form, &mut input, related.model_table(), None).await? {
+        return Ok(checked);
+    }
     form.validate(&input, related.model_table(), None).await?;
     form.clear_hidden(false, &mut input);
     uploads::check(&form, false, &input, None, &request)?;
@@ -506,7 +510,7 @@ pub async fn store(
         &related.model_label(),
         None,
     ))?;
-    Ok(Redirect::back())
+    Ok(Redirect::back().into_response())
 }
 
 /// `PUT /{panel}/{resource}/{record}/relations/{relation}/{related}`
@@ -514,7 +518,7 @@ pub async fn update(
     panel: Inject<Panel>,
     Params((slug, id, relationship, key)): Params<(String, String, String, String)>,
     request: Request,
-) -> laravel::Result<Redirect> {
+) -> laravel::Result<Response> {
     let viewer = panel.viewer(&request).await?;
     let Target {
         owner,
@@ -529,6 +533,16 @@ pub async fn update(
 
     let mut input: Map<String, Value> = request.parse()?;
     form.clean(&mut input);
+    if let Some(checked) = wizard::check_step(
+        &form,
+        &mut input,
+        related.model_table(),
+        Some(&Value::String(key.clone())),
+    )
+    .await?
+    {
+        return Ok(checked);
+    }
     form.validate(&input, related.model_table(), Some(&Value::String(key.clone())))
         .await?;
     form.clear_hidden(true, &mut input);
@@ -552,7 +566,7 @@ pub async fn update(
         &related.model_label(),
         None,
     ))?;
-    Ok(Redirect::back())
+    Ok(Redirect::back().into_response())
 }
 
 /// `POST /{panel}/{resource}/{record}/relations/{relation}/upload`: store a file for one of the

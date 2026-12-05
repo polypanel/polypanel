@@ -41,26 +41,34 @@ impl Resource for CustomerResource {
     }
 
     fn form(&self, form: Form) -> Form {
-        form.columns(1).schema([Tabs::make("Customer").tabs([
-            Tab::make("Profile").columns(2).schema([
-                TextInput::make("name").required().max_length(255),
-                TextInput::make("email").email().required().unique(),
-                TextInput::make("phone").max_length(32),
-            ]),
-            Tab::make("Settings").columns(2).schema([
-                Select::make("country").options(COUNTRIES).searchable(),
-                Select::make("city")
-                    .depends_on("country")
-                    .options_when(
-                        "EG",
-                        [("cairo", "Cairo"), ("alexandria", "Alexandria"), ("giza", "Giza")],
-                    )
-                    .options_when("SA", [("riyadh", "Riyadh"), ("jeddah", "Jeddah")])
-                    .options_when("AE", [("dubai", "Dubai"), ("abu-dhabi", "Abu Dhabi")])
-                    .options_when("US", [("new-york", "New York"), ("san-francisco", "San Francisco")])
-                    .options_when("DE", [("berlin", "Berlin"), ("munich", "Munich")]),
-                Toggle::make("is_active").label("Active").default(true),
-            ]),
+        form.columns(1).schema([Wizard::make().steps([
+            Step::make("Profile")
+                .description("Who the customer is")
+                .icon("user-circle")
+                .columns(2)
+                .schema([
+                    TextInput::make("name").required().max_length(255),
+                    TextInput::make("email").email().required().unique(),
+                    TextInput::make("phone").max_length(32),
+                ]),
+            Step::make("Address")
+                .description("Where they live")
+                .icon("globe-alt")
+                .columns(2)
+                .schema([
+                    Select::make("country").options(COUNTRIES).searchable(),
+                    Select::make("city")
+                        .depends_on("country")
+                        .options_when(
+                            "EG",
+                            [("cairo", "Cairo"), ("alexandria", "Alexandria"), ("giza", "Giza")],
+                        )
+                        .options_when("SA", [("riyadh", "Riyadh"), ("jeddah", "Jeddah")])
+                        .options_when("AE", [("dubai", "Dubai"), ("abu-dhabi", "Abu Dhabi")])
+                        .options_when("US", [("new-york", "New York"), ("san-francisco", "San Francisco")])
+                        .options_when("DE", [("berlin", "Berlin"), ("munich", "Munich")]),
+                    Toggle::make("is_active").label("Active").default(true),
+                ]),
         ])])
     }
 

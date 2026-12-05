@@ -11,6 +11,7 @@ import { Emphasis, useLanguage, useT } from './i18n';
 import { Icon } from './Icon';
 import { ConfirmModal } from './Modal';
 import { Components } from './Schema';
+import { useWizard, WizardContext } from './wizard';
 import { type FormEndpoint, FormContext, withoutFiles } from './endpoint';
 
 type FormValue = string | number | boolean | null | string[] | number[] | Record<string, string>[] | Record<string, string>;
@@ -411,8 +412,21 @@ function RelatedForm({ schema, values, heading, submitLabel, action, method, end
     const [initial, files] = withoutFiles(values);
     const form = useForm<Record<string, FormValue>>(initial as Record<string, FormValue>);
     const errors = form.errors as Record<string, string | undefined>;
+    const wizard = useWizard({
+        fields: schema.fields,
+        url: action,
+        method,
+        editing: method === 'put',
+        data: () => form.data,
+        setErrors: (next) => {
+            form.clearErrors();
+            form.setError(next);
+        },
+        clearErrors: () => form.clearErrors(),
+    });
 
     function submit(event: FormEvent) {
+        if (wizard.advance(event)) return;
         event.preventDefault();
         form.submit(method, action, { preserveScroll: true, preserveState: true, onSuccess: onSaved });
     }
@@ -426,31 +440,35 @@ function RelatedForm({ schema, values, heading, submitLabel, action, method, end
                 </h3>
                 <div className="mt-5">
                     <FormContext.Provider value={{ ...endpoint, files }}>
-                        <Components
-                            fields={schema.fields}
-                            columns={schema.columns}
-                            errors={errors}
-                            visible={(field) => shows(field, form.data)}
-                            render={(field) => (
-                                <FieldInput
-                                    field={withOptionsFor(field, form.data)}
-                                    idPrefix="related"
-                                    value={form.data[field.name]}
-                                    error={errors[field.name]}
-                                    errors={errors}
-                                    onChange={(value) => form.setData((current) => withDependentsCleared(schema.fields, { ...current, [field.name]: value as FormValue }, field.name) as Record<string, FormValue>)}
-                                />
-                            )}
-                        />
+                        <WizardContext.Provider value={wizard.control}>
+                            <Components
+                                fields={schema.fields}
+                                columns={schema.columns}
+                                errors={errors}
+                                visible={(field) => shows(field, form.data)}
+                                render={(field) => (
+                                    <FieldInput
+                                        field={withOptionsFor(field, form.data)}
+                                        idPrefix="related"
+                                        value={form.data[field.name]}
+                                        error={errors[field.name]}
+                                        errors={errors}
+                                        onChange={(value) => form.setData((current) => withDependentsCleared(schema.fields, { ...current, [field.name]: value as FormValue }, field.name) as Record<string, FormValue>)}
+                                    />
+                                )}
+                            />
+                        </WizardContext.Provider>
                     </FormContext.Provider>
                 </div>
                 <div className="mt-6 flex justify-end gap-3">
                     <Button variant="secondary" onClick={onClose}>
                         {t('Cancel')}
                     </Button>
-                    <Button type="submit" disabled={form.processing}>
-                        {form.processing ? t('Saving…') : submitLabel}
-                    </Button>
+                    {wizard.showSubmit && (
+                        <Button type="submit" disabled={form.processing}>
+                            {form.processing ? t('Saving…') : submitLabel}
+                        </Button>
+                    )}
                 </div>
             </form>
         </div>

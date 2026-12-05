@@ -117,7 +117,7 @@ export type TableSchema = {
     headerActions: ActionSchema[];
 };
 
-export type LayoutKind = 'section' | 'grid' | 'fieldset' | 'tabs' | 'tab';
+export type LayoutKind = 'section' | 'grid' | 'fieldset' | 'tabs' | 'tab' | 'wizard' | 'step';
 
 export type FieldKind =
     | 'text'
@@ -186,6 +186,10 @@ export type Field = {
     columns?: number;
     collapsible: boolean;
     collapsed: boolean;
+    /** A wizard whose steps users may go to in any order. */
+    skippable?: boolean;
+    /** A wizard step's icon. */
+    icon?: string;
     inline: boolean;
     content?: string;
     minItems?: number;

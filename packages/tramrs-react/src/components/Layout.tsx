@@ -7,7 +7,7 @@ import { RenderHook } from './RenderHook';
 import { useDocumentLanguage, useLanguage, useT } from './i18n';
 import { Icon } from './Icon';
 import { ThemeMenu } from './ThemeMenu';
-import { primaryStyle } from './theme';
+import { primaryStyle, usePrimaryColor } from './theme';
 
 type Breadcrumb = { label: string; url?: string };
 
@@ -160,6 +160,7 @@ export function Layout({ panel, title, breadcrumbs = [], actions, children }: Pr
     const [open, setOpen] = useState(false);
     const t = useT();
     useDocumentLanguage();
+    usePrimaryColor(panel.primaryColor);
 
     const sidebar = (
         <nav className="flex flex-1 flex-col gap-y-6">

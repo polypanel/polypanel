@@ -6,7 +6,7 @@ import { inputClasses } from './fields';
 import { useDocumentLanguage } from './i18n';
 import { Icon } from './Icon';
 import { useTheme } from './ThemeMenu';
-import { primaryStyle } from './theme';
+import { primaryStyle, usePrimaryColor } from './theme';
 
 export type GuestPanel = { brandName: string; primaryColor: string };
 
@@ -26,6 +26,7 @@ type Props = {
 export function AuthLayout({ panel, title, heading, description, before, after, children }: Props) {
     useTheme();
     useDocumentLanguage();
+    usePrimaryColor(panel.primaryColor);
     const flash = usePage().flash as Record<string, unknown> | undefined;
     const notification = flash?.tram as Notification | undefined;
 

@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { type CSSProperties, useEffect } from 'react';
 
 import type { Color } from '../types';
 
@@ -25,6 +25,18 @@ export function primaryStyle(color: string): CSSProperties {
         '--tram-primary-600': p600,
         '--tram-primary-700': p700,
     } as CSSProperties;
+}
+
+/**
+ * Set the primary palette on the page's root element too, for what renders outside the layout,
+ * such as modals and menus portaled into `document.body`.
+ */
+export function usePrimaryColor(color: string) {
+    useEffect(() => {
+        const root = document.documentElement;
+        const style = primaryStyle(color) as Record<string, string>;
+        for (const [name, value] of Object.entries(style)) root.style.setProperty(name, value);
+    }, [color]);
 }
 
 export const badgeClasses: Record<Color, string> = {

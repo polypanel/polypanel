@@ -373,5 +373,47 @@ form.columns(3).schema([
 | `Grid::make(columns)` | Columns without a card |
 | `Fieldset::make(label)` | A bordered group with a label |
 | `Tabs::make(label).tabs([..])` | Tabs, each a `Tab::make(label).schema([..])` |
+| `Wizard::make().steps([..])` | A form in [steps](#wizards), each a `Step::make(label).schema([..])` |
 
-Sections and tabs take `.columns(n)` for the fields inside them.
+Sections, tabs, and steps take `.columns(n)` for the fields inside them.
+
+## Wizards
+
+A wizard splits a form into steps, shown one at a time:
+
+```rust
+fn form(&self, form: Form) -> Form {
+    form.columns(1).schema([Wizard::make().steps([
+        Step::make("Profile")
+            .description("Who the customer is")
+            .icon("user-circle")
+            .columns(2)
+            .schema([
+                TextInput::make("name").required(),
+                TextInput::make("email").email().required().unique(),
+            ]),
+        Step::make("Address").columns(2).schema([
+            Select::make("country").options(COUNTRIES),
+            TextInput::make("city"),
+        ]),
+    ])])
+}
+```
+
+**Next** sends the form to the server, which checks the fields of the steps so far with their usual
+rules, `unique()` and dependent selects included, and shows their errors without saving anything;
+Enter in a field does the same. The form's submit button shows on the last step. Back, and the step
+headers, go to steps already reached; `.skippable()` lets users go to any step. On edit pages every
+step can be opened, since the record has been through them all. When saving fails on a field of
+another step, that step opens.
+
+A step takes `.description(..)`, `.icon(..)` (a [Heroicons](https://heroicons.com) outline name, as
+in navigation), `.columns(n)`, and `visible_when(..)` like any layout. View pages show a wizard's
+steps as sections, one under another.
+
+The same wizard works in an [action](actions.md#steps)'s modal and in a relation manager's form.
+
+To check the steps the browser sends the form as it would save it, to the same URL, with `_step`
+set to the name of the step it is leaving (the step's label as a slug, such as `profile`). The
+server validates the fields of the steps up to that one and answers `204 No Content`, or `422` with
+the errors as JSON; a step the form doesn't have is a 404.

@@ -162,12 +162,13 @@ you pass `--force`. Without the service provider, add the commands with
   table name.
 - **Forms**: `TextInput` (text, email, password, numeric), `Textarea`, `Select`, `Toggle`,
   `Checkbox`, `Radio`, `CheckboxList`, `TagsInput`, `KeyValue`, `ColorPicker`, `MarkdownEditor`,
-  `RichEditor`, `Repeater`, `Builder`, `DatePicker`, `DateTimePicker`, `TimePicker`, `Hidden`, and `Placeholder`, laid out with
-  `Section`, `Grid`, `Fieldset`, and `Tabs`. Required fields, length, value and item limits, select
+  `RichEditor`, `Repeater`, `Builder`, `DatePicker`, `DateTimePicker`, `TimePicker`, `Hidden`, and
+  `Placeholder`, laid out with `Section`, `Grid`, `Fieldset`, `Tabs`, and `Wizard` steps, each
+  checked on the server before the next. Required fields, length, value and item limits, select
   options, and `unique()` (ignoring the record being edited) become validation rules automatically,
-  including the fields inside each repeater item and builder block. Lists and objects are stored
-  as JSON text, and rich text is cleaned on the server to formatting only.
-  Passwords are hashed, and left unchanged when blank on edit.
+  including the fields inside each repeater item and builder block. Lists and objects are stored as
+  JSON text, and rich text is cleaned on the server to formatting only. Passwords are hashed, and
+  left unchanged when blank on edit.
 - **File uploads**: `FileUpload` stores one file or a list on a storage disk, with image previews,
   accepted types, and a maximum size. Saving accepts only paths the session uploaded, and deletes
   replaced files. `ImageColumn`, `ImageEntry`, and `FileEntry` show what it stored.

@@ -327,20 +327,73 @@ impl Resource for ProductResource {
                         Ok(())
                     }),
             ])
-            .header_actions([Action::make("archive_drafts")
-                .icon("archive-box")
-                .color("danger")
-                .requires_confirmation()
-                .modal_description("Every draft product will be archived.")
-                .success_notification("Drafts archived.")
-                .action(|context| async move {
-                    context
-                        .table()
-                        .filter(col("status").eq("draft"))
-                        .update(Values::new().set("status", "archived"))
-                        .await?;
-                    Ok(())
-                })])
+            .header_actions([
+                Action::make("quick_add")
+                    .label("Quick add")
+                    .icon("plus")
+                    .color("gray")
+                    .modal_description("Add a draft product in two steps.")
+                    .modal_submit_label("Add product")
+                    .form([Wizard::make().steps([
+                        Step::make("Product").schema([
+                            TextInput::make("name").required().max_length(255),
+                            TextInput::make("sku").label("SKU").required().max_length(64).unique(),
+                        ]),
+                        Step::make("Stock").columns(2).schema([
+                            TextInput::make("price").numeric().required().min_value(0.0).prefix("$"),
+                            TextInput::make("stock").numeric().required().min_value(0.0).default(0),
+                        ]),
+                    ])])
+                    .success_notification("Product added.")
+                    .action(|context| async move {
+                        let now = laravel::now();
+                        let price = context.get("price").and_then(decimal).unwrap_or(0.0);
+                        let stock = context.get("stock").and_then(number).unwrap_or(0);
+                        context
+                            .table()
+                            .insert(
+                                Values::new()
+                                    .set(
+                                        "name",
+                                        context.get("name").and_then(|name| name.as_str()).unwrap_or_default(),
+                                    )
+                                    .set(
+                                        "sku",
+                                        context.get("sku").and_then(|sku| sku.as_str()).unwrap_or_default(),
+                                    )
+                                    .set("price", price)
+                                    .set("stock", stock)
+                                    .set("status", "draft")
+                                    .set("created_at", &now)
+                                    .set("updated_at", &now),
+                            )
+                            .await?;
+                        Ok(())
+                    }),
+                Action::make("archive_drafts")
+                    .icon("archive-box")
+                    .color("danger")
+                    .requires_confirmation()
+                    .modal_description("Every draft product will be archived.")
+                    .success_notification("Drafts archived.")
+                    .action(|context| async move {
+                        context
+                            .table()
+                            .filter(col("status").eq("draft"))
+                            .update(Values::new().set("status", "archived"))
+                            .await?;
+                        Ok(())
+                    }),
+            ])
+    }
+}
+
+/// A number from a JSON number or numeric string.
+fn decimal(value: &serde_json::Value) -> Option<f64> {
+    match value {
+        serde_json::Value::Number(number) => number.as_f64(),
+        serde_json::Value::String(text) => text.trim().parse().ok(),
+        _ => None,
     }
 }
 

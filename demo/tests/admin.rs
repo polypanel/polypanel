@@ -275,14 +275,14 @@ async fn relationship_selects_load_options_and_validate_keys(app: Application) {
 }
 
 #[laravel::test]
-async fn fields_inside_tabs_are_validated_and_saved(app: Application) {
+async fn fields_inside_wizard_steps_are_validated_and_saved(app: Application) {
     let admin = admin().await;
     app.get("/admin/customers/create")
         .acting_as(&admin)
         .await
         .assert_inertia()
-        .equals("form.fields.0.kind", "tabs")
-        .equals("form.fields.0.schema.1.label", "Settings")
+        .equals("form.fields.0.kind", "wizard")
+        .equals("form.fields.0.schema.1.label", "Address")
         .equals("form.fields.0.schema.1.schema.0.name", "country")
         .equals("record.is_active", true);
 
@@ -420,7 +420,9 @@ async fn the_view_page_mirrors_the_form_when_there_is_no_infolist(app: Applicati
         .component("Tram/ViewRecord")
         .equals("recordTitle", "Ahmed Hassan")
         .equals("record.is_active", true)
-        .equals("infolist.fields.0.kind", "tabs")
+        // The form's wizard steps show as sections.
+        .equals("infolist.fields.0.kind", "grid")
+        .equals("infolist.fields.0.schema.0.kind", "section")
         .equals("infolist.fields.0.schema.0.schema.0.kind", "entry")
         .equals("infolist.fields.0.schema.0.schema.0.entry.format.type", "text")
         .equals("infolist.fields.0.schema.1.schema.0.name", "country")
@@ -448,7 +450,8 @@ async fn record_actions_respect_visibility_and_validate_their_forms(app: Applica
         .equals("table.actions.0.name", "publish")
         .equals("table.actions.0.requiresConfirmation", true)
         .equals("table.actions.1.form.fields.0.name", "quantity")
-        .equals("table.headerActions.0.color", "danger")
+        .equals("table.headerActions.0.name", "quick_add")
+        .equals("table.headerActions.1.color", "danger")
         // "4K Monitor" is a draft; "Gaming Mouse" (third by name) is published, so it can't be published again.
         .missing("records.data.0._hiddenActions")
         .equals("records.data.2._hiddenActions", json!(["publish"]));

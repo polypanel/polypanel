@@ -31,6 +31,14 @@ pub const TRANSLATIONS: &[(&str, &str)] = &[
     ("SKU", "رمز المنتج"),
     ("Slug", "المعرّف في الرابط"),
     ("Description", "الوصف"),
+    // Customer wizard and quick add
+    ("Address", "العنوان"),
+    ("Who the customer is", "بيانات العميل"),
+    ("Where they live", "مكان السكن"),
+    ("Quick add", "إضافة سريعة"),
+    ("Add a draft product in two steps.", "أضف منتجًا كمسودة في خطوتين."),
+    ("Add product", "إضافة المنتج"),
+    ("Product added.", "تمت إضافة المنتج."),
     // Collection pages
     ("Introduction", "المقدمة"),
     ("Page content", "محتوى الصفحة"),

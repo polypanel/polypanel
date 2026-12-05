@@ -8,7 +8,8 @@ import { emptyValue, FieldInput } from './fields';
 import { useT } from './i18n';
 import { Icon } from './Icon';
 import { shows } from './conditions';
-import { Components } from './Schema';
+import { Components, isLayout } from './Schema';
+import { useWizard, WizardContext } from './wizard';
 import { isColor } from './theme';
 
 const solid: Record<Color, string> = {
@@ -205,15 +206,27 @@ function ActionModal({ action, color, endpoint, payload, onClose, onDone }: Moda
     const initial: Record<string, FormValue> = {};
     const collect = (list: typeof fields) => {
         for (const field of list) {
-            if (field.kind === 'section' || field.kind === 'grid' || field.kind === 'fieldset' || field.kind === 'tabs' || field.kind === 'tab') collect(field.schema ?? []);
+            if (isLayout(field)) collect(field.schema ?? []);
             else initial[field.name] = emptyValue(field) as FormValue;
         }
     };
     collect(fields);
     const form = useForm<Record<string, FormValue>>(initial);
     const errors = form.errors as Record<string, string | undefined>;
+    const wizard = useWizard({
+        fields,
+        url: endpoint,
+        method: 'post',
+        data: () => ({ ...form.data, ...payload }),
+        setErrors: (next) => {
+            form.clearErrors();
+            form.setError(next);
+        },
+        clearErrors: () => form.clearErrors(),
+    });
 
     function submit(event: FormEvent) {
+        if (wizard.advance(event)) return;
         event.preventDefault();
         form.transform((data) => ({ ...data, ...payload }));
         form.post(endpoint, { preserveScroll: true, onSuccess: onDone });
@@ -236,28 +249,32 @@ function ActionModal({ action, color, endpoint, payload, onClose, onDone }: Moda
                 </div>
                 {fields.length > 0 && (
                     <div className="mt-5">
-                        <Components
-                            fields={fields}
-                            columns={action.form?.columns ?? 1}
-                            errors={errors}
-                            visible={(field) => shows(field, form.data)}
-                            render={(field) => (
-                                <FieldInput field={field} idPrefix="action" value={form.data[field.name]} error={errors[field.name]} errors={errors} onChange={(value) => form.setData(field.name, value as FormValue)} />
-                            )}
-                        />
+                        <WizardContext.Provider value={wizard.control}>
+                            <Components
+                                fields={fields}
+                                columns={action.form?.columns ?? 1}
+                                errors={errors}
+                                visible={(field) => shows(field, form.data)}
+                                render={(field) => (
+                                    <FieldInput field={field} idPrefix="action" value={form.data[field.name]} error={errors[field.name]} errors={errors} onChange={(value) => form.setData(field.name, value as FormValue)} />
+                                )}
+                            />
+                        </WizardContext.Provider>
                     </div>
                 )}
                 <div className="mt-6 grid grid-cols-2 gap-3">
                     <Button variant="secondary" onClick={onClose}>
                         {t('Cancel')}
                     </Button>
-                    <button
-                        type="submit"
-                        disabled={form.processing}
-                        className={`inline-flex items-center justify-center rounded-lg px-3 py-2 text-sm font-semibold shadow-sm disabled:opacity-60 ${solid[color === 'gray' ? 'primary' : color]}`}
-                    >
-                        {t(action.modalSubmitLabel)}
-                    </button>
+                    {wizard.showSubmit && (
+                        <button
+                            type="submit"
+                            disabled={form.processing}
+                            className={`inline-flex items-center justify-center rounded-lg px-3 py-2 text-sm font-semibold shadow-sm disabled:opacity-60 ${solid[color === 'gray' ? 'primary' : color]}`}
+                        >
+                            {t(action.modalSubmitLabel)}
+                        </button>
+                    )}
                 </div>
             </form>
         </div>

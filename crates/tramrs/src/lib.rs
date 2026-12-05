@@ -39,6 +39,7 @@ pub mod resource;
 pub mod tables;
 pub mod uploads;
 pub mod widgets;
+mod wizard;
 
 use laravel::auth::Authenticate;
 use laravel::container::Registrar;
@@ -56,7 +57,8 @@ pub mod prelude {
     pub use crate::forms::{
         Block, Builder, Checkbox, CheckboxList, ColorPicker, CustomField, DatePicker, DateTimePicker, Field, FieldKind,
         Fieldset, FileUpload, Form, FormState, Grid, Hidden, KeyValue, MarkdownEditor, Placeholder, Radio, Repeater,
-        RichEditor, Section, Select, Tab, Tabs, TagsInput, TextInput, TextInputExt as _, Textarea, TimePicker, Toggle,
+        RichEditor, Section, Select, Step, Tab, Tabs, TagsInput, TextInput, TextInputExt as _, Textarea, TimePicker,
+        Toggle, Wizard,
     };
     pub use crate::infolists::{
         ColorEntry, CustomEntry, Entry, FileEntry, IconEntry, ImageEntry, Infolist, KeyValueEntry, RepeatableEntry,

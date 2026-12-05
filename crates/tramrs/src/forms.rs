@@ -47,6 +47,8 @@ pub enum FieldKind {
     Fieldset,
     Tabs,
     Tab,
+    Wizard,
+    Step,
 }
 
 impl FieldKind {
@@ -67,7 +69,7 @@ impl FieldKind {
     pub fn is_layout(self) -> bool {
         matches!(
             self,
-            Self::Section | Self::Grid | Self::Fieldset | Self::Tabs | Self::Tab
+            Self::Section | Self::Grid | Self::Fieldset | Self::Tabs | Self::Tab | Self::Wizard | Self::Step
         )
     }
 }
@@ -304,6 +306,12 @@ pub struct Field {
     columns: Option<u8>,
     collapsible: bool,
     collapsed: bool,
+    /// For a [`Wizard`]: whether users may go to any step, not only the next one.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    skippable: bool,
+    /// For a wizard [`Step`]: its icon.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    icon: Option<String>,
     inline: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     content: Option<String>,
@@ -383,6 +391,8 @@ impl Field {
             columns: None,
             collapsible: false,
             collapsed: false,
+            skippable: false,
+            icon: None,
             inline: false,
             content: None,
             min_items: None,
@@ -927,6 +937,26 @@ impl Field {
         self
     }
 
+    /// The steps of a [`Wizard`], each made with [`Step::make`].
+    #[must_use]
+    pub fn steps(self, steps: impl IntoIterator<Item = impl Into<Field>>) -> Self {
+        self.schema(steps)
+    }
+
+    /// Let users go to any step of a wizard, such as on an edit page, not only the next one.
+    #[must_use]
+    pub fn skippable(mut self) -> Self {
+        self.skippable = true;
+        self
+    }
+
+    /// An icon by a wizard step's label: a Heroicons outline name, as in navigation.
+    #[must_use]
+    pub fn icon(mut self, icon: impl Into<String>) -> Self {
+        self.icon = Some(icon.into());
+        self
+    }
+
     pub(crate) fn collect_leaves<'a>(
         &'a self,
         editing: bool,
@@ -1117,6 +1147,15 @@ impl Field {
             kind if kind.is_layout() => {
                 let mut layout = self.clone();
                 layout.children = self.children.iter().filter_map(Field::to_entry).collect();
+                // A view page shows a wizard's steps one under another, as sections.
+                match kind {
+                    FieldKind::Wizard => {
+                        layout.kind = FieldKind::Grid;
+                        layout.columns = Some(1);
+                    }
+                    FieldKind::Step => layout.kind = FieldKind::Section,
+                    _ => {}
+                }
                 return Some(layout);
             }
             FieldKind::Toggle | FieldKind::Checkbox => EntryFormat::Boolean,
@@ -1690,6 +1729,34 @@ impl Tab {
     }
 }
 
+/// A form in steps, each made with [`Step::make`] and passed to [`Field::steps`]. Each step's
+/// fields are checked on the server before the next step shows, and the form's submit button
+/// shows on the last step.
+///
+/// ```ignore
+/// Wizard::make().steps([
+///     Step::make("Details").schema([TextInput::make("name").required()]),
+///     Step::make("Pricing").schema([TextInput::make("price").numeric().required()]),
+/// ])
+/// ```
+pub struct Wizard;
+
+impl Wizard {
+    pub fn make() -> Field {
+        layout(FieldKind::Wizard, None).column_span_full()
+    }
+}
+
+/// One step of a [`Wizard`], with a label, an optional [description](Field::description) and
+/// [icon](Field::icon), and its own grid.
+pub struct Step;
+
+impl Step {
+    pub fn make(label: impl Into<String>) -> Field {
+        layout(FieldKind::Step, Some(label.into()))
+    }
+}
+
 /// A resource's form: its fields and how many grid columns they're laid out in.
 #[derive(Clone, Debug)]
 pub struct Form {
@@ -1790,6 +1857,31 @@ impl Form {
                 *value = field.clean(value.take());
             }
         }
+    }
+
+    /// A form of the fields in a wizard's steps up to and including the step named `step`,
+    /// among those that show for `data`, to check them before the next step; `None` when the form
+    /// has no wizard with that step.
+    pub(crate) fn up_to_step(&self, step: &str, editing: bool, data: &serde_json::Map<String, Value>) -> Option<Form> {
+        fn find(fields: &[Field], kind: FieldKind) -> Option<&Field> {
+            fields.iter().find_map(|field| {
+                if field.kind == kind {
+                    Some(field)
+                } else if field.kind.is_layout() {
+                    find(&field.children, kind)
+                } else {
+                    None
+                }
+            })
+        }
+        let wizard = find(&self.fields, FieldKind::Wizard)?;
+        let steps: Vec<&Field> = wizard
+            .children
+            .iter()
+            .filter(|child| !(editing && child.hidden_on_edit) && child.shows_for(data))
+            .collect();
+        let end = steps.iter().position(|child| child.name == step)?;
+        Some(Form::make().schema(steps[..=end].iter().map(|child| (*child).clone())))
     }
 
     /// The form's schema with every relationship select's options, for forms that have no

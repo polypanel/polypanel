@@ -8,6 +8,7 @@ import { FieldInput } from './fields';
 import { useT } from './i18n';
 import { Components } from './Schema';
 import { FormContext, withoutFiles, xsrfToken } from './endpoint';
+import { useWizard, WizardContext } from './wizard';
 
 /** Flat on purpose: a recursive value type is too deep for `useForm` to infer. */
 type FormValue = string | number | boolean | null | string[] | number[] | Record<string, string>[] | Record<string, string>;
@@ -43,6 +44,18 @@ export function RecordForm({ schema, record, action, method, submitLabel, cancel
     useEffect(() => () => clearTimeout(timer.current), []);
 
     const errors = form.errors as Record<string, string | undefined>;
+    const wizard = useWizard({
+        fields: schema.fields,
+        url: action,
+        method,
+        editing: method === 'put',
+        data: () => latest.current,
+        setErrors: (next) => {
+            form.clearErrors();
+            form.setError(next);
+        },
+        clearErrors: () => form.clearErrors(),
+    });
 
     /** Run the field's server hook on the form's values, then apply the fields it changed. */
     function update(field: Field, data: Record<string, FormValue>, old: unknown) {
@@ -76,42 +89,47 @@ export function RecordForm({ schema, record, action, method, submitLabel, cancel
     }
 
     function submit(event: FormEvent) {
+        if (wizard.advance(event)) return;
         event.preventDefault();
         form.submit(method, action, { preserveScroll: true });
     }
 
     return (
         <FormContext.Provider value={endpoint ? { url: endpoint, record: recordKey, files } : null}>
-            <form onSubmit={submit} className="space-y-6">
-                <Components
-                    fields={schema.fields}
-                    columns={schema.columns}
-                    card
-                    visible={(field) => shows(field, form.data)}
-                    render={(field) => (
-                        <div
-                            onFocus={() => (focused.current = latest.current[field.name])}
-                            onBlur={(event) => {
-                                // Only when focus leaves the field, not when it moves inside it.
-                                if (field.live !== 'blur' || event.currentTarget.contains(event.relatedTarget as Node | null)) return;
-                                if (latest.current[field.name] !== focused.current) update(field, { ...latest.current }, focused.current);
-                            }}
-                        >
-                            <FieldInput field={withOptionsFor(field, form.data)} value={form.data[field.name]} error={errors[field.name]} errors={errors} onChange={(value) => change(field, value as FormValue)} />
-                        </div>
-                    )}
-                    errors={errors}
-                />
-                <div className="flex flex-wrap items-center gap-3">
-                    <Button type="submit" disabled={form.processing}>
-                        {form.processing ? t('Saving…') : submitLabel}
-                    </Button>
-                    {extraActions}
-                    <ButtonLink href={cancelUrl} variant="secondary">
-                        {t('Cancel')}
-                    </ButtonLink>
-                </div>
-            </form>
+            <WizardContext.Provider value={wizard.control}>
+                <form onSubmit={submit} className="space-y-6">
+                    <Components
+                        fields={schema.fields}
+                        columns={schema.columns}
+                        card
+                        visible={(field) => shows(field, form.data)}
+                        render={(field) => (
+                            <div
+                                onFocus={() => (focused.current = latest.current[field.name])}
+                                onBlur={(event) => {
+                                    // Only when focus leaves the field, not when it moves inside it.
+                                    if (field.live !== 'blur' || event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+                                    if (latest.current[field.name] !== focused.current) update(field, { ...latest.current }, focused.current);
+                                }}
+                            >
+                                <FieldInput field={withOptionsFor(field, form.data)} value={form.data[field.name]} error={errors[field.name]} errors={errors} onChange={(value) => change(field, value as FormValue)} />
+                            </div>
+                        )}
+                        errors={errors}
+                    />
+                    <div className="flex flex-wrap items-center gap-3">
+                        {wizard.showSubmit && (
+                            <Button type="submit" disabled={form.processing}>
+                                {form.processing ? t('Saving…') : submitLabel}
+                            </Button>
+                        )}
+                        {extraActions}
+                        <ButtonLink href={cancelUrl} variant="secondary">
+                            {t('Cancel')}
+                        </ButtonLink>
+                    </div>
+                </form>
+            </WizardContext.Provider>
         </FormContext.Provider>
     );
 }

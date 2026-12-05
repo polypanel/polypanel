@@ -1,16 +1,19 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 
 import type { Field, LayoutKind } from '../types';
+import { Button } from './Button';
 import { hasError } from './fields';
 import { useT } from './i18n';
 import { Icon } from './Icon';
+import { WizardContext } from './wizard';
 
 const spans: Record<number, string> = { 1: 'sm:col-span-1', 2: 'sm:col-span-2', 3: 'sm:col-span-3', 4: 'sm:col-span-4' };
 const grids: Record<number, string> = { 1: 'sm:grid-cols-1', 2: 'sm:grid-cols-2', 3: 'sm:grid-cols-3', 4: 'sm:grid-cols-4' };
 
-const layouts: LayoutKind[] = ['section', 'grid', 'fieldset', 'tabs', 'tab'];
+const layouts: LayoutKind[] = ['section', 'grid', 'fieldset', 'tabs', 'tab', 'wizard', 'step'];
 
-function isLayout(field: Field): boolean {
+/** Whether a component lays out others instead of holding a value. */
+export function isLayout(field: Field): boolean {
     return (layouts as string[]).includes(field.kind);
 }
 
@@ -150,8 +153,128 @@ function Layout({ field, errors, render, visible }: LayoutProps) {
                     ))}
                 </div>
             );
+        case 'wizard':
+            return <Wizard field={field} steps={children} errors={errors} render={render} visible={visible} />;
         default:
             return inner;
     }
+}
+
+type WizardProps = LayoutProps & { steps: Field[] };
+
+/**
+ * A form in steps. Next asks the server to check the steps so far, through the form's
+ * `WizardContext`, and the form shows its submit button on the last step.
+ */
+function Wizard({ field, steps, errors, render, visible }: WizardProps) {
+    const t = useT();
+    const control = useContext(WizardContext);
+    const [chosen, setCurrent] = useState(0);
+    // The furthest step reached, up to which users may go back and forth.
+    const [reached, setReached] = useState(control?.editing ? steps.length - 1 : 0);
+    const [checking, setChecking] = useState(false);
+    const top = useRef<HTMLDivElement>(null);
+    // When the chosen step is hidden, show the last one.
+    const current = Math.min(chosen, steps.length - 1);
+    const last = current === steps.length - 1;
+
+    useEffect(() => {
+        control?.setLast(last);
+    }, [control, last]);
+
+    function go(index: number) {
+        setCurrent(index);
+        setReached((furthest) => Math.max(furthest, index));
+        top.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+
+    async function next() {
+        if (last || checking) return;
+        setChecking(true);
+        const valid = control ? await control.check(steps[current].name) : true;
+        setChecking(false);
+        if (valid) go(current + 1);
+    }
+
+    if (control) control.next.current = next;
+
+    // After a save the server refused, show the first step with an error.
+    const invalid = steps.map((step) => leafNames(step).some((name) => hasError(errors, name)));
+    const firstInvalid = invalid.indexOf(true);
+    useEffect(() => {
+        if (firstInvalid !== -1 && !invalid[current]) go(firstInvalid);
+        // Only when the errors change.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [errors]);
+
+    return (
+        <div ref={top} className="scroll-mt-4 rounded-xl bg-surface shadow-sm ring-1 ring-gray-950/5">
+            <ol className="grid border-b border-gray-200 sm:auto-cols-fr sm:grid-flow-col">
+                {steps.map((step, index) => {
+                    const done = index < current;
+                    const open = field.skippable || index <= reached;
+                    return (
+                        <li key={step.name} className="flex">
+                            <button
+                                type="button"
+                                disabled={!open || index === current}
+                                aria-current={index === current ? 'step' : undefined}
+                                onClick={() => go(index)}
+                                className="flex w-full items-center gap-3 px-6 py-4 text-start disabled:cursor-default"
+                            >
+                                <span
+                                    className={`grid size-9 shrink-0 place-items-center rounded-full text-sm font-semibold ${
+                                        invalid[index]
+                                            ? 'bg-rose-50 text-rose-600 ring-2 ring-rose-500'
+                                            : index === current
+                                              ? 'text-(--tram-primary-600) ring-2 ring-(--tram-primary-600)'
+                                              : done
+                                                ? 'bg-(--tram-primary-600) text-white'
+                                                : 'text-gray-500 ring-2 ring-gray-300'
+                                    }`}
+                                >
+                                    {done && !invalid[index] ? <Icon name="check" className="size-5" /> : step.icon ? <Icon name={step.icon} className="size-5" /> : index + 1}
+                                </span>
+                                <span className="min-w-0">
+                                    <span className={`block text-sm font-medium ${index === current ? 'text-(--tram-primary-600)' : 'text-gray-950'}`}>{t(step.label ?? '')}</span>
+                                    {step.description && <span className="block text-sm text-gray-500">{t(step.description)}</span>}
+                                </span>
+                            </button>
+                        </li>
+                    );
+                })}
+            </ol>
+            {steps.map((step, index) => (
+                <div
+                    key={step.name}
+                    hidden={index !== current}
+                    className="p-6"
+                    onKeyDown={(event) => {
+                        // Enter in a one-line input goes to the next step, as it would submit a form.
+                        const target = event.target as HTMLElement;
+                        if (event.key !== 'Enter' || event.defaultPrevented || last || event.nativeEvent.isComposing || target.tagName !== 'INPUT' || target.getAttribute('aria-expanded') === 'true') return;
+                        event.preventDefault();
+                        next();
+                    }}
+                >
+                    <Components fields={step.schema ?? []} columns={step.columns ?? 1} errors={errors} render={render} visible={visible} />
+                </div>
+            ))}
+            <div className="flex items-center justify-between gap-3 border-t border-gray-200 px-6 py-4">
+                <div>
+                    {current > 0 && (
+                        <Button variant="secondary" onClick={() => go(current - 1)}>
+                            {t('Back')}
+                        </Button>
+                    )}
+                </div>
+                {!last && (
+                    <Button onClick={next} disabled={checking}>
+                        {checking ? t('Checking…') : t('Next')}
+                    </Button>
+                )}
+            </div>
+        </div>
+    );
 }
 

@@ -61,3 +61,27 @@ Action::make("restock")
 ```
 
 An error from the closure fails the request, as an error from any handler does.
+
+## Steps
+
+An action's form can be a [wizard](forms.md#wizards), so its modal asks in steps. Each step is
+checked before the next shows, and the submit button shows on the last:
+
+```rust
+Action::make("quick_add")
+    .modal_submit_label("Add product")
+    .form([Wizard::make().steps([
+        Step::make("Product").schema([
+            TextInput::make("name").required(),
+            TextInput::make("sku").label("SKU").required().unique(),
+        ]),
+        Step::make("Stock").columns(2).schema([
+            TextInput::make("price").numeric().required().min_value(0.0),
+            TextInput::make("stock").numeric().required().default(0),
+        ]),
+    ])])
+    .action(|context| async move {
+        // context.get("name"), context.get("price"), …
+        Ok(())
+    })
+```

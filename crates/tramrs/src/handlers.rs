@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use laravel::db::{Value as DbValue, Values, col};
-use laravel::http::Download;
+use laravel::http::{Download, IntoResponse, Response};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::{Map, Value, json};
@@ -20,7 +20,7 @@ use crate::record::{self, Record};
 use crate::relation_managers;
 use crate::resource::Resource;
 use crate::tables::{Column, Table, TextColumn};
-use crate::{pivots, uploads};
+use crate::{pivots, uploads, wizard};
 
 #[laravel::query]
 #[derive(serde::Serialize)]
@@ -271,13 +271,16 @@ pub async fn create(panel: Inject<Panel>, Params(slug): Params<String>, request:
 }
 
 /// `POST /{panel}/{resource}`
-pub async fn store(panel: Inject<Panel>, Params(slug): Params<String>, request: Request) -> laravel::Result<Redirect> {
+pub async fn store(panel: Inject<Panel>, Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let resource = find(&panel, &slug)?;
     let viewer = panel.viewer(&request).await?;
     deny(resource.can_create(&viewer))?;
     let form = resource.form(Form::make());
     let mut input: Map<String, Value> = request.parse()?;
     form.clean(&mut input);
+    if let Some(checked) = wizard::check_step(&form, &mut input, resource.model_table(), None).await? {
+        return Ok(checked);
+    }
     form.validate(&input, resource.model_table(), None).await?;
     form.clear_hidden(false, &mut input);
     uploads::check(&form, false, &input, None, &request)?;
@@ -323,7 +326,7 @@ pub async fn store(panel: Inject<Panel>, Params(slug): Params<String>, request: 
     }
 
     notify(say(&panel, &viewer, ":label created.", &resource.model_label(), None))?;
-    Ok(Redirect::to(panel.url(&[&slug])))
+    Ok(Redirect::to(panel.url(&[&slug])).into_response())
 }
 
 /// `POST /{panel}/{resource}/form-state`: run a live field's `after_state_updated` hook on the
@@ -578,7 +581,7 @@ pub async fn update(
     panel: Inject<Panel>,
     Params((slug, id)): Params<(String, String)>,
     request: Request,
-) -> laravel::Result<Redirect> {
+) -> laravel::Result<Response> {
     let resource = find(&panel, &slug)?;
     let viewer = panel.viewer(&request).await?;
     let current = find_record(resource.as_ref(), &id).await?;
@@ -587,6 +590,16 @@ pub async fn update(
     let key = resource.primary_key();
     let mut input: Map<String, Value> = request.parse()?;
     form.clean(&mut input);
+    if let Some(checked) = wizard::check_step(
+        &form,
+        &mut input,
+        resource.model_table(),
+        Some(&Value::String(id.clone())),
+    )
+    .await?
+    {
+        return Ok(checked);
+    }
     form.validate(&input, resource.model_table(), Some(&Value::String(id.clone())))
         .await?;
     form.clear_hidden(true, &mut input);
@@ -610,7 +623,7 @@ pub async fn update(
     resource.after_save(&saved.0, &viewer).await?;
 
     notify(say(&panel, &viewer, ":label saved.", &resource.model_label(), None))?;
-    Ok(Redirect::to(panel.url(&[&slug])))
+    Ok(Redirect::to(panel.url(&[&slug])).into_response())
 }
 
 /// What a delete-like route does to records.
@@ -833,7 +846,7 @@ pub async fn run_action(
     panel: Inject<Panel>,
     Params((slug, scope, name)): Params<(String, String, String)>,
     request: Request,
-) -> laravel::Result<Redirect> {
+) -> laravel::Result<Response> {
     let resource = find(&panel, &slug)?;
     let viewer = panel.viewer(&request).await?;
     let locale = viewer.locale().to_owned();
@@ -873,6 +886,9 @@ pub async fn run_action(
 
     let form = action.form_schema();
     form.clean(&mut data);
+    if let Some(checked) = wizard::check_step(&form, &mut data, resource.model_table(), None).await? {
+        return Ok(checked);
+    }
     form.validate(&data, resource.model_table(), None).await?;
     form.clear_hidden(false, &mut data);
     let names: Vec<&str> = form.visible(false).map(|field| field.name()).collect();
@@ -890,7 +906,7 @@ pub async fn run_action(
         .await?;
 
     notify(panel.translate(&locale, &action.success_message(), &[]))?;
-    Ok(Redirect::back())
+    Ok(Redirect::back().into_response())
 }
 
 #[laravel::query]
