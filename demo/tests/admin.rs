@@ -1739,3 +1739,82 @@ async fn many_to_many_relation_managers_attach_and_detach(app: Application) {
         .await
         .assert_not_found();
 }
+
+#[laravel::test]
+async fn has_one_layouts_save_to_the_related_row(app: Application) {
+    let admin = admin().await;
+    let product_id = |sku: &'static str| async move {
+        let product: i64 = laravel::db::table("products")
+            .filter(laravel::db::col("sku").eq(sku))
+            .value("id")
+            .await
+            .unwrap()
+            .unwrap();
+        product
+    };
+
+    // The edit page loads the related row's values with the record's own.
+    let edit = app.get("/admin/products/1/edit").acting_as(&admin).await;
+    let mut record = edit.assert_inertia().prop("record").cloned().unwrap();
+    assert_eq!(record["url_handle"], "mechanical-keyboard");
+    assert_eq!(
+        record["meta_title"],
+        "Mechanical Keyboard: tactile switches, quiet build"
+    );
+
+    // The view page shows them too.
+    let view = app.get("/admin/products/1").acting_as(&admin).await;
+    assert_eq!(
+        view.assert_inertia().prop("record.url_handle").cloned().unwrap(),
+        "mechanical-keyboard"
+    );
+
+    // Saving updates the related row, not the product's columns.
+    record["channels"] = json!(["web"]);
+    record["meta_title"] = json!("Mechanical keyboard");
+    app.put("/admin/products/1")
+        .acting_as(&admin)
+        .json(&record)
+        .await
+        .assert_redirect_to("/admin/products");
+    app.assert_database_has(
+        "product_seo",
+        json!({ "product_id": 1, "url_handle": "mechanical-keyboard", "meta_title": "Mechanical keyboard" }),
+    )
+    .await;
+
+    // A product without a related row gets one, and a handle another product uses is refused.
+    app.post("/admin/products")
+        .acting_as(&admin)
+        .from("/admin/products/create")
+        .json(json!({
+            "name": "Trackball", "sku": "TB-1", "price": 1, "stock": 1, "status": "draft",
+            "url_handle": "mechanical-keyboard",
+        }))
+        .header("X-Inertia", "true")
+        .header("Accept", INERTIA_ACCEPT)
+        .await
+        .assert_redirect_back_with_errors(&["url_handle"]);
+    app.post("/admin/products")
+        .acting_as(&admin)
+        .json(json!({
+            "name": "Trackball", "sku": "TB-1", "price": 1, "stock": 1, "status": "draft",
+            "url_handle": "trackball", "meta_title": "Trackball",
+        }))
+        .await
+        .assert_redirect_to("/admin/products");
+    let trackball = product_id("TB-1").await;
+    app.assert_database_has(
+        "product_seo",
+        json!({ "product_id": trackball, "url_handle": "trackball", "meta_title": "Trackball" }),
+    )
+    .await;
+
+    // Deleting the product deletes its related row.
+    app.delete(format!("/admin/products/{trackball}"))
+        .acting_as(&admin)
+        .await
+        .assert_redirect_to("/admin/products");
+    app.assert_database_missing("product_seo", json!({ "product_id": trackball }))
+        .await;
+}

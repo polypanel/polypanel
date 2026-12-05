@@ -89,6 +89,19 @@ pub async fn database() -> laravel::Result<()> {
         }
     }
 
+    let keyboard: Option<i64> = db::table("products")
+        .filter(db::col("sku").eq("KB-001"))
+        .value("id")
+        .await?;
+    db::table("product_seo")
+        .insert(values! {
+            product_id: keyboard,
+            url_handle: "mechanical-keyboard",
+            meta_title: "Mechanical Keyboard: tactile switches, quiet build",
+            meta_description: "A full-size mechanical keyboard with hot-swap switches.",
+        })
+        .await?;
+
     // Customers who signed up over the last two weeks, for the dashboard's trend chart.
     for (name, email, country, days_ago) in [
         ("Ahmed Hassan", "ahmed@example.com", "EG", 12),

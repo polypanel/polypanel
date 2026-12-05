@@ -153,6 +153,15 @@ impl Resource for ProductResource {
                     .max_size(5120)
                     .max_items(5)
                     .helper_text("Manuals and spec sheets, as PDF files.")]),
+                Tab::make("SEO").has_one("product_seo").columns(2).schema([
+                    TextInput::make("url_handle")
+                        .label("URL handle")
+                        .max_length(120)
+                        .unique()
+                        .helper_text("The last part of the product's storefront address."),
+                    TextInput::make("meta_title").max_length(70),
+                    Textarea::make("meta_description").max_length(160).column_span_full(),
+                ]),
                 Tab::make("Notes").schema([MarkdownEditor::make("notes").label("Internal notes")]),
             ]),
         ])
@@ -203,6 +212,13 @@ impl Resource for ProductResource {
                 ])]),
                 Tab::make("Attributes").schema([KeyValueEntry::make("attributes")]),
                 Tab::make("Attachments").schema([FileEntry::make("attachments")]),
+                Tab::make("SEO").columns(2).schema([
+                    TextEntry::make("url_handle").label("URL handle").placeholder("Not set"),
+                    TextEntry::make("meta_title").placeholder("Not set"),
+                    TextEntry::make("meta_description")
+                        .placeholder("Not set")
+                        .column_span_full(),
+                ]),
                 Tab::make("Notes").schema([TextEntry::make("notes").label("Internal notes").markdown()]),
             ]),
         ])
