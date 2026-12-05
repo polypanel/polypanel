@@ -203,6 +203,30 @@ Application::configure().with_providers(|providers| {
 
 - **Notifications**: success toasts through Inertia flash data.
 
+## Theme and dark mode
+
+Import FRS's theme after Tailwind in your CSS entry:
+
+```css
+@import 'tailwindcss';
+@import '@frs/react/theme.css';
+```
+
+The top bar's theme menu switches between light, dark, and the system setting, and remembers the
+choice in the browser. To avoid a flash of the light theme, add this to your HTML template's
+`<head>`:
+
+```html
+<script>
+    (function () {
+        var theme = localStorage.getItem('frs.theme');
+        if (theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) {
+            document.documentElement.classList.add('dark');
+        }
+    })();
+</script>
+```
+
 ## Repository layout
 
 ```

@@ -63,7 +63,7 @@ export function Components({ fields, columns, card = false, errors, render }: Co
                         <Layout field={group.fields[0]} errors={errors} render={render} />
                     </div>
                 ) : (
-                    <div key={`fields-${index}`} className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 sm:col-span-full">
+                    <div key={`fields-${index}`} className="rounded-xl bg-surface p-6 shadow-sm ring-1 ring-gray-950/5 sm:col-span-full">
                         {grid(group.fields)}
                     </div>
                 ),
@@ -82,7 +82,7 @@ function Layout({ field, errors, render }: { field: Field; errors: Record<string
     switch (field.kind) {
         case 'section':
             return (
-                <section className="rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5">
+                <section className="rounded-xl bg-surface shadow-sm ring-1 ring-gray-950/5">
                     <header className={`flex items-start justify-between gap-4 px-6 py-4 ${collapsed ? '' : 'border-b border-gray-200'}`}>
                         <div>
                             <h2 className="text-base font-semibold text-gray-950">{field.label}</h2>
@@ -107,7 +107,7 @@ function Layout({ field, errors, render }: { field: Field; errors: Record<string
             );
         case 'tabs':
             return (
-                <div className="rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5">
+                <div className="rounded-xl bg-surface shadow-sm ring-1 ring-gray-950/5">
                     <nav className="flex gap-1 overflow-x-auto border-b border-gray-200 px-4" role="tablist" aria-label={field.label}>
                         {children.map((tab, index) => {
                             const invalid = leafNames(tab).some((name) => hasError(errors, name));

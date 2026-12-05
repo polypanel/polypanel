@@ -15,7 +15,7 @@ const solid: Record<Color, string> = {
     warning: 'bg-amber-500 text-white hover:bg-amber-400',
     danger: 'bg-rose-600 text-white hover:bg-rose-500',
     info: 'bg-sky-600 text-white hover:bg-sky-500',
-    gray: 'bg-white text-gray-900 ring-1 ring-gray-300 ring-inset hover:bg-gray-50',
+    gray: 'bg-surface text-gray-900 ring-1 ring-gray-300 ring-inset hover:bg-gray-50',
 };
 
 const link: Record<Color, string> = {
@@ -158,7 +158,7 @@ export function ActionGroup({ actions, url, payload }: { actions: ActionSchema[]
                 createPortal(
                     <>
                         <div className="fixed inset-0 z-40" onClick={() => setMenu(null)} />
-                        <div role="menu" className="fixed z-50 min-w-44 rounded-lg bg-white p-1 text-left shadow-lg ring-1 ring-gray-950/10" style={{ top: menu.top, right: menu.right }}>
+                        <div role="menu" className="fixed z-50 min-w-44 rounded-lg bg-surface p-1 text-left shadow-lg ring-1 ring-gray-950/10" style={{ top: menu.top, right: menu.right }}>
                             {actions.map((action) => (
                                 <button
                                     key={action.name}
@@ -216,8 +216,8 @@ function ActionModal({ action, color, endpoint, payload, onClose, onDone }: Moda
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="frs-action-heading">
-            <div className="absolute inset-0 bg-gray-950/50" onClick={onClose} />
-            <form onSubmit={submit} className="relative w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
+            <div className="absolute inset-0 bg-black/50" onClick={onClose} />
+            <form onSubmit={submit} className="relative w-full max-w-lg rounded-2xl bg-surface p-6 shadow-xl">
                 <div className={fields.length ? '' : 'text-center'}>
                     {!fields.length && (
                         <div className={`mx-auto grid size-12 place-items-center rounded-full ${ring[color]}`}>

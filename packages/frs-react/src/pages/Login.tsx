@@ -2,6 +2,7 @@ import { Head, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 
 import { inputClasses } from '../components/fields';
+import { useTheme } from '../components/ThemeMenu';
 import { primaryStyle } from '../components/theme';
 
 type Props = {
@@ -12,20 +13,22 @@ type Props = {
 export default function Login({ panel, loginUrl }: Props) {
     const form = useForm({ email: '', password: '', remember: false });
 
+    useTheme();
+
     function submit(event: FormEvent) {
         event.preventDefault();
         form.post(loginUrl, { onFinish: () => form.reset('password') });
     }
 
     return (
-        <div style={primaryStyle(panel.primaryColor)} className="flex min-h-screen items-center justify-center bg-gray-50 px-4 py-12 font-sans text-gray-950">
+        <div style={primaryStyle(panel.primaryColor)} className="frs-root flex min-h-screen items-center justify-center bg-gray-50 px-4 py-12 font-sans text-gray-950">
             <Head title={`Sign in - ${panel.brandName}`} />
             <div className="w-full max-w-sm">
                 <div className="mb-8 flex flex-col items-center gap-3 text-center">
                     <span className="grid size-12 place-items-center rounded-xl bg-(--frs-primary-600) text-lg font-bold text-white">{panel.brandName.charAt(0)}</span>
                     <h1 className="text-2xl font-bold tracking-tight">Sign in to {panel.brandName}</h1>
                 </div>
-                <form onSubmit={submit} className="space-y-5 rounded-2xl bg-white p-8 shadow-sm ring-1 ring-gray-950/5">
+                <form onSubmit={submit} className="space-y-5 rounded-2xl bg-surface p-8 shadow-sm ring-1 ring-gray-950/5">
                     <div>
                         <label htmlFor="email" className="mb-2 block text-sm font-medium">
                             Email address

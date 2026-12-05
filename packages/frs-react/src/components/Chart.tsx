@@ -4,7 +4,7 @@ import type { ChartWidget, Color } from '../types';
 import { isColor } from './theme';
 
 // Categorical slots, in fixed order, for pie and doughnut slices. A ninth group folds into "Other".
-const categorical = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
+const categorical = [1, 2, 3, 4, 5, 6, 7, 8].map((slot) => `var(--frs-series-${slot})`);
 
 const series: Record<Color, string> = {
     primary: 'var(--frs-primary-500)',
@@ -12,7 +12,7 @@ const series: Record<Color, string> = {
     warning: '#f59e0b',
     danger: '#f43f5e',
     info: '#0ea5e9',
-    gray: '#9ca3af',
+    gray: 'var(--color-gray-400)',
 };
 
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
@@ -37,7 +37,7 @@ export function Chart({ widget }: { widget: ChartWidget }) {
     const empty = widget.data.every((value) => value === 0);
 
     return (
-        <section className="flex h-full flex-col rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5">
+        <section className="flex h-full flex-col rounded-xl bg-surface p-6 shadow-sm ring-1 ring-gray-950/5">
             <h2 className="text-base font-semibold text-gray-950">{widget.heading}</h2>
             {widget.description && <p className="mt-1 text-sm text-gray-500">{widget.description}</p>}
             <div className="mt-6 flex-1">
@@ -91,7 +91,7 @@ function Cartesian({ labels, data, line, color }: { labels: string[]; data: numb
             <svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} className="block" role="img" aria-label={labels.map((label, index) => `${label}: ${number.format(data[index])}`).join(', ')} onMouseLeave={() => setHover(null)}>
                 {ticks.map((tick) => (
                     <g key={tick}>
-                        <line x1={pad.left} x2={width - pad.right} y1={y(tick)} y2={y(tick)} stroke="#e5e7eb" strokeDasharray={tick === 0 ? undefined : '2 3'} />
+                        <line x1={pad.left} x2={width - pad.right} y1={y(tick)} y2={y(tick)} stroke="var(--color-gray-200)" strokeDasharray={tick === 0 ? undefined : '2 3'} />
                         <text x={pad.left - 8} y={y(tick)} dy="0.32em" textAnchor="end" className="fill-gray-500 text-[11px]">
                             {compact.format(tick)}
                         </text>
@@ -106,11 +106,11 @@ function Cartesian({ labels, data, line, color }: { labels: string[]; data: numb
                 )}
                 {line ? (
                     <>
-                        {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={pad.top} y2={pad.top + plotHeight} stroke="#9ca3af" strokeDasharray="2 3" />}
+                        {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={pad.top} y2={pad.top + plotHeight} stroke="var(--color-gray-400)" strokeDasharray="2 3" />}
                         <path d={`M${x(0)},${y(0)} ${data.map((value, index) => `L${x(index)},${y(value)}`).join(' ')} L${x(data.length - 1)},${y(0)} Z`} fill={color} opacity={0.12} />
                         <polyline points={data.map((value, index) => `${x(index)},${y(value)}`).join(' ')} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
                         {data.map((value, index) => (
-                            <circle key={index} cx={x(index)} cy={y(value)} r={hover === index ? 5 : data.length <= 16 ? 3 : 0} fill={color} stroke="white" strokeWidth={2} />
+                            <circle key={index} cx={x(index)} cy={y(value)} r={hover === index ? 5 : data.length <= 16 ? 3 : 0} fill={color} stroke="var(--color-surface)" strokeWidth={2} />
                         ))}
                     </>
                 ) : (
@@ -145,7 +145,7 @@ function Cartesian({ labels, data, line, color }: { labels: string[]; data: numb
 
 function Tooltip({ left, top, children }: { left: number; top: number; children: React.ReactNode }) {
     return (
-        <div className="pointer-events-none absolute z-10 flex -translate-x-1/2 -translate-y-full flex-col rounded-lg bg-white px-3 py-2 text-xs whitespace-nowrap shadow-lg ring-1 ring-gray-950/10" style={{ left, top: top - 8 }}>
+        <div className="pointer-events-none absolute z-10 flex -translate-x-1/2 -translate-y-full flex-col rounded-lg bg-surface px-3 py-2 text-xs whitespace-nowrap shadow-lg ring-1 ring-gray-950/10" style={{ left, top: top - 8 }}>
             {children}
         </div>
     );
@@ -195,7 +195,7 @@ function Pie({ labels, data, hole }: { labels: string[]; data: number[]; hole: b
                             key={arc.index}
                             d={path(arc.start, arc.end, arc.sweep)}
                             fill={categorical[arc.index]}
-                            stroke="white"
+                            stroke="var(--color-surface)"
                             strokeWidth={2}
                             strokeLinejoin="round"
                             opacity={hover === null || hover === arc.index ? 1 : 0.45}

@@ -26,7 +26,7 @@ export default function Dashboard({ panel, widgets }: { panel: PanelProps; widge
     return (
         <Layout panel={panel} title="Dashboard">
             {widgets.length === 0 ? (
-                <p className="rounded-xl bg-white p-6 text-sm text-gray-500 shadow-sm ring-1 ring-gray-950/5">
+                <p className="rounded-xl bg-surface p-6 text-sm text-gray-500 shadow-sm ring-1 ring-gray-950/5">
                     Welcome to {panel.brandName}. Add widgets to your panel with <code>.widgets([...])</code>.
                 </p>
             ) : (
@@ -52,7 +52,7 @@ export default function Dashboard({ panel, widgets }: { panel: PanelProps; widge
 
 function StatCard({ stat }: { stat: Stat }) {
     return (
-        <div className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5">
+        <div className="rounded-xl bg-surface p-6 shadow-sm ring-1 ring-gray-950/5">
             <div className="flex items-center gap-3">
                 {stat.icon && (
                     <span className={`grid size-10 place-items-center rounded-lg ${iconClasses[isColor(stat.color) ? stat.color : 'primary']}`}>
@@ -72,7 +72,7 @@ function StatCard({ stat }: { stat: Stat }) {
 
 function TableCard({ widget }: { widget: TableWidget }) {
     return (
-        <section className="h-full overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5">
+        <section className="h-full overflow-hidden rounded-xl bg-surface shadow-sm ring-1 ring-gray-950/5">
             <div className="flex items-center justify-between px-6 py-4">
                 <h2 className="text-base font-semibold text-gray-950">{widget.heading}</h2>
                 <Link href={widget.url} className="text-sm font-medium text-(--frs-primary-600) hover:text-(--frs-primary-700)">

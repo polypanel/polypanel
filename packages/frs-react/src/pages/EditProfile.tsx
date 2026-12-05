@@ -58,7 +58,7 @@ export default function EditProfile({ panel, profile, profileUrl }: Props) {
     return (
         <Layout panel={panel} title="Profile" breadcrumbs={[{ label: 'Profile' }]}>
             <form onSubmit={submit} className="max-w-2xl space-y-6">
-                <section className="rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5">
+                <section className="rounded-xl bg-surface shadow-sm ring-1 ring-gray-950/5">
                     <header className="border-b border-gray-200 px-6 py-4">
                         <h2 className="text-base font-semibold">Profile</h2>
                         <p className="mt-1 text-sm text-gray-500">Your name and the email address you sign in with.</p>
@@ -68,7 +68,7 @@ export default function EditProfile({ panel, profile, profileUrl }: Props) {
                         {field('email', 'Email address', 'email', 'username')}
                     </div>
                 </section>
-                <section className="rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5">
+                <section className="rounded-xl bg-surface shadow-sm ring-1 ring-gray-950/5">
                     <header className="border-b border-gray-200 px-6 py-4">
                         <h2 className="text-base font-semibold">Password</h2>
                         <p className="mt-1 text-sm text-gray-500">Leave these blank to keep your current password.</p>

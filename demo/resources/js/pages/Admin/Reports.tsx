@@ -17,7 +17,7 @@ export default function Reports({ panel, title, inventoryValue, inventory, count
     return (
         <Layout panel={panel} title={title} breadcrumbs={[{ label: 'Insights' }, { label: title }]}>
             <div className="grid gap-6 lg:grid-cols-3">
-                <section className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 lg:col-span-2">
+                <section className="rounded-xl bg-surface p-6 shadow-sm ring-1 ring-gray-950/5 lg:col-span-2">
                     <h2 className="text-base font-semibold text-gray-950">Inventory value</h2>
                     <p className="mt-1 text-3xl font-semibold tracking-tight text-gray-950">{money.format(inventoryValue)}</p>
                     <p className="text-sm text-gray-500">Price times units in stock, by product.</p>
@@ -33,7 +33,7 @@ export default function Reports({ panel, title, inventoryValue, inventory, count
                         ))}
                     </ul>
                 </section>
-                <section className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5">
+                <section className="rounded-xl bg-surface p-6 shadow-sm ring-1 ring-gray-950/5">
                     <h2 className="text-base font-semibold text-gray-950">Customers by country</h2>
                     <table className="mt-4 w-full text-sm">
                         <tbody className="divide-y divide-gray-100">

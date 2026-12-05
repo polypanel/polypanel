@@ -99,11 +99,11 @@ export function GlobalSearch({ url }: { url: string }) {
                 onFocus={() => setOpen(true)}
                 onBlur={() => setTimeout(() => setOpen(false), 150)}
                 onKeyDown={onKeyDown}
-                className="block w-full rounded-lg border-0 bg-gray-50 py-2 pr-12 pl-9 text-sm text-gray-950 ring-1 ring-gray-200 ring-inset placeholder:text-gray-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-(--frs-primary-600)"
+                className="block w-full rounded-lg border-0 bg-gray-50 py-2 pr-12 pl-9 text-sm text-gray-950 ring-1 ring-gray-200 ring-inset placeholder:text-gray-400 focus:bg-surface focus:outline-none focus:ring-2 focus:ring-(--frs-primary-600)"
             />
             {!query && <kbd className="pointer-events-none absolute top-1/2 right-3 hidden -translate-y-1/2 rounded border border-gray-200 px-1.5 text-[11px] font-medium text-gray-400 sm:block">/</kbd>}
             {open && results !== null && (
-                <div id="frs-global-search" role="listbox" className="absolute inset-x-0 top-full z-50 mt-2 max-h-[28rem] overflow-y-auto rounded-xl bg-white p-2 shadow-lg ring-1 ring-gray-950/10">
+                <div id="frs-global-search" role="listbox" className="absolute inset-x-0 top-full z-50 mt-2 max-h-[28rem] overflow-y-auto rounded-xl bg-surface p-2 shadow-lg ring-1 ring-gray-950/10">
                     {results.length === 0 ? (
                         <p className="px-3 py-6 text-center text-sm text-gray-500">No results for “{query.trim()}”.</p>
                     ) : (

@@ -7,5 +7,6 @@ export { default as EditRecord } from './pages/EditRecord';
 export { default as ListRecords } from './pages/ListRecords';
 export { Layout } from './components/Layout';
 export { Icon } from './components/Icon';
+export { ThemeMenu, useTheme, applyTheme, type ThemeMode } from './components/ThemeMenu';
 export { Chart } from './components/Chart';
 export type * from './types';

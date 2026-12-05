@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import '@frs/react/theme.css';
 
 @source '../js';
 @source '../../../packages/frs-react/src';

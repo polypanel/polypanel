@@ -350,7 +350,7 @@ type Common = Record<string, unknown> & { id: string };
 
 function MarkdownEditor({ common, rows, value, invalid, onChange }: { common: Common; rows: number; value: string; invalid: string; onChange: (value: FieldValue) => void }) {
     const [preview, setPreview] = useState(false);
-    const tab = (active: boolean) => `px-3 py-1.5 text-sm font-medium rounded-md ${active ? 'bg-white text-gray-950 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`;
+    const tab = (active: boolean) => `px-3 py-1.5 text-sm font-medium rounded-md ${active ? 'bg-surface text-gray-950 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`;
     return (
         <div>
             <div className="mb-2 inline-flex gap-1 rounded-lg bg-gray-100 p-1">

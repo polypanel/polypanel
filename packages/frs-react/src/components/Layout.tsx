@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import type { NavigationItem, Notification, PanelProps } from '../types';
 import { GlobalSearch } from './GlobalSearch';
 import { Icon } from './Icon';
+import { ThemeMenu } from './ThemeMenu';
 import { primaryStyle } from './theme';
 
 type Breadcrumb = { label: string; url?: string };
@@ -65,7 +66,7 @@ function Toast() {
     const success = visible.type === 'success';
     return (
         <div className="pointer-events-none fixed inset-x-0 top-4 z-50 flex justify-center px-4 sm:justify-end">
-            <div role="status" className="pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-xl bg-white p-4 shadow-lg ring-1 ring-gray-950/5">
+            <div role="status" className="pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-xl bg-surface p-4 shadow-lg ring-1 ring-gray-950/5">
                 <Icon name={success ? 'check-circle' : 'x-circle'} className={`size-6 ${success ? 'text-emerald-500' : 'text-rose-500'}`} />
                 <p className="flex-1 text-sm font-medium text-gray-900">{visible.message}</p>
                 <button type="button" onClick={() => setVisible(null)} className="text-gray-400 hover:text-gray-500">
@@ -81,7 +82,7 @@ function UserMenu({ account }: { account: NonNullable<PanelProps['account']> }) 
     const [open, setOpen] = useState(false);
     const name = account.name ?? account.email ?? 'Account';
     return (
-        <div className="relative ml-auto">
+        <div className="relative">
             <button type="button" onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} className="flex items-center gap-2 rounded-full p-1 pr-2 text-sm font-medium text-gray-700 hover:bg-gray-100">
                 <span className="grid size-8 place-items-center rounded-full bg-(--frs-primary-100) text-sm font-semibold text-(--frs-primary-700)">{name.charAt(0).toUpperCase()}</span>
                 <span className="hidden sm:inline">{name}</span>
@@ -90,7 +91,7 @@ function UserMenu({ account }: { account: NonNullable<PanelProps['account']> }) 
             {open && (
                 <>
                     <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-                    <div role="menu" className="absolute right-0 z-50 mt-2 w-56 rounded-lg bg-white p-1 shadow-lg ring-1 ring-gray-950/10">
+                    <div role="menu" className="absolute right-0 z-50 mt-2 w-56 rounded-lg bg-surface p-1 shadow-lg ring-1 ring-gray-950/10">
                         <div className="border-b border-gray-100 px-3 py-2">
                             <p className="truncate text-sm font-medium text-gray-950">{name}</p>
                             {account.email && <p className="truncate text-xs text-gray-500">{account.email}</p>}
@@ -128,21 +129,21 @@ export function Layout({ panel, title, breadcrumbs = [], actions, children }: Pr
     );
 
     return (
-        <div style={primaryStyle(panel.primaryColor)} className="min-h-screen bg-gray-50 font-sans text-gray-950">
+        <div style={primaryStyle(panel.primaryColor)} className="frs-root min-h-screen bg-gray-50 font-sans text-gray-950">
             <Head title={`${title} - ${panel.brandName}`} />
             <Toast />
 
             {open && (
                 <div className="fixed inset-0 z-40 lg:hidden">
-                    <div className="absolute inset-0 bg-gray-950/50" onClick={() => setOpen(false)} />
-                    <aside className="relative flex h-full w-72 flex-col gap-y-6 bg-white px-4 py-6">
+                    <div className="absolute inset-0 bg-black/50" onClick={() => setOpen(false)} />
+                    <aside className="relative flex h-full w-72 flex-col gap-y-6 bg-surface px-4 py-6">
                         <span className="px-2 text-lg font-bold">{panel.brandName}</span>
                         {sidebar}
                     </aside>
                 </div>
             )}
 
-            <aside className="fixed inset-y-0 hidden w-72 flex-col gap-y-6 border-r border-gray-200 bg-white px-4 py-6 lg:flex">
+            <aside className="fixed inset-y-0 hidden w-72 flex-col gap-y-6 border-r border-gray-200 bg-surface px-4 py-6 lg:flex">
                 <Link href={panel.dashboardUrl} className="flex items-center gap-2 px-2 text-lg font-bold tracking-tight">
                     <span className="grid size-8 place-items-center rounded-lg bg-(--frs-primary-600) text-sm text-white">
                         {panel.brandName.charAt(0)}
@@ -153,12 +154,13 @@ export function Layout({ panel, title, breadcrumbs = [], actions, children }: Pr
             </aside>
 
             <div className="lg:pl-72">
-                <header className="sticky top-0 z-30 flex h-16 items-center gap-x-4 border-b border-gray-200 bg-white/80 px-4 backdrop-blur sm:px-6 lg:px-8">
+                <header className="sticky top-0 z-30 flex h-16 items-center gap-x-4 border-b border-gray-200 bg-surface/80 px-4 backdrop-blur sm:px-6 lg:px-8">
                     <button type="button" className="-m-2.5 p-2.5 text-gray-700 lg:hidden" onClick={() => setOpen(true)}>
                         <span className="sr-only">Open sidebar</span>
                         <Icon name="bars-3" className="size-6" />
                     </button>
                     <div className="flex flex-1 items-center">{panel.searchUrl ? <GlobalSearch url={panel.searchUrl} /> : <span className="text-sm text-gray-500">{panel.brandName}</span>}</div>
+                    <ThemeMenu />
                     {panel.account && <UserMenu account={panel.account} />}
                 </header>
 

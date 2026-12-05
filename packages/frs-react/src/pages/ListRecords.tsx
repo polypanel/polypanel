@@ -178,7 +178,7 @@ export default function ListRecords({ panel, resource, table, records, summaries
                 </>
             }
         >
-            <div className="overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5">
+            <div className="overflow-hidden rounded-xl bg-surface shadow-sm ring-1 ring-gray-950/5">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-4 py-3">
                     <div className="flex items-center gap-3">
                         {selected.length > 0 &&
@@ -263,7 +263,7 @@ export default function ListRecords({ panel, resource, table, records, summaries
                         )}
 
                         {panelOpen === 'filters' && (
-                            <div className="absolute top-full right-0 z-20 mt-2 w-72 space-y-4 rounded-xl bg-white p-4 shadow-lg ring-1 ring-gray-950/5">
+                            <div className="absolute top-full right-0 z-20 mt-2 w-72 space-y-4 rounded-xl bg-surface p-4 shadow-lg ring-1 ring-gray-950/5">
                                 <div className="flex items-center justify-between">
                                     <p className="text-sm font-semibold">Filters</p>
                                     <button type="button" onClick={() => visit({ filters: {} })} className="text-sm font-medium text-rose-600">
@@ -298,7 +298,7 @@ export default function ListRecords({ panel, resource, table, records, summaries
                         )}
 
                         {panelOpen === 'columns' && (
-                            <div className="absolute top-full right-0 z-20 mt-2 w-56 space-y-2 rounded-xl bg-white p-4 shadow-lg ring-1 ring-gray-950/5">
+                            <div className="absolute top-full right-0 z-20 mt-2 w-56 space-y-2 rounded-xl bg-surface p-4 shadow-lg ring-1 ring-gray-950/5">
                                 {table.columns
                                     .filter((column) => column.toggleable)
                                     .map((column) => (
@@ -428,7 +428,7 @@ export default function ListRecords({ panel, resource, table, records, summaries
                                                 )}
                                             </td>
                                         ))}
-                                        <td className="sticky right-0 bg-white px-4 py-3 text-right whitespace-nowrap shadow-[-8px_0_8px_-8px_rgb(0_0_0/0.08)] group-hover:bg-gray-50">
+                                        <td className="sticky right-0 bg-surface px-4 py-3 text-right whitespace-nowrap shadow-[-8px_0_8px_-8px_rgb(0_0_0/0.08)] group-hover:bg-gray-50">
                                             <div className="inline-flex items-center gap-3">
                                                 {can.view && (
                                                     <Link
@@ -538,7 +538,7 @@ export default function ListRecords({ panel, resource, table, records, summaries
                                         disabled={!link.url || link.active}
                                         onClick={() => link.page && visit({ page: link.page })}
                                         className={`px-3 py-1.5 ring-1 ring-gray-300 ring-inset first:rounded-l-lg last:rounded-r-lg disabled:cursor-default ${
-                                            link.active ? 'z-10 bg-(--frs-primary-600) text-white ring-(--frs-primary-600)' : 'bg-white hover:bg-gray-50 disabled:text-gray-400'
+                                            link.active ? 'z-10 bg-(--frs-primary-600) text-white ring-(--frs-primary-600)' : 'bg-surface hover:bg-gray-50 disabled:text-gray-400'
                                         }`}
                                     >
                                         {link.label.replace('&laquo;', '«').replace('&raquo;', '»')}
