@@ -50,12 +50,14 @@ type FieldProps = {
     errors?: Errors;
     /** Prefixes the name used for element ids, to keep repeater items apart. */
     path?: string;
+    /** Starts element ids, to keep a second form on the page (such as in a modal) apart from the first. */
+    idPrefix?: string;
     onChange: (value: FieldValue) => void;
 };
 
-export function FieldInput({ field, value, error, errors = {}, path, onChange }: FieldProps) {
+export function FieldInput({ field, value, error, errors = {}, path, idPrefix = 'field', onChange }: FieldProps) {
     const t = useT();
-    const id = `field-${(path ?? field.name).replace(/\./g, '-')}`;
+    const id = `${idPrefix}-${(path ?? field.name).replace(/\./g, '-')}`;
     const describedBy = error ? `${id}-error` : field.helperText ? `${id}-help` : undefined;
     const invalid = error ? 'ring-rose-500 focus:ring-rose-500' : '';
 
@@ -102,7 +104,7 @@ export function FieldInput({ field, value, error, errors = {}, path, onChange }:
     }
 
     if (field.kind === 'repeater') {
-        return <Repeater field={field} value={Array.isArray(value) ? (value as Record<string, FieldValue>[]) : []} errors={errors} path={path ?? field.name} error={error} onChange={onChange} />;
+        return <Repeater field={field} value={Array.isArray(value) ? (value as Record<string, FieldValue>[]) : []} errors={errors} path={path ?? field.name} idPrefix={idPrefix} error={error} onChange={onChange} />;
     }
 
     const text = value === null || value === undefined ? '' : String(value);
@@ -443,11 +445,12 @@ type RepeaterProps = {
     value: Record<string, FieldValue>[];
     errors: Errors;
     path: string;
+    idPrefix?: string;
     error?: string;
     onChange: (value: FieldValue) => void;
 };
 
-function Repeater({ field, value, errors, path, error, onChange }: RepeaterProps) {
+function Repeater({ field, value, errors, path, idPrefix, error, onChange }: RepeaterProps) {
     const t = useT();
     const children = leaves(field.schema ?? []);
     const columns = field.columns ?? 2;
@@ -497,7 +500,7 @@ function Repeater({ field, value, errors, path, error, onChange }: RepeaterProps
                                     const key = `${path}.${index}.${child.name}`;
                                     return (
                                         <div key={child.name} className={child.columnSpan >= columns ? 'sm:col-span-full' : ''}>
-                                            <FieldInput field={child} value={row[child.name]} error={errors[key]} errors={errors} path={key} onChange={(item) => set(index, child.name, item)} />
+                                            <FieldInput field={child} value={row[child.name]} error={errors[key]} errors={errors} path={key} idPrefix={idPrefix} onChange={(item) => set(index, child.name, item)} />
                                         </div>
                                     );
                                 })}

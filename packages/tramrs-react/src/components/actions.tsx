@@ -242,7 +242,7 @@ function ActionModal({ action, color, endpoint, payload, onClose, onDone }: Moda
                             errors={errors}
                             visible={(field) => shows(field, form.data)}
                             render={(field) => (
-                                <FieldInput field={field} value={form.data[field.name]} error={errors[field.name]} errors={errors} onChange={(value) => form.setData(field.name, value as FormValue)} />
+                                <FieldInput field={field} idPrefix="action" value={form.data[field.name]} error={errors[field.name]} errors={errors} onChange={(value) => form.setData(field.name, value as FormValue)} />
                             )}
                         />
                     </div>
