@@ -11,7 +11,6 @@ Size is relative between items, not a time estimate: **S** small, **M** medium, 
 
 | # | Item | Scope | Size |
 | --- | --- | --- | --- |
-| 2 | Stronger relationships | Selects that search on the server, with `preload`; `createOptionForm`; many-to-many through a pivot table (multiple select, attach and detach in relation managers); HasOne inside a form | L |
 | 3 | Complete authentication | Registration, password reset by email, email verification | M |
 | 4 | Editable columns | `ToggleColumn`, `SelectColumn`, `TextInputColumn`, with validation and policies | M |
 
@@ -50,5 +49,7 @@ Size is relative between items, not a time estimate: **S** small, **M** medium, 
 Resources, forms with layouts and reactive fields, tables with filters, summaries, export, and
 reordering, view pages and infolists, actions, policies and lifecycle hooks, soft deletes,
 login and profile, dashboard widgets, global search, custom pages, Arabic and right-to-left
-layouts, dark mode, relation managers, plugins with render hooks and custom components, and file uploads
-with image columns and entries.
+layouts, dark mode, relation managers, plugins with render hooks and custom components, file uploads
+with image columns and entries, and stronger relationships: selects that search on the server or
+preload, creating options from a select, many-to-many selects and relation managers that attach
+and detach, and has one layouts.

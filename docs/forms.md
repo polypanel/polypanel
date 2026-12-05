@@ -25,7 +25,7 @@ fn form(&self, form: Form) -> Form {
 | `TextInput` | Text; `.email()`, `.password()` and `.numeric()` change the input and its rules |
 | `Textarea` | Long text; `.rows(6)` sets its height |
 | `MarkdownEditor` | Markdown text, with a preview |
-| `Select` | One of `.options([("draft", "Draft")])`, or a related record's key with `.relationship(table, title_column)` |
+| `Select` | One of `.options([("draft", "Draft")])`, or a related record's key with `.relationship(table, title_column)`; a JSON list with `.multiple()` |
 | `Radio` | One of its options, as radio buttons |
 | `CheckboxList` | Several of its options, as a JSON list |
 | `Toggle`, `Checkbox` | A boolean |
@@ -63,7 +63,7 @@ Tram builds the rules from the fields, and checks them on the server before savi
 | `min_value(x)`, `max_value(x)` | Numeric range |
 | `min_items(n)`, `max_items(n)` | Items in a repeater, tags input, or checkbox list |
 | `unique()` | No other row has the value; the record being edited is ignored |
-| `options(..)`, `relationship(..)` | The value is one of the options |
+| `options(..)`, `relationship(..)` | The value is one of the options; each value, for a `multiple()` select |
 | `.email()` | An email address |
 
 Errors show under each field, including the fields inside each repeater item.
@@ -78,6 +78,79 @@ unchanged.
 `Select::make("category_id").relationship("categories", "name")` lists the `categories` rows by
 `name`, and stores the chosen `id`. Use `.relationship_key("uuid")` when the related key isn't
 `id`, and `.string_keys()` when the keys aren't numbers.
+
+### Searching on the server
+
+A relationship select sends no options with the page. It shows a combobox that searches the
+related table as the user types, through `GET /{panel}/{resource}/options/{field}?search=..`, and
+shows the first 50 matches. That keeps the page light when the related table is large.
+
+| Method | |
+| --- | --- |
+| `searchable()` | A combobox that filters as the user types; static options are filtered in the browser |
+| `preload()` | Send a relationship select's options with the page and filter them in the browser: for tables with a few hundred rows at most |
+| `multiple()` | Several values, shown as chips, stored as a JSON list |
+
+### Creating options
+
+`create_option_form([..])` adds a "+" button beside a relationship select. It opens a modal with
+those fields; saving creates the related row, and selects it:
+
+```rust
+Select::make("category_id")
+    .relationship("categories", "name")
+    .searchable()
+    .create_option_form([
+        TextInput::make("name").required().max_length(64),
+        TextInput::make("slug").required().unique(),
+    ])
+```
+
+The modal's fields are checked against the related table, so `unique()` looks there, and only
+users the resource's `can_create` lets create records may save it.
+
+### Many-to-many
+
+`.pivot(table)` keeps a relationship select's choices in a pivot table instead of a column. The
+select becomes `multiple()`:
+
+```rust
+Select::make("collections")
+    .relationship("collections", "name")
+    .pivot("collection_product")
+    .preload()
+```
+
+Saving the form replaces the product's `collection_product` rows with one per chosen collection,
+holding `product_id` and `collection_id`. The edit and view pages load them, and deleting a product
+for good deletes them. By default each key column is the table's singular name and `_id`; name
+others with `.pivot_keys("product_id", "collection_id")`.
+
+To show them on the view page, label the keys with the related table:
+`TextEntry::make("collections").list().relationship("collections", "name")`.
+
+For the other side of the relationship, a [relation manager](resources.md#many-to-many) lists the
+related records and attaches and detaches them.
+
+### Has one
+
+A layout's `.has_one(table)` saves its fields to a related row instead of the record's own
+columns:
+
+```rust
+Tab::make("SEO").has_one("product_seo").schema([
+    TextInput::make("url_handle").unique(),
+    TextInput::make("meta_title").max_length(70),
+    Textarea::make("meta_description").max_length(160),
+])
+```
+
+The edit and view pages load the `product_seo` row whose `product_id` is the record's key. Saving
+updates it, or creates it when the product has none, and deleting a product for good deletes it.
+`unique()` checks the related table, ignoring the record's own row. Name another key column with
+`.has_one_key("item_id")`.
+
+The fields keep their own names in the form, so they can't share one with the record's columns.
 
 ## Repeaters
 

@@ -63,9 +63,9 @@ form field picks the related record with
 
 ## Relation managers
 
-A relation manager lists an owner record's related records (a has-many relationship) below its
-edit form, with search, filters, sorting, and pages, and a modal form to create, edit, and delete
-them. Implement `RelationManager` and return it from `relation_managers`:
+A relation manager lists an owner record's related records (a has-many relationship, or
+[many-to-many](#many-to-many)) below its edit form, with search, filters, sorting, and pages, and a
+modal form to create, edit, and delete them. Implement `RelationManager` and return it from `relation_managers`:
 
 ```rust
 use std::sync::Arc;
@@ -133,6 +133,45 @@ Who may change related records:
 The table loads from `GET /{panel}/{resource}/{record}/relations/{relationship}` as JSON, with the
 list page's `search`, `sort`, `direction`, `per_page`, `page`, and `filters[...]` parameters, so
 the owner's unsaved edits stay in place while the table changes.
+
+### Many-to-many
+
+A relation manager over a pivot table lists the records linked to the owner, and attaches and
+detaches them. Return the pivot table from `pivot_table`; `foreign_key` is then the pivot's column
+that holds the owner's key:
+
+```rust
+impl RelationManager for CollectionProductsRelationManager {
+    fn relationship(&self) -> &str {
+        "products"
+    }
+
+    fn related_table(&self) -> &str {
+        "products"
+    }
+
+    fn pivot_table(&self) -> Option<&str> {
+        Some("collection_product")
+    }
+
+    /// The pivot's column that holds the collection's key.
+    fn foreign_key(&self) -> &str {
+        "collection_id"
+    }
+
+    // form and table as above
+}
+```
+
+An "Attach" button opens a modal that searches the records not linked yet by
+`record_title_attribute` (default `name`), and links the chosen ones. Each row has a "Detach"
+button that removes the link and keeps the record. Creating a record from the manager links it
+too, and deleting one deletes its links.
+
+The pivot's column for the related record's key is `related_pivot_key`, by default the related
+table's singular name and `_id` (`product_id`). `can_attach(viewer, owner)` and
+`can_detach(viewer, owner, record)` decide who may change the links; they allow everything by
+default.
 
 ## Authorization
 

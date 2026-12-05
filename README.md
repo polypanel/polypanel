@@ -170,13 +170,18 @@ you pass `--force`. Without the service provider, add the commands with
 - **File uploads**: `FileUpload` stores one file or a list on a storage disk, with image previews,
   accepted types, and a maximum size. Saving accepts only paths the session uploaded, and deletes
   replaced files. `ImageColumn`, `ImageEntry`, and `FileEntry` show what it stored.
+- **Relationships**: relationship selects search the related table as the user types, or
+  `preload()` their options, and `create_option_form` creates a related row from a modal.
+  `pivot(table)` saves a multiple select's choices in a many-to-many pivot table, and a layout's
+  `has_one(table)` saves its fields to a related row.
 - **Reactive fields**: `visible_when("status", "published")` shows a field from another field's
   value, in the browser and on the server, where hidden fields are neither validated nor saved.
   `after_state_updated` runs a Rust hook when a live field changes, to fill or work out other
   fields, and `depends_on("country")` limits a select's options to those of another field.
 - **Relation managers**: a `RelationManager` lists an owner record's has-many records below its
   edit form and on its view page, with search, filters, sorting, and pages, and creates, edits,
-  and deletes them in a modal form that keeps the foreign key pointing at the owner.
+  and deletes them in a modal form that keeps the foreign key pointing at the owner. Over a pivot
+  table, it attaches and detaches many-to-many records.
 - **View pages and infolists**: a read-only page for each record, with `TextEntry` (text, badge,
   date, money, number, list, markdown, copyable), `IconEntry`, `ColorEntry`, `KeyValueEntry`, and
   `RepeatableEntry`, laid out with the same sections, grids and tabs as forms. Entries read related
@@ -341,12 +346,12 @@ npm run types:check --workspace demo
 The demo's HTTP tests (`demo/tests/admin.rs`) cover the dashboard, searching, sorting, filtering,
 validation, creating, editing, deleting, bulk deleting, view pages, actions, policies, hooks,
 login, soft deletes, dashboard widgets, global search, table extras, custom pages, reactive fields,
-relation managers, plugins, file uploads, and Arabic localization.
+relation managers, plugins, file uploads, relationships, and Arabic localization.
 
 ## Roadmap
 
-[docs/roadmap.md](docs/roadmap.md) lists what's next, in four phases: stronger relationships,
-complete authentication, and editable columns first, then advanced forms and tables,
+[docs/roadmap.md](docs/roadmap.md) lists what's next, in four phases: complete authentication
+and editable columns first, then advanced forms and tables,
 notifications and import, and multi-tenancy.
 
 ## License

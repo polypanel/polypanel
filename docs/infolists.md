@@ -54,6 +54,7 @@ upload a `FileEntry`.
 | `boolean()` | Yes or no |
 | `markdown()` | Render Markdown |
 | `list()` | A JSON list as separate items |
+| `relationship(table, title)` | Show each key's `title` from `table`, such as a many-to-many select's choices |
 
 Dotted names (`category.name`) read a [relationship](resources.md#relationships). Return `false`
 from `can_view` to leave a resource without view pages.
