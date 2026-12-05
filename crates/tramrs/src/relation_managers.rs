@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use laravel::db::{Values, col};
 use laravel::prelude::*;
+use laravel::validation::ValidRequest;
 use serde_json::{Map, Value, json};
 
 use crate::auth::Viewer;
@@ -16,6 +17,7 @@ use crate::record::{self, Record};
 use crate::relationships::BelongsTo;
 use crate::resource::Resource;
 use crate::tables::Table;
+use crate::uploads::{self, UploadInput};
 
 /// The records of another table that point to the owner record, such as a category's products.
 /// Implement [`relationship`](Self::relationship), [`related_table`](Self::related_table),
@@ -270,6 +272,7 @@ pub async fn index(
     } = resolve(&panel, (&slug, &id, &relationship), &viewer, false).await?;
     let related = Related(manager.clone());
     let table = related.table(Table::make());
+    let images = handlers::image_columns(&table);
 
     let list = ListRequest {
         search: &query.search,
@@ -300,6 +303,7 @@ pub async fn index(
                 let mut record = Record(std::mem::take(map));
                 query::rename(&mut record);
                 record::coerce_booleans(&mut record, booleans.iter().copied());
+                uploads::attach_urls(&images, &mut record.0).await;
                 let can = json!({
                     "edit": editable && manager.can_edit(&viewer, &owner.0, &record.0),
                     "delete": editable && manager.can_delete(&viewer, &owner.0, &record.0),
@@ -340,7 +344,8 @@ pub async fn show(
     let mut found = find_related(&related, owner_key, &key).await?;
     handlers::deny(manager.can_edit(&viewer, &owner.0, &found.0))?;
     let form = related.form(Form::make());
-    let values = handlers::form_values(&form, &mut found, related.primary_key());
+    let mut values = handlers::form_values(&form, &mut found, related.primary_key());
+    uploads::attach_urls(&uploads::form_files(&form), &mut values).await;
     Ok(Json(json!({ "record": values })))
 }
 
@@ -365,6 +370,7 @@ pub async fn store(
     let mut input: Map<String, Value> = request.parse()?;
     form.validate(&input, related.model_table(), None).await?;
     form.clear_hidden(false, &mut input);
+    uploads::check(&form, false, &input, None, &request)?;
     let mut values = record::values(form.visible(false), &input, false).await?;
     values = values.set(manager.foreign_key(), owner_key);
     if related.timestamps() {
@@ -398,7 +404,7 @@ pub async fn update(
         ..
     } = resolve(&panel, (&slug, &id, &relationship), &viewer, true).await?;
     let related = Related(manager.clone());
-    let found = find_related(&related, owner_key, &key).await?;
+    let found = find_related(&related, owner_key.clone(), &key).await?;
     handlers::deny(manager.can_edit(&viewer, &owner.0, &found.0))?;
     let form = related.form(Form::make());
 
@@ -406,6 +412,7 @@ pub async fn update(
     form.validate(&input, related.model_table(), Some(&Value::String(key.clone())))
         .await?;
     form.clear_hidden(true, &mut input);
+    uploads::check(&form, true, &input, Some(&found.0), &request)?;
     let mut values = record::values(form.visible(true), &input, true).await?;
     if related.timestamps() {
         values = values.set("updated_at", record::now());
@@ -414,6 +421,8 @@ pub async fn update(
         .filter(col(related.primary_key()).eq(record::key_from_str(&key)))
         .update(values)
         .await?;
+    let saved = find_related(&related, owner_key, &key).await?;
+    uploads::clean_up(&form, &found.0, &saved.0).await;
 
     handlers::notify(handlers::say(
         &panel,
@@ -423,6 +432,39 @@ pub async fn update(
         None,
     ))?;
     Ok(Redirect::back())
+}
+
+/// `POST /{panel}/{resource}/{record}/relations/{relation}/upload`: store a file for one of the
+/// relation manager form's upload fields.
+pub async fn upload(
+    panel: Inject<Panel>,
+    Params((slug, id, relationship)): Params<(String, String, String)>,
+    input: ValidRequest<UploadInput>,
+) -> laravel::Result<Json<Value>> {
+    let request = input.request();
+    let viewer = panel.viewer(request).await?;
+    let Target {
+        owner,
+        owner_key,
+        manager,
+        ..
+    } = resolve(&panel, (&slug, &id, &relationship), &viewer, true).await?;
+    let related = Related(manager.clone());
+    let editing = match &input.record {
+        None => {
+            handlers::deny(manager.can_create(&viewer, &owner.0))?;
+            false
+        }
+        Some(key) => {
+            let found = find_related(&related, owner_key, key).await?;
+            handlers::deny(manager.can_edit(&viewer, &owner.0, &found.0))?;
+            true
+        }
+    };
+    let form = related.form(Form::make());
+    Ok(Json(
+        uploads::store(&form, editing, &input.field, &input.file, request).await?,
+    ))
 }
 
 /// `DELETE /{panel}/{resource}/{record}/relations/{relation}/{related}`

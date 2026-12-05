@@ -36,6 +36,19 @@ pub enum EntryFormat {
     KeyValue,
     /// A JSON list of objects, each shown with the entry's child entries.
     Repeatable,
+    /// Uploaded images, shown from the paths the value holds.
+    Image {
+        #[serde(skip)]
+        disk: String,
+        circular: bool,
+        /// The height in pixels.
+        size: u32,
+    },
+    /// Uploaded files, shown as download links.
+    Files {
+        #[serde(skip)]
+        disk: String,
+    },
     /// Drawn by a React component registered under `component` with `registerEntry`.
     Custom {
         component: String,
@@ -44,7 +57,18 @@ pub enum EntryFormat {
 
 impl EntryFormat {
     pub(crate) fn is_json(&self) -> bool {
-        matches!(self, Self::List | Self::KeyValue | Self::Repeatable)
+        matches!(
+            self,
+            Self::List | Self::KeyValue | Self::Repeatable | Self::Image { .. } | Self::Files { .. }
+        )
+    }
+
+    /// The storage disk of an image or files entry.
+    pub(crate) fn disk(&self) -> Option<&str> {
+        match self {
+            Self::Image { disk, .. } | Self::Files { disk } => Some(disk),
+            _ => None,
+        }
     }
 
     pub(crate) fn is_boolean(&self) -> bool {
@@ -247,6 +271,33 @@ impl Entry {
         self
     }
 
+    /// The storage disk an [`ImageEntry`] or [`FileEntry`] reads from: `public` by default.
+    #[must_use]
+    pub fn disk(mut self, name: impl Into<String>) -> Self {
+        if let EntryFormat::Image { disk, .. } | EntryFormat::Files { disk } = &mut self.spec.format {
+            *disk = name.into();
+        }
+        self
+    }
+
+    /// Show an [`ImageEntry`] as a circle, as for avatars.
+    #[must_use]
+    pub fn circular(mut self) -> Self {
+        if let EntryFormat::Image { circular, .. } = &mut self.spec.format {
+            *circular = true;
+        }
+        self
+    }
+
+    /// The height of an [`ImageEntry`], in pixels.
+    #[must_use]
+    pub fn size(mut self, pixels: u32) -> Self {
+        if let EntryFormat::Image { size, .. } = &mut self.spec.format {
+            *size = pixels;
+        }
+        self
+    }
+
     /// Pass a setting to a [`CustomEntry`]'s component, as `.prop("max", 5)`.
     #[must_use]
     pub fn prop(mut self, key: impl Into<String>, value: impl Into<Value>) -> Self {
@@ -284,6 +335,36 @@ impl From<Entry> for Field {
             field = field.options(entry.options);
         }
         field.schema(entry.children)
+    }
+}
+
+/// Shows uploaded images from the path, or list of paths, the column holds.
+pub struct ImageEntry;
+
+impl ImageEntry {
+    pub fn make(name: impl Into<String>) -> Entry {
+        Entry::new(
+            name,
+            EntryFormat::Image {
+                disk: "public".to_owned(),
+                circular: false,
+                size: 96,
+            },
+        )
+    }
+}
+
+/// Shows uploaded files as download links.
+pub struct FileEntry;
+
+impl FileEntry {
+    pub fn make(name: impl Into<String>) -> Entry {
+        Entry::new(
+            name,
+            EntryFormat::Files {
+                disk: "public".to_owned(),
+            },
+        )
     }
 }
 

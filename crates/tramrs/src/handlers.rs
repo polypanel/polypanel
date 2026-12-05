@@ -20,6 +20,7 @@ use crate::record::{self, Record};
 use crate::relation_managers;
 use crate::resource::Resource;
 use crate::tables::{Column, Table, TextColumn};
+use crate::uploads;
 
 #[laravel::query]
 #[derive(serde::Serialize)]
@@ -190,12 +191,14 @@ pub async fn index(
         .filter(|column| column.is_boolean())
         .map(|column| column.name.as_str())
         .collect();
+    let images = image_columns(&table);
     if let Some(rows) = records.get_mut("data").and_then(Value::as_array_mut) {
         for row in rows {
             if let Value::Object(map) = row {
                 let mut record = Record(std::mem::take(map));
                 query::rename(&mut record);
                 record::coerce_booleans(&mut record, booleans.iter().copied());
+                uploads::attach_urls(&images, &mut record.0).await;
                 let hidden = actions::hidden_for(&table.actions, &record.0);
                 if !hidden.is_empty() {
                     record.0.insert("_hiddenActions".to_owned(), json!(hidden));
@@ -276,6 +279,7 @@ pub async fn store(panel: Inject<Panel>, Params(slug): Params<String>, request: 
     let mut input: Map<String, Value> = request.parse()?;
     form.validate(&input, resource.model_table(), None).await?;
     form.clear_hidden(false, &mut input);
+    uploads::check(&form, false, &input, None, &request)?;
 
     let submitted: Vec<String> = input.keys().cloned().collect();
     resource.mutate_before_create(&mut input, &viewer);
@@ -393,7 +397,7 @@ pub(crate) fn normalize(resource: &dyn Resource, found: &mut Record) {
     let json_fields: Vec<&str> = form
         .fields()
         .into_iter()
-        .filter(|field| field.kind().is_json())
+        .filter(|field| field.is_json())
         .map(|field| field.name())
         .collect();
     record::decode_json(found, json_fields);
@@ -454,6 +458,11 @@ pub async fn view(
     let title = record_title(resource.as_ref(), &record);
     let table = resource.table(Table::make());
     let hidden = actions::hidden_for(&table.actions, &record.0);
+    let files: Vec<(String, String)> = entries
+        .iter()
+        .filter_map(|entry| Some((entry.name.clone(), entry.entry.as_ref()?.format.disk()?.to_owned())))
+        .collect();
+    uploads::attach_urls(&files, &mut record.0).await;
     let managers = relation_managers::props(&panel, resource.as_ref(), &viewer, &record, &id, false).await?;
     Ok(inertia::render(
         "Tram/ViewRecord",
@@ -492,7 +501,8 @@ pub async fn edit(
 
     let title = record_title(resource.as_ref(), &record);
     let managers = relation_managers::props(&panel, resource.as_ref(), &viewer, &record, &id, true).await?;
-    let values = form_values(&form, &mut record, key);
+    let mut values = form_values(&form, &mut record, key);
+    uploads::attach_urls(&uploads::form_files(&form), &mut values).await;
 
     Ok(inertia::render(
         "Tram/EditRecord",
@@ -508,6 +518,15 @@ pub async fn edit(
     ))
 }
 
+/// The table's image columns as (name, disk) pairs, for their files' URLs.
+pub(crate) fn image_columns(table: &Table) -> Vec<(String, String)> {
+    table
+        .columns
+        .iter()
+        .filter_map(|column| Some((column.name.clone(), column.image_disk()?.to_owned())))
+        .collect()
+}
+
 /// What the edit form starts with: the record's key and each visible field's value, with booleans
 /// and JSON decoded, and a blank password.
 pub(crate) fn form_values(form: &Form, record: &mut Record, key: &str) -> Map<String, Value> {
@@ -519,7 +538,7 @@ pub(crate) fn form_values(form: &Form, record: &mut Record, key: &str) -> Map<St
     record::coerce_booleans(record, toggles);
     let json_fields: Vec<&str> = form
         .visible(true)
-        .filter(|field| field.kind().is_json())
+        .filter(|field| field.is_json())
         .map(|field| field.name())
         .collect();
     record::decode_json(record, json_fields);
@@ -557,6 +576,7 @@ pub async fn update(
     form.validate(&input, resource.model_table(), Some(&Value::String(id.clone())))
         .await?;
     form.clear_hidden(true, &mut input);
+    uploads::check(&form, true, &input, Some(&current.0), &request)?;
 
     let submitted: Vec<String> = input.keys().cloned().collect();
     resource.mutate_before_save(&mut input, &current.0, &viewer);
@@ -571,6 +591,7 @@ pub async fn update(
         .await?;
 
     let saved = find_record(resource.as_ref(), &id).await?;
+    uploads::clean_up(&form, &current.0, &saved.0).await;
     resource.after_save(&saved.0, &viewer).await?;
 
     notify(say(&panel, &viewer, ":label saved.", &resource.model_label(), None))?;

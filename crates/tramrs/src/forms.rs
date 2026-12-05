@@ -31,6 +31,8 @@ pub enum FieldKind {
     Repeater,
     Hidden,
     Placeholder,
+    /// One or more uploaded files, stored on a disk; the value is each file's path.
+    FileUpload,
     /// A field rendered by a React component registered under its
     /// [`component`](CustomField::make) name, such as one a plugin brings.
     Custom,
@@ -297,6 +299,9 @@ pub struct Field {
     pub(crate) depends_on: Option<String>,
     #[serde(skip)]
     pub(crate) after_state_updated: Option<StateHook>,
+    /// Where a [`FileUpload`] stores files, and which it takes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) upload: Option<UploadSpec>,
     /// The registered React component of a [`CustomField`].
     #[serde(skip_serializing_if = "Option::is_none")]
     component: Option<String>,
@@ -352,6 +357,7 @@ impl Field {
             live: None,
             after_state_updated: None,
             depends_on: None,
+            upload: None,
             component: None,
             props: Map::new(),
             extra_rules: Vec::new(),
@@ -371,6 +377,17 @@ impl Field {
         self.kind
     }
 
+    /// Whether the value is a list or object, stored as JSON: the JSON kinds, and a
+    /// [`FileUpload`] that takes several files.
+    pub fn is_json(&self) -> bool {
+        self.kind.is_json() || self.upload.as_ref().is_some_and(|upload| upload.multiple)
+    }
+
+    /// The storage disk name of a [`FileUpload`].
+    pub(crate) fn upload_disk(&self) -> Option<&str> {
+        self.upload.as_ref().map(|upload| upload.disk.as_str())
+    }
+
     #[must_use]
     pub fn label(mut self, label: impl Into<String>) -> Self {
         self.label = Some(label.into());
@@ -382,6 +399,65 @@ impl Field {
     #[must_use]
     pub fn prop(mut self, key: impl Into<String>, value: impl Into<Value>) -> Self {
         self.props.insert(key.into(), value.into());
+        self
+    }
+
+    /// The storage disk a [`FileUpload`] keeps files on, such as `public` (the default) or `s3`.
+    #[must_use]
+    pub fn disk(mut self, disk: impl Into<String>) -> Self {
+        if let Some(upload) = &mut self.upload {
+            upload.disk = disk.into();
+        }
+        self
+    }
+
+    /// The directory of the disk a [`FileUpload`] stores files in, such as `products`.
+    #[must_use]
+    pub fn directory(mut self, directory: impl Into<String>) -> Self {
+        if let Some(upload) = &mut self.upload {
+            upload.directory = directory.into().trim_matches('/').to_owned();
+        }
+        self
+    }
+
+    /// Take several files: the value becomes a list of paths, stored as JSON. Limit the count
+    /// with [`min_items`](Self::min_items) and [`max_items`](Self::max_items).
+    #[must_use]
+    pub fn multiple(mut self) -> Self {
+        if let Some(upload) = &mut self.upload {
+            upload.multiple = true;
+        }
+        self
+    }
+
+    /// Take images only, and show them as previews.
+    #[must_use]
+    pub fn image(mut self) -> Self {
+        if let Some(upload) = &mut self.upload {
+            upload.image = true;
+            if upload.accept.is_empty() {
+                upload.accept = vec!["image/*".to_owned()];
+            }
+        }
+        self
+    }
+
+    /// The file types a [`FileUpload`] takes: content types such as `application/pdf`, a group
+    /// such as `image/*`, or extensions such as `.csv`.
+    #[must_use]
+    pub fn accepted_file_types<T: Into<String>>(mut self, types: impl IntoIterator<Item = T>) -> Self {
+        if let Some(upload) = &mut self.upload {
+            upload.accept = types.into_iter().map(Into::into).collect();
+        }
+        self
+    }
+
+    /// The largest file a [`FileUpload`] takes, in kilobytes.
+    #[must_use]
+    pub fn max_size(mut self, kilobytes: u64) -> Self {
+        if let Some(upload) = &mut self.upload {
+            upload.max_size = Some(kilobytes);
+        }
         self
     }
 
@@ -816,6 +892,20 @@ impl Field {
             FieldKind::CheckboxList | FieldKind::TagsInput => EntryFormat::List,
             FieldKind::KeyValue => EntryFormat::KeyValue,
             FieldKind::Repeater => EntryFormat::Repeatable,
+            FieldKind::FileUpload => {
+                let upload = self.upload.as_ref().expect("a file upload has an upload spec");
+                if upload.image {
+                    EntryFormat::Image {
+                        disk: upload.disk.clone(),
+                        circular: false,
+                        size: 96,
+                    }
+                } else {
+                    EntryFormat::Files {
+                        disk: upload.disk.clone(),
+                    }
+                }
+            }
             FieldKind::Custom => EntryFormat::Custom {
                 component: self.component.clone().unwrap_or_default(),
             },
@@ -838,6 +928,7 @@ impl Field {
         }
         match self.kind {
             FieldKind::CheckboxList | FieldKind::TagsInput | FieldKind::Repeater => json!([]),
+            FieldKind::FileUpload if self.is_json() => json!([]),
             FieldKind::KeyValue => json!({}),
             FieldKind::Toggle | FieldKind::Checkbox => json!(false),
             _ => Value::Null,
@@ -874,6 +965,7 @@ impl Field {
             }
             FieldKind::ColorPicker => rules.push(Rule::hex_color()),
             FieldKind::CheckboxList | FieldKind::TagsInput | FieldKind::Repeater => rules.push(Rule::list()),
+            FieldKind::FileUpload if self.is_json() => rules.push(Rule::list()),
             _ => {}
         }
         if let Some(min) = self.min_items {
@@ -903,6 +995,51 @@ impl Field {
         }
         rules.extend(self.extra_rules.iter().cloned());
         rules
+    }
+}
+
+/// Where a [`FileUpload`] stores its files, and which files it takes.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct UploadSpec {
+    #[serde(skip)]
+    pub(crate) disk: String,
+    #[serde(skip)]
+    pub(crate) directory: String,
+    pub(crate) multiple: bool,
+    pub(crate) image: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) accept: Vec<String>,
+    /// The largest file, in kilobytes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) max_size: Option<u64>,
+}
+
+/// Uploads files to a storage disk; the column holds each file's path. Files go to the `public`
+/// disk unless you pick another with [`disk`](Field::disk):
+///
+/// ```ignore
+/// FileUpload::make("image").image().directory("products").max_size(2048)
+/// FileUpload::make("attachments").multiple().accepted_file_types(["application/pdf"]).max_items(5)
+/// ```
+///
+/// The browser uploads each file as soon as it's chosen, and the form saves its path. A path is
+/// only saved when this form uploaded it in the same session, or when the record already had
+/// it, and saving deletes the files the new value no longer holds.
+pub struct FileUpload;
+
+impl FileUpload {
+    pub fn make(name: impl Into<String>) -> Field {
+        let mut field = Field::new(name, FieldKind::FileUpload);
+        field.upload = Some(UploadSpec {
+            disk: "public".to_owned(),
+            directory: String::new(),
+            multiple: false,
+            image: false,
+            accept: Vec::new(),
+            max_size: None,
+        });
+        field
     }
 }
 

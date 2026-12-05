@@ -32,6 +32,7 @@ pub mod relationships;
 pub mod render_hooks;
 pub mod resource;
 pub mod tables;
+pub mod uploads;
 pub mod widgets;
 
 use laravel::auth::Authenticate;
@@ -48,9 +49,9 @@ pub mod prelude {
     pub use crate::actions::{Action, ActionContext};
     pub use crate::auth::{HookFuture, Viewer};
     pub use crate::forms::{
-        Checkbox, CheckboxList, ColorPicker, CustomField, DatePicker, DateTimePicker, Field, FieldKind, Fieldset, Form,
-        FormState, Grid, Hidden, KeyValue, MarkdownEditor, Placeholder, Radio, Repeater, Section, Select, Tab, Tabs,
-        TagsInput, TextInput, TextInputExt as _, Textarea, TimePicker, Toggle,
+        Checkbox, CheckboxList, ColorPicker, CustomField, DatePicker, DateTimePicker, Field, FieldKind, Fieldset,
+        FileUpload, Form, FormState, Grid, Hidden, KeyValue, MarkdownEditor, Placeholder, Radio, Repeater, Section,
+        Select, Tab, Tabs, TagsInput, TextInput, TextInputExt as _, Textarea, TimePicker, Toggle,
     };
     pub use crate::infolists::{
         ColorEntry, CustomEntry, Entry, IconEntry, Infolist, KeyValueEntry, RepeatableEntry, TextEntry,
@@ -118,11 +119,16 @@ fn routes(route: &mut Router) {
     route.post("/{resource}/bulk-delete", handlers::bulk_destroy);
     route.post("/{resource}/reorder", handlers::reorder);
     route.post("/{resource}/form-state", handlers::form_state);
+    route.post("/{resource}/upload", uploads::upload);
     route.post("/{resource}/bulk-restore", handlers::bulk_restore);
     route.post("/{resource}/bulk-force-delete", handlers::bulk_force_destroy);
     route.post("/{resource}/{record}/restore", handlers::restore);
     route.get("/{resource}/{record}/relations/{relation}", relation_managers::index);
     route.post("/{resource}/{record}/relations/{relation}", relation_managers::store);
+    route.post(
+        "/{resource}/{record}/relations/{relation}/upload",
+        relation_managers::upload,
+    );
     route.get(
         "/{resource}/{record}/relations/{relation}/{related}",
         relation_managers::show,

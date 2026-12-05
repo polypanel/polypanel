@@ -24,6 +24,14 @@ pub enum ColumnFormat {
     Number {
         decimals: u8,
     },
+    /// An uploaded image, from the path the column holds (the first, for a list of paths).
+    Image {
+        #[serde(skip)]
+        disk: String,
+        circular: bool,
+        /// The height in pixels.
+        size: u32,
+    },
     /// Drawn by a React component registered under `component` with `registerColumn`.
     Custom {
         component: String,
@@ -144,6 +152,41 @@ impl Column {
 
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// The storage disk an [`ImageColumn`] reads from: `public` by default.
+    #[must_use]
+    pub fn disk(mut self, name: impl Into<String>) -> Self {
+        if let ColumnFormat::Image { disk, .. } = &mut self.format {
+            *disk = name.into();
+        }
+        self
+    }
+
+    /// Show an [`ImageColumn`] as a circle, as for avatars.
+    #[must_use]
+    pub fn circular(mut self) -> Self {
+        if let ColumnFormat::Image { circular, .. } = &mut self.format {
+            *circular = true;
+        }
+        self
+    }
+
+    /// The height of an [`ImageColumn`], in pixels.
+    #[must_use]
+    pub fn size(mut self, pixels: u32) -> Self {
+        if let ColumnFormat::Image { size, .. } = &mut self.format {
+            *size = pixels;
+        }
+        self
+    }
+
+    /// The storage disk of an image column.
+    pub(crate) fn image_disk(&self) -> Option<&str> {
+        match &self.format {
+            ColumnFormat::Image { disk, .. } => Some(disk),
+            _ => None,
+        }
     }
 
     /// Pass a setting to a [`CustomColumn`]'s component, as `.prop("max", 5)`.
@@ -268,6 +311,22 @@ pub struct TextColumn;
 impl TextColumn {
     pub fn make(name: impl Into<String>) -> Column {
         Column::new(name, ColumnFormat::Text)
+    }
+}
+
+/// Shows an uploaded image from the path the column holds, as `ImageColumn::make("image")`.
+pub struct ImageColumn;
+
+impl ImageColumn {
+    pub fn make(name: impl Into<String>) -> Column {
+        Column::new(
+            name,
+            ColumnFormat::Image {
+                disk: "public".to_owned(),
+                circular: false,
+                size: 40,
+            },
+        )
     }
 }
 
