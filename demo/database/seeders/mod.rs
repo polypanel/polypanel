@@ -14,9 +14,13 @@ pub async fn database() -> laravel::Result<()> {
 
     let now = laravel::now();
 
-    for (name, slug) in [("Keyboards", "keyboards"), ("Mice", "mice"), ("Monitors", "monitors")] {
+    for (sort_order, name, slug) in [
+        (1, "Keyboards", "keyboards"),
+        (2, "Mice", "mice"),
+        (3, "Monitors", "monitors"),
+    ] {
         db::table("categories")
-            .insert(values! { name: name, slug: slug, is_visible: true, created_at: &now, updated_at: &now })
+            .insert(values! { name: name, slug: slug, is_visible: true, sort_order: sort_order, created_at: &now, updated_at: &now })
             .await?;
     }
 

@@ -134,6 +134,8 @@ Application::configure().with_providers(|providers| {
   rows or the selected ones (fields that look like spreadsheet formulas are defused).
   Columns can show summaries under the table (`.summarize(Summary::sum())`, `average`, `min`,
   `max`, `count`) computed over every filtered row.
+  `.reorderable("sort_order")` lets users drag rows into order (guarded by `can_reorder`), and
+  new records go to the end.
 - **Actions**: custom record actions (in each row's menu and on the view page), bulk actions, and
   header actions, each running an async Rust closure. An action can ask for confirmation, collect
   validated input in a modal form, and hide itself per record:

@@ -260,6 +260,7 @@ fn prepare(resource: &dyn Resource, table: &Table, request: &ListRequest<'_>) ->
                 .columns
                 .iter()
                 .any(|column| column.sortable && &column.name == name)
+                || table.reorder_column.as_ref() == Some(name)
         })
         .or_else(|| table.default_sort.clone())
         .unwrap_or_else(|| (key.clone(), true));

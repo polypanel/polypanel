@@ -349,6 +349,7 @@ pub struct Table {
     pub(crate) filters: Vec<Filter>,
     pub(crate) default_sort: Option<(String, bool)>,
     pub(crate) exportable: bool,
+    pub(crate) reorder_column: Option<String>,
     pub(crate) per_page: u64,
     pub(crate) per_page_options: Vec<u64>,
     pub(crate) bulk_delete: bool,
@@ -365,6 +366,7 @@ impl Table {
             filters: Vec::new(),
             default_sort: None,
             exportable: false,
+            reorder_column: None,
             per_page: 10,
             per_page_options: vec![10, 25, 50, 100],
             bulk_delete: true,
@@ -415,6 +417,14 @@ impl Table {
     #[must_use]
     pub fn exportable(mut self) -> Self {
         self.exportable = true;
+        self
+    }
+
+    /// Let users drag rows into order, stored as integers in `column` (such as `sort_order`).
+    /// Reordering sorts the table by that column; new records go to the end.
+    #[must_use]
+    pub fn reorderable(mut self, column: impl Into<String>) -> Self {
+        self.reorder_column = Some(column.into());
         self
     }
 
@@ -482,6 +492,7 @@ impl Table {
             "bulkDelete": self.bulk_delete,
             "striped": self.striped,
             "exportable": self.exportable,
+            "reorderColumn": self.reorder_column,
             "actions": actions::to_json(&self.actions).await?,
             "bulkActions": actions::to_json(&self.bulk_actions).await?,
             "headerActions": actions::to_json(&self.header_actions).await?,

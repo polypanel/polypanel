@@ -30,12 +30,42 @@ export default function ListRecords({ panel, resource, table, records, summaries
     const [hidden, setHidden] = useState<string[]>([]);
     const [panelOpen, setPanelOpen] = useState<'filters' | 'columns' | null>(null);
     const firstRender = useRef(true);
+    const [reordering, setReordering] = useState(false);
+    const [order, setOrder] = useState<RecordData[]>(records.data);
+    const [dragging, setDragging] = useState<number | null>(null);
+    useEffect(() => setOrder(records.data), [records.data]);
+    const canReorder = table.reorderColumn !== null && resource.canReorder;
 
     const key = resource.primaryKey;
     const columns = table.columns.filter((column) => !hidden.includes(column.name));
     const activeFilters = Object.values(query.filters).filter(Boolean).length;
     const canBulkDelete = table.bulkDelete && resource.canDelete;
-    const selectable = canBulkDelete || table.bulkActions.length > 0 || resource.softDeletes || table.exportable;
+    const selectable = !reordering && (canBulkDelete || table.bulkActions.length > 0 || resource.softDeletes || table.exportable);
+    const rows = reordering ? order : records.data;
+
+    function toggleReordering() {
+        if (!reordering && table.reorderColumn && (query.sort !== table.reorderColumn || query.direction !== 'asc')) {
+            visit({ sort: table.reorderColumn, direction: 'asc' });
+        }
+        setSelected([]);
+        setReordering(!reordering);
+    }
+
+    /** Move the dragged row over `index`, as the pointer passes rows. */
+    function dragOver(index: number) {
+        if (dragging === null || dragging === index) return;
+        const next = [...order];
+        const [moved] = next.splice(dragging, 1);
+        next.splice(index, 0, moved);
+        setOrder(next);
+        setDragging(index);
+    }
+
+    function saveOrder() {
+        setDragging(null);
+        router.post(`${resource.url}/reorder`, { ids: order.map((record) => record[key]) } as never, { preserveScroll: true, preserveState: true });
+    }
+
     const pageIds = useMemo(() => records.data.map((record) => record[key]), [records.data, key]);
     const allSelected = pageIds.length > 0 && pageIds.every((id) => selected.includes(id));
 
@@ -188,6 +218,11 @@ export default function ListRecords({ panel, resource, table, records, summaries
                         )}
                     </div>
                     <div className="relative flex items-center gap-2">
+                        {canReorder && (
+                            <Button variant={reordering ? 'primary' : 'secondary'} icon="arrows-up-down" onClick={toggleReordering}>
+                                {reordering ? 'Done reordering' : 'Reorder'}
+                            </Button>
+                        )}
                         {table.searchable && (
                             <label className="relative">
                                 <span className="sr-only">Search</span>
@@ -292,6 +327,11 @@ export default function ListRecords({ panel, resource, table, records, summaries
                     <table className="min-w-full divide-y divide-gray-200 text-sm">
                         <thead className="bg-gray-50">
                             <tr>
+                                {reordering && (
+                                    <th className="w-10 px-4 py-3">
+                                        <span className="sr-only">Drag to reorder</span>
+                                    </th>
+                                )}
                                 {selectable && (
                                     <th className="w-10 px-4 py-3">
                                         <input
@@ -335,7 +375,7 @@ export default function ListRecords({ panel, resource, table, records, summaries
                                     </td>
                                 </tr>
                             )}
-                            {records.data.map((record, index) => {
+                            {rows.map((record, index) => {
                                 const id = record[key];
                                 const can = (record._can as RowPermissions | undefined) ?? {
                                     trashed: false,
@@ -348,8 +388,25 @@ export default function ListRecords({ panel, resource, table, records, summaries
                                 return (
                                     <tr
                                         key={String(id)}
-                                        className={`group hover:bg-gray-50 ${can.trashed ? 'text-gray-500' : ''} ${table.striped && index % 2 === 1 ? 'bg-gray-50/60' : ''} ${selected.includes(id) ? 'bg-(--frs-primary-50)' : ''}`}
+                                        draggable={reordering}
+                                        onDragStart={(event) => {
+                                            event.dataTransfer.effectAllowed = 'move';
+                                            setDragging(index);
+                                        }}
+                                        onDragOver={(event) => {
+                                            if (!reordering) return;
+                                            event.preventDefault();
+                                            dragOver(index);
+                                        }}
+                                        onDrop={(event) => event.preventDefault()}
+                                        onDragEnd={() => reordering && saveOrder()}
+                                        className={`group hover:bg-gray-50 ${dragging === index ? 'opacity-50' : ''} ${reordering ? 'cursor-grab' : ''} ${can.trashed ? 'text-gray-500' : ''} ${table.striped && index % 2 === 1 ? 'bg-gray-50/60' : ''} ${selected.includes(id) ? 'bg-(--frs-primary-50)' : ''}`}
                                     >
+                                        {reordering && (
+                                            <td className="w-10 px-4 py-3 text-gray-400">
+                                                <Icon name="bars-3" className="size-5" />
+                                            </td>
+                                        )}
                                         {selectable && (
                                             <td className="px-4 py-3">
                                                 <input

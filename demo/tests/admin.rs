@@ -923,3 +923,57 @@ async fn columns_summarize_every_filtered_row(app: Application) {
         .equals("summaries.price.0.label", "Average")
         .equals("summaries.price.0.value", 109.0);
 }
+
+#[laravel::test]
+async fn reorderable_tables_save_the_dragged_order(app: Application) {
+    let admin = admin().await;
+    let names = |page: &laravel::testing::TestResponse| -> Vec<String> {
+        let inertia = page.assert_inertia();
+        (0..3)
+            .map(|index| {
+                inertia
+                    .prop(&format!("records.data.{index}.name"))
+                    .and_then(|name| name.as_str())
+                    .unwrap()
+                    .to_owned()
+            })
+            .collect()
+    };
+    let page = app.get("/admin/categories").acting_as(&admin).await;
+    assert_eq!(names(&page), ["Keyboards", "Mice", "Monitors"]);
+    page.assert_inertia()
+        .equals("table.reorderColumn", "sort_order")
+        .equals("resource.canReorder", true);
+    let inertia = page.assert_inertia();
+    let ids: Vec<serde_json::Value> = (0..3)
+        .map(|index| inertia.prop(&format!("records.data.{index}.id")).cloned().unwrap())
+        .collect();
+
+    // Move Monitors to the top.
+    app.post("/admin/categories/reorder")
+        .acting_as(&admin)
+        .json(json!({ "ids": [ids[2], ids[0], ids[1]] }))
+        .await
+        .assert_redirect();
+    let page = app
+        .get("/admin/categories?sort=sort_order&direction=asc")
+        .acting_as(&admin)
+        .await;
+    assert_eq!(names(&page), ["Monitors", "Keyboards", "Mice"]);
+
+    // A new category goes to the end.
+    app.post("/admin/categories")
+        .acting_as(&admin)
+        .json(json!({ "name": "Speakers", "is_visible": true }))
+        .await
+        .assert_redirect();
+    app.assert_database_has("categories", json!({ "name": "Speakers", "sort_order": 4 }))
+        .await;
+
+    // Tables that aren't reorderable answer 404.
+    app.post("/admin/products/reorder")
+        .acting_as(&admin)
+        .json(json!({ "ids": [1] }))
+        .await
+        .assert_not_found();
+}

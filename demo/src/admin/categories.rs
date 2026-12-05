@@ -65,6 +65,8 @@ impl Resource for CategoryResource {
                     .sortable(),
             ])
             .filters([TernaryFilter::make("is_visible").label("Visibility")])
+            .reorderable("sort_order")
+            .default_sort("sort_order", false)
     }
 }
 

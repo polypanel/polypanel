@@ -129,6 +129,12 @@ pub trait Resource: Send + Sync + 'static {
         true
     }
 
+    /// Whether `viewer` may drag the records of a [reorderable](crate::tables::Table::reorderable)
+    /// table into a new order.
+    fn can_reorder(&self, _viewer: &Viewer) -> bool {
+        true
+    }
+
     /// Whether `viewer` may open a record's view page. Return `false` for every record to leave
     /// the resource without view pages.
     ///

@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use laravel::db::{Value as DbValue, col};
+use laravel::db::{Value as DbValue, Values, col};
 use laravel::http::Download;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
@@ -61,6 +61,7 @@ fn resource_props(
         "url": panel.url(&[&slug]),
         "canView": can["view"],
         "canCreate": resource.can_create(viewer),
+        "canReorder": resource.can_reorder(viewer),
         "canEdit": can["edit"],
         "canDelete": can["delete"],
         "canRestore": can["restore"],
@@ -243,6 +244,18 @@ pub async fn store(panel: Inject<Panel>, Params(slug): Params<String>, request: 
     values = record::extra_values(values, &input, &form, &submitted);
     if resource.timestamps() {
         values = values.set("created_at", record::now()).set("updated_at", record::now());
+    }
+    if let Some(column) = resource.table(Table::make()).reorder_column
+        && !input.contains_key(&column)
+    {
+        // New records go to the end of a reorderable table.
+        let last = record::table(resource.model_table())
+            .select([col(column.clone()).max().alias("last")])
+            .first::<Record>()
+            .await?
+            .and_then(|row| row.0.get("last").and_then(Value::as_i64))
+            .unwrap_or(0);
+        values = values.set(column.as_str(), last + 1);
     }
     let id = record::table(resource.model_table())
         .insert_get_id(values, resource.primary_key())
@@ -929,4 +942,67 @@ mod tests {
         assert_eq!(csv_field("-12.5"), "-12.5");
         assert_eq!(csv_field("@cmd"), "'@cmd");
     }
+}
+
+/// `POST /{panel}/{resource}/reorder` with `ids` in their new order: give those records the same
+/// set of positions they had, in the new order, so records on other pages keep their places.
+pub async fn reorder(
+    panel: Inject<Panel>,
+    Params(slug): Params<String>,
+    request: Request,
+) -> laravel::Result<Redirect> {
+    let resource = find(&panel, &slug)?;
+    let viewer = panel.viewer(&request).await?;
+    let table = resource.table(Table::make());
+    let column = table.reorder_column.clone().or_abort(404)?;
+    deny(resource.can_view_any(&viewer) && resource.can_reorder(&viewer))?;
+
+    let selection: BulkSelection = request.parse()?;
+    let key = resource.primary_key();
+    let ids: Vec<Value> = selection.ids;
+    let keys: Vec<DbValue<'static>> = ids.iter().filter_map(record::key_value).collect();
+    if keys.is_empty() {
+        return Ok(Redirect::back());
+    }
+    let rows = record::table(resource.model_table())
+        .select([key.to_owned(), column.clone()])
+        .filter(col(key).is_in(keys))
+        .get::<Record>()
+        .await?;
+
+    let mut positions: Vec<i64> = rows
+        .iter()
+        .filter_map(|row| row.0.get(&column).and_then(Value::as_i64))
+        .collect();
+    positions.sort_unstable();
+    positions.dedup();
+    if positions.len() != rows.len() {
+        // Missing or repeated positions: number the records from the lowest one.
+        let start = positions.first().copied().unwrap_or(1).max(1);
+        positions = (start..start + rows.len() as i64).collect();
+    }
+
+    let found = |id: &Value| {
+        rows.iter()
+            .any(|row| row.0.get(key).is_some_and(|value| same_key(value, id)))
+    };
+    let ordered: Vec<&Value> = ids.iter().filter(|id| found(id)).collect();
+    for (id, position) in ordered.into_iter().zip(positions) {
+        if let Some(value) = record::key_value(id) {
+            record::table(resource.model_table())
+                .filter(col(key).eq(value))
+                .update(Values::new().set(column.as_str(), position))
+                .await?;
+        }
+    }
+    Ok(Redirect::back())
+}
+
+/// Whether two JSON keys name the same record, as `3` and `"3"`.
+fn same_key(left: &Value, right: &Value) -> bool {
+    let text = |value: &Value| match value {
+        Value::String(text) => text.clone(),
+        other => other.to_string(),
+    };
+    text(left) == text(right)
 }

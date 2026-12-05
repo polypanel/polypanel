@@ -27,6 +27,7 @@ export type ResourceProps = {
     url: string;
     canView: boolean;
     canCreate: boolean;
+    canReorder: boolean;
     canRestore: boolean;
     canForceDelete: boolean;
     trashed: boolean;
@@ -82,6 +83,7 @@ export type TableSchema = {
     bulkDelete: boolean;
     striped: boolean;
     exportable: boolean;
+    reorderColumn: string | null;
     actions: ActionSchema[];
     bulkActions: ActionSchema[];
     headerActions: ActionSchema[];
