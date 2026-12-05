@@ -33,6 +33,9 @@ struct PanelInner {
     authenticated: bool,
     user: Option<UserLoader>,
     login: Option<Routes>,
+    registration: bool,
+    password_reset: bool,
+    email_verification: bool,
     user_table: String,
     user_key: String,
     resources: Vec<Arc<dyn Resource>>,
@@ -64,6 +67,9 @@ impl Panel {
                 authenticated: false,
                 user: None,
                 login: None,
+                registration: false,
+                password_reset: false,
+                email_verification: false,
                 user_table: "users".into(),
                 user_key: "id".into(),
                 resources: Vec::new(),
@@ -104,6 +110,21 @@ impl Panel {
     /// Whether the panel serves its own login, logout, and profile pages.
     pub fn has_login(&self) -> bool {
         self.inner.login.is_some()
+    }
+
+    /// Whether guests can create an account at `{path}/register`.
+    pub fn has_registration(&self) -> bool {
+        self.inner.registration
+    }
+
+    /// Whether guests can reset a forgotten password by email.
+    pub fn has_password_reset(&self) -> bool {
+        self.inner.password_reset
+    }
+
+    /// Whether users must verify their email address before they use the panel.
+    pub fn has_email_verification(&self) -> bool {
+        self.inner.email_verification
     }
 
     pub(crate) fn login_routes(&self) -> Option<&Routes> {
@@ -359,6 +380,32 @@ impl PanelBuilder {
         self.user::<U>()
     }
 
+    /// Let guests create an account at `{path}/register`, with a name, an email address, and a
+    /// password. The new user is saved in the [`user_table`](Self::user_table) and signed in.
+    /// Needs [`login`](Self::login).
+    #[must_use]
+    pub fn registration(mut self) -> Self {
+        self.inner.registration = true;
+        self
+    }
+
+    /// Add a "Forgot your password?" link to the login page, which emails a link to choose a new
+    /// password. Needs [`login`](Self::login), a mailer, and a cache store every server shares.
+    #[must_use]
+    pub fn password_reset(mut self) -> Self {
+        self.inner.password_reset = true;
+        self
+    }
+
+    /// Require users to verify their email address before they use the panel: new users are
+    /// emailed a link, and users whose `email_verified_at` is empty see a page that sends another.
+    /// Needs [`login`](Self::login) and a mailer.
+    #[must_use]
+    pub fn email_verification(mut self) -> Self {
+        self.inner.email_verification = true;
+        self
+    }
+
     /// The users table and its key column, when they aren't `users` and `id`.
     #[must_use]
     pub fn user_table(mut self, table: impl Into<String>, key: impl Into<String>) -> Self {
@@ -480,7 +527,16 @@ impl PanelBuilder {
         self
     }
 
+    /// # Panics
+    ///
+    /// When registration, password reset, or email verification is on without
+    /// [`login`](Self::login).
     pub fn build(self) -> Panel {
+        let inner = &self.inner;
+        assert!(
+            inner.login.is_some() || !(inner.registration || inner.password_reset || inner.email_verification),
+            "registration, password reset, and email verification need the panel's login: call `.login::<User>()`"
+        );
         Panel {
             inner: Arc::new(self.inner),
         }

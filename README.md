@@ -132,7 +132,7 @@ Application::configure().with_providers(|providers| {
 
     ```tsx
     // resources/js/pages/Tram/ListRecords.tsx (and Dashboard, CreateRecord, EditRecord, ViewRecord,
-    // Login, EditProfile)
+    // Login, Register, RequestPasswordReset, ResetPassword, EmailVerificationPrompt, EditProfile)
     export { default } from '@tramrs/react/pages/ListRecords';
     ```
 
@@ -212,7 +212,9 @@ you pass `--force`. Without the service provider, add the commands with
 
 - **Login and profile**: `Panel::make().login::<User>()` serves a login page at `/admin/login`,
   sends guests there (and back to the page they asked for), and adds a user menu with a profile
-  page (name, email, and password) and sign-out.
+  page (name, email, and password) and sign-out. Add `.registration()` for a sign-up page,
+  `.password_reset()` for reset links by email, and `.email_verification()` to keep users out
+  until they open the link emailed to them.
 - **Authorization**: give the panel your user type with `.login::<User>()` or `.user::<User>()`, then
   decide per viewer and per record with `can_view_any`, `can_create`, `can_view`, `can_edit`, and
   `can_delete`. Buttons the viewer may not use are hidden, the routes answer 403, and bulk deletes

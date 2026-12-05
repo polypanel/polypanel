@@ -35,6 +35,7 @@ impl UserLoader {
                 let fields = serde_json::to_value(&user).unwrap_or_default();
                 let text = |name: &str| fields.get(name).and_then(|value| value.as_str()).map(str::to_owned);
                 Ok(Viewer {
+                    id: serde_json::to_value(user.auth_id()).ok(),
                     user: Some(Arc::new(user) as Erased),
                     name: text("name"),
                     email: text("email"),
@@ -59,6 +60,8 @@ impl UserLoader {
 /// ```
 #[derive(Clone, Default)]
 pub struct Viewer {
+    /// The user's ID, as JSON, for the email verification check.
+    pub(crate) id: Option<serde_json::Value>,
     user: Option<Erased>,
     name: Option<String>,
     email: Option<String>,

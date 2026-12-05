@@ -14,6 +14,7 @@
 //! })
 //! ```
 
+mod accounts;
 pub mod actions;
 pub mod auth;
 pub mod commands;
@@ -97,14 +98,35 @@ impl ServiceProvider for TramServiceProvider {
             });
             match panel.login_routes().copied() {
                 Some(login_routes) => {
-                    let guard = login::PanelAuthenticate {
+                    let guard = || login::PanelAuthenticate {
                         login_url: panel.url(&["login"]),
                     };
                     route.prefix(&path).group(login_routes.guest);
-                    route.prefix(&path).middleware(guard).group(|member| {
+                    if panel.has_registration() {
+                        route.prefix(&path).group(login_routes.registration);
+                    }
+                    if panel.has_password_reset() {
+                        route.prefix(&path).group(login_routes.password_reset);
+                    }
+                    route.prefix(&path).middleware(guard()).group(login_routes.account);
+                    let member = |member: &mut Router| {
                         (login_routes.member)(member);
                         routes(member);
-                    });
+                    };
+                    if panel.has_email_verification() {
+                        route
+                            .prefix(&path)
+                            .middleware(guard())
+                            .group(login_routes.email_verification);
+                        let verified = accounts::PanelVerified { panel: panel.clone() };
+                        route
+                            .prefix(&path)
+                            .middleware(guard())
+                            .middleware(verified)
+                            .group(member);
+                    } else {
+                        route.prefix(&path).middleware(guard()).group(member);
+                    }
                 }
                 None if panel.requires_authentication() => route.prefix(&path).middleware(Authenticate).group(routes),
                 None => route.prefix(&path).group(routes),

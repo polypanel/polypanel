@@ -32,11 +32,12 @@ impl Resource for CategoryResource {
         vec![Arc::new(ProductsRelationManager)]
     }
 
-    /// Only users with a verified email address add categories.
+    /// Only staff, with an `@example.com` address, add categories. People who sign up on the
+    /// registration page can browse them.
     fn can_create(&self, viewer: &Viewer) -> bool {
         viewer
             .user::<User>()
-            .is_some_and(|user| user.email_verified_at.is_some())
+            .is_some_and(|user| user.email.ends_with("@example.com"))
     }
 
     fn mutate_before_create(&self, data: &mut Map<String, Value>, _viewer: &Viewer) {

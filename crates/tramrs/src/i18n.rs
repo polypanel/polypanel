@@ -245,6 +245,51 @@ const ARABIC: &[(&str, &str)] = &[
     ("New password", "كلمة المرور الجديدة"),
     ("Confirm new password", "تأكيد كلمة المرور الجديدة"),
     ("Profile saved.", "تم حفظ الملف الشخصي."),
+    // Registration, password reset, and email verification
+    ("or", "أو"),
+    ("create an account", "أنشئ حسابًا"),
+    ("Create an account", "إنشاء حساب"),
+    ("sign in to your account", "سجّل الدخول إلى حسابك"),
+    ("Confirm password", "تأكيد كلمة المرور"),
+    ("Sign up", "إنشاء الحساب"),
+    ("Signing up…", "جارٍ إنشاء الحساب…"),
+    ("Forgot your password?", "نسيت كلمة المرور؟"),
+    (
+        "Enter your email address and we'll send you a link to choose a new password.",
+        "أدخل بريدك الإلكتروني وسنرسل إليك رابطًا لاختيار كلمة مرور جديدة.",
+    ),
+    ("Back to sign in", "العودة إلى تسجيل الدخول"),
+    ("Send reset link", "إرسال رابط إعادة التعيين"),
+    ("Sending…", "جارٍ الإرسال…"),
+    ("Reset your password", "إعادة تعيين كلمة المرور"),
+    ("Reset password", "إعادة تعيين كلمة المرور"),
+    (
+        "If that email address has an account, we've sent it a link to reset the password.",
+        "إذا كان لهذا البريد الإلكتروني حساب، فقد أرسلنا إليه رابطًا لإعادة تعيين كلمة المرور.",
+    ),
+    (
+        "This password reset link is invalid or has expired.",
+        "رابط إعادة تعيين كلمة المرور غير صالح أو انتهت صلاحيته.",
+    ),
+    (
+        "Your password has been reset. Sign in with your new password.",
+        "تمت إعادة تعيين كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.",
+    ),
+    ("Verify your email address", "تحقّق من بريدك الإلكتروني"),
+    (
+        "We've sent a link to :name. Open it to verify your email address.",
+        "أرسلنا رابطًا إلى :name. افتحه للتحقق من بريدك الإلكتروني.",
+    ),
+    (
+        "We've sent you a link. Open it to verify your email address.",
+        "أرسلنا إليك رابطًا. افتحه للتحقق من بريدك الإلكتروني.",
+    ),
+    ("Send another link", "إرسال رابط آخر"),
+    (
+        "We've sent you a new verification link.",
+        "أرسلنا إليك رابط تحقق جديدًا.",
+    ),
+    ("Your email address is verified.", "تم التحقق من بريدك الإلكتروني."),
     ("The current password is incorrect.", "كلمة المرور الحالية غير صحيحة."),
     (
         "The password confirmation does not match.",

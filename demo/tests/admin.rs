@@ -1,9 +1,10 @@
 use app::models::User;
+use laravel::model::create;
 use laravel::testing::prelude::*;
 
-/// A verified user to sign in to the panel with.
+/// A verified staff user to sign in to the panel with.
 async fn admin() -> User {
-    User::factory().create().await.unwrap()
+    create!(User::factory() { email: "admin@example.com" }).await.unwrap()
 }
 
 /// What Inertia's client sends with each visit, so validation errors redirect back.
@@ -543,19 +544,19 @@ async fn bulk_and_header_actions_run_on_their_records(app: Application) {
 async fn policies_decide_per_viewer_and_per_record(app: Application) {
     let admin = admin().await;
 
-    // Users with an unverified email can't add categories; verified users can.
-    let unverified = User::factory().unverified().create().await.unwrap();
+    // Only staff can add categories.
+    let visitor = create!(User::factory() { email: "visitor@example.org" }).await.unwrap();
     app.get("/admin/categories")
-        .acting_as(&unverified)
+        .acting_as(&visitor)
         .await
         .assert_inertia()
         .equals("resource.canCreate", false);
     app.get("/admin/categories/create")
-        .acting_as(&unverified)
+        .acting_as(&visitor)
         .await
         .assert_status(403);
     app.post("/admin/categories")
-        .acting_as(&unverified)
+        .acting_as(&visitor)
         .json(json!({ "name": "Speakers" }))
         .await
         .assert_status(403);

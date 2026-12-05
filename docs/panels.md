@@ -32,9 +32,46 @@ Panel::make()
 - `.user::<User>()` tells the panel your user type without its own login page, for an application
   that signs users in elsewhere.
 - `.authenticated()` only requires a signed-in user.
-- `.user_table("admins", "id")` names the table the profile page saves to, when it isn't `users`.
+- `.user_table("admins", "id")` names the table the profile page, registration, and email
+  verification use, when it isn't `users`.
 
 Either way, resources see the user through [`Viewer`](resources.md#authorization).
+
+### Registration, password reset, and email verification
+
+With `.login::<User>()`, turn on the rest of the account pages:
+
+```rust
+Panel::make()
+    .login::<User>()
+    .registration()
+    .password_reset()
+    .email_verification()
+```
+
+- `.registration()` serves a sign-up page at `/admin/register`, linked from the login page. It
+  asks for a name, an email address that isn't taken, and a password of at least 8 characters,
+  typed twice. It saves the user in the users table, with `created_at` and `updated_at` when the
+  table has them, and signs them in.
+- `.password_reset()` adds a "Forgot your password?" link to the login page. The page it opens
+  emails a link to `/admin/reset-password/{token}`, where the user chooses a new password and is
+  sent back to sign in. A link works once, for 60 minutes; asking again within a minute sends
+  nothing; and the answer is the same whether or not the address has an account. Resetting a
+  password signs the user out everywhere else.
+- `.email_verification()` keeps users whose `email_verified_at` is empty on a page at
+  `/admin/email-verification/prompt` until they open the link emailed to them. New users get the
+  link when they register, and the page sends another. A link is signed, works for 60 minutes, and
+  only for the signed-in user at the address it was sent to. JSON requests from unverified users
+  get a 403.
+
+The emails are Laravel's own [`ResetPasswordEmail` and `VerificationEmail`](https://github.com/laravel/rust-framework/blob/0.x/docs/authentication.md),
+queued to the mailer `MAIL_MAILER` names, so run a queue worker, or set `QUEUE_CONNECTION=sync`.
+Reset tokens live in the cache's default store, which every server must share. Tram checks
+verification itself, so the user type doesn't need to derive `MustVerifyEmail`. If it does, mark
+your own pages as Laravel asks; Tram's pages work beside them.
+
+Your resources' policies still decide what each user may do once they are in. The demo lets
+anyone register, and only staff, with an `@example.com` address, add categories.
 
 ## Navigation
 

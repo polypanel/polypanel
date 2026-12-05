@@ -12,22 +12,32 @@ use laravel::validation::{InvalidInput, Rule, Rules};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
+use crate::accounts;
 use crate::panel::Panel;
 use crate::record;
 
 /// The session key holding the page a guest asked for before logging in.
 const INTENDED: &str = "tram.intended";
 
-/// The login routes for one user type: those guests reach, and those behind the login.
+/// The login routes for one user type: those guests reach, those any signed-in user reaches,
+/// and those behind the login (and email verification, when the panel asks for it).
 #[derive(Clone, Copy)]
 pub(crate) struct Routes {
     pub guest: fn(&mut Router),
+    pub registration: fn(&mut Router),
+    pub password_reset: fn(&mut Router),
+    pub account: fn(&mut Router),
+    pub email_verification: fn(&mut Router),
     pub member: fn(&mut Router),
 }
 
 pub(crate) fn routes<U: Authenticatable + Serialize + Send + Sync + 'static>() -> Routes {
     Routes {
         guest: guest_routes::<U>,
+        registration: accounts::registration_routes::<U>,
+        password_reset: accounts::password_reset_routes::<U>,
+        account: account_routes::<U>,
+        email_verification: accounts::email_verification_routes::<U>,
         member: member_routes::<U>,
     }
 }
@@ -37,10 +47,23 @@ fn guest_routes<U: Authenticatable + Serialize + Send + Sync + 'static>(route: &
     route.post("/login", login::<U>);
 }
 
-fn member_routes<U: Authenticatable + Serialize + Send + Sync + 'static>(route: &mut Router) {
+fn account_routes<U: Authenticatable + Serialize + Send + Sync + 'static>(route: &mut Router) {
     route.post("/logout", logout::<U>);
+}
+
+fn member_routes<U: Authenticatable + Serialize + Send + Sync + 'static>(route: &mut Router) {
     route.get("/profile", show_profile::<U>);
     route.put("/profile", update_profile::<U>);
+}
+
+/// The panel props of the pages guests see: branding, language, and the `scope`'s render hooks.
+pub(crate) fn guest_panel(panel: &Panel, request: &Request, scope: &str) -> Value {
+    json!({
+        "brandName": panel.brand_name(),
+        "primaryColor": panel.primary_color(),
+        "language": panel.language(&panel.locale_for(request)),
+        "hooks": panel.render_hooks(scope),
+    })
 }
 
 /// Sends guests to the panel's login page, and answers `401` to JSON requests.
@@ -74,13 +97,10 @@ pub async fn show_login(panel: Inject<Panel>, request: Request) -> laravel::Resu
     Ok(Response::new(inertia::render(
         "Tram/Login",
         props! {
-            panel => json!({
-                "brandName": panel.brand_name(),
-                "primaryColor": panel.primary_color(),
-                "language": panel.language(&panel.locale_for(&request)),
-                "hooks": panel.render_hooks("login"),
-            }),
+            panel => guest_panel(&panel, &request, "login"),
             loginUrl => panel.url(&["login"]),
+            registerUrl => panel.has_registration().then(|| panel.url(&["register"])),
+            passwordRequestUrl => panel.has_password_reset().then(|| panel.url(&["forgot-password"])),
         },
     )))
 }
