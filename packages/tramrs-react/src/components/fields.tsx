@@ -5,6 +5,7 @@ import type { Field } from '../types';
 import { shows } from './conditions';
 import { useT } from './i18n';
 import { Icon } from './Icon';
+import { FileUpload } from './upload';
 
 export type FieldValue = string | number | boolean | null | FieldValue[] | { [key: string]: FieldValue };
 
@@ -29,6 +30,8 @@ export function emptyValue(field: Field): FieldValue {
             return [];
         case 'key_value':
             return {};
+        case 'file_upload':
+            return field.upload?.multiple ? [] : null;
         case 'toggle':
         case 'checkbox':
             return false;
@@ -197,6 +200,9 @@ export function FieldInput({ field, value, error, errors = {}, path, idPrefix = 
             );
             break;
         }
+        case 'file_upload':
+            control = <FileUpload id={id} field={field} value={value} describedBy={describedBy} invalid={Boolean(error)} onChange={onChange} />;
+            break;
         case 'color_picker':
             control = (
                 <div className="flex items-center gap-2">

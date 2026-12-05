@@ -134,6 +134,7 @@ export type FieldKind =
     | 'placeholder'
     | 'entry'
     | 'custom'
+    | 'file_upload'
     | LayoutKind;
 
 export type EntryFormat =
@@ -184,6 +185,8 @@ export type Field = {
     component?: string;
     /** Settings for a custom component. */
     props?: Record<string, unknown>;
+    /** A file upload's settings; `maxSize` is in kilobytes. */
+    upload?: { multiple: boolean; image: boolean; accept?: string[]; maxSize?: number };
     schema?: Field[];
 };
 

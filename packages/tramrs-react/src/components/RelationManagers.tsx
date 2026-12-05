@@ -10,6 +10,7 @@ import { Emphasis, useLanguage, useT } from './i18n';
 import { Icon } from './Icon';
 import { ConfirmModal } from './Modal';
 import { Components } from './Schema';
+import { UploadContext, type UploadTarget, withoutFiles } from './upload';
 
 type FormValue = string | number | boolean | null | string[] | number[] | Record<string, string>[] | Record<string, string>;
 
@@ -321,6 +322,7 @@ function RelationManager({ manager, readOnly }: { manager: RelationManagerSchema
                     submitLabel={t(editing === 'new' ? 'Create' : 'Save changes')}
                     action={editing === 'new' ? manager.url : `${manager.url}/${String(editing.key)}`}
                     method={editing === 'new' ? 'post' : 'put'}
+                    upload={{ url: `${manager.url}/upload`, record: editing === 'new' ? undefined : editing.key }}
                     onClose={() => setEditing(null)}
                     onSaved={() => {
                         setEditing(null);
@@ -345,14 +347,17 @@ type FormProps = {
     submitLabel: string;
     action: string;
     method: 'post' | 'put';
+    /** Where upload fields send files, and the related record's key when editing. */
+    upload: UploadTarget;
     onClose: () => void;
     onSaved: () => void;
 };
 
 /** The modal form that creates or edits a related record. */
-function RelatedForm({ schema, values, heading, submitLabel, action, method, onClose, onSaved }: FormProps) {
+function RelatedForm({ schema, values, heading, submitLabel, action, method, upload, onClose, onSaved }: FormProps) {
     const t = useT();
-    const form = useForm<Record<string, FormValue>>(values as Record<string, FormValue>);
+    const [initial, files] = withoutFiles(values);
+    const form = useForm<Record<string, FormValue>>(initial as Record<string, FormValue>);
     const errors = form.errors as Record<string, string | undefined>;
 
     function submit(event: FormEvent) {
@@ -368,22 +373,24 @@ function RelatedForm({ schema, values, heading, submitLabel, action, method, onC
                     {heading}
                 </h3>
                 <div className="mt-5">
-                    <Components
-                        fields={schema.fields}
-                        columns={schema.columns}
-                        errors={errors}
-                        visible={(field) => shows(field, form.data)}
-                        render={(field) => (
-                            <FieldInput
-                                field={withOptionsFor(field, form.data)}
-                                idPrefix="related"
-                                value={form.data[field.name]}
-                                error={errors[field.name]}
-                                errors={errors}
-                                onChange={(value) => form.setData((current) => withDependentsCleared(schema.fields, { ...current, [field.name]: value as FormValue }, field.name) as Record<string, FormValue>)}
-                            />
-                        )}
-                    />
+                    <UploadContext.Provider value={{ ...upload, files }}>
+                        <Components
+                            fields={schema.fields}
+                            columns={schema.columns}
+                            errors={errors}
+                            visible={(field) => shows(field, form.data)}
+                            render={(field) => (
+                                <FieldInput
+                                    field={withOptionsFor(field, form.data)}
+                                    idPrefix="related"
+                                    value={form.data[field.name]}
+                                    error={errors[field.name]}
+                                    errors={errors}
+                                    onChange={(value) => form.setData((current) => withDependentsCleared(schema.fields, { ...current, [field.name]: value as FormValue }, field.name) as Record<string, FormValue>)}
+                                />
+                            )}
+                        />
+                    </UploadContext.Provider>
                 </div>
                 <div className="mt-6 flex justify-end gap-3">
                     <Button variant="secondary" onClick={onClose}>
