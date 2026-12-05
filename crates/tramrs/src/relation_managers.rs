@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use laravel::db::{Values, col};
+use laravel::db::{Builder, Value as DbValue, Values, col};
 use laravel::prelude::*;
 use laravel::validation::ValidRequest;
 use serde_json::{Map, Value, json};
@@ -59,8 +59,28 @@ pub trait RelationManager: Send + Sync + 'static {
     /// The table the related records live in.
     fn related_table(&self) -> &str;
 
-    /// The column of the related table that holds the owner's key, such as `category_id`.
+    /// The column of the related table that holds the owner's key, such as `category_id`. For a
+    /// many-to-many relationship, the [pivot table](Self::pivot_table)'s column that holds it,
+    /// such as `collection_id`.
     fn foreign_key(&self) -> &str;
+
+    /// The pivot table of a many-to-many relationship, such as `collection_product`. The
+    /// relation manager then lists the related records the pivot links to the owner, and can
+    /// attach existing records and detach them.
+    fn pivot_table(&self) -> Option<&str> {
+        None
+    }
+
+    /// The pivot table's column that holds the related record's key: by default the related
+    /// table's singular name and `_id`, such as `product_id`.
+    fn related_pivot_key(&self) -> String {
+        format!("{}_id", crate::singular(self.related_table()))
+    }
+
+    /// The related table's column that labels its records when attaching them.
+    fn record_title_attribute(&self) -> &str {
+        "name"
+    }
 
     /// The form that creates and edits a related record. Leave the foreign key out: it's set to
     /// the owner's key.
@@ -110,6 +130,78 @@ pub trait RelationManager: Send + Sync + 'static {
     fn can_delete(&self, _viewer: &Viewer, _owner: &Map<String, Value>, _record: &Map<String, Value>) -> bool {
         true
     }
+
+    /// Whether `viewer` may link existing records to `owner`, through the pivot table.
+    fn can_attach(&self, _viewer: &Viewer, _owner: &Map<String, Value>) -> bool {
+        true
+    }
+
+    /// Whether `viewer` may unlink `record` from `owner`, keeping the record itself.
+    fn can_detach(&self, _viewer: &Viewer, _owner: &Map<String, Value>, _record: &Map<String, Value>) -> bool {
+        true
+    }
+}
+
+/// The keys of the related records the pivot table links to the owner.
+async fn attached(
+    manager: &dyn RelationManager,
+    pivot: &str,
+    owner_key: DbValue<'static>,
+) -> laravel::Result<Vec<DbValue<'static>>> {
+    let column = manager.related_pivot_key();
+    let rows = record::table(pivot)
+        .select([column.as_str()])
+        .filter(col(manager.foreign_key()).eq(owner_key))
+        .get::<Record>()
+        .await?;
+    Ok(rows
+        .iter()
+        .filter_map(|row| row.0.get(&column).and_then(record::key_value))
+        .collect())
+}
+
+/// Leave out the records attached to the owner.
+async fn unattached(
+    manager: &dyn RelationManager,
+    pivot: &str,
+    builder: Builder,
+    owner_key: DbValue<'static>,
+) -> laravel::Result<Builder> {
+    let keys = attached(manager, pivot, owner_key).await?;
+    // `NOT IN ()` isn't valid everywhere, and `NOT IN (NULL)` matches nothing.
+    Ok(if keys.is_empty() {
+        builder
+    } else {
+        builder.filter(col(manager.primary_key()).is_not_in(keys))
+    })
+}
+
+/// Narrow a query on the related table (named `column_prefix`, or unqualified) to the owner's
+/// records: those holding its key, or those the pivot links to it.
+async fn owned(
+    manager: &dyn RelationManager,
+    builder: Builder,
+    qualify: bool,
+    owner_key: DbValue<'static>,
+) -> laravel::Result<Builder> {
+    let column = |name: &str| {
+        if qualify {
+            format!("{}.{name}", manager.related_table())
+        } else {
+            name.to_owned()
+        }
+    };
+    Ok(match manager.pivot_table() {
+        Some(pivot) => {
+            let mut keys = attached(manager, pivot, owner_key).await?;
+            if keys.is_empty() {
+                // `IN ()` isn't valid everywhere; `IN (NULL)` matches nothing.
+                keys.push(DbValue::BigInteger(None));
+            }
+            builder.filter(col(column(manager.primary_key())).is_in(keys))
+        }
+        None => builder.filter(col(column(manager.foreign_key())).eq(owner_key)),
+    })
 }
 
 /// A relation manager seen as a resource over the related table, so the list query, validation,
@@ -190,6 +282,8 @@ pub(crate) async fn props(
             "primaryKey": manager.primary_key(),
             "url": panel.url(&[&resource.slug(), id, "relations", manager.relationship()]),
             "canCreate": editable && manager.can_create(viewer, &owner.0),
+            "pivot": manager.pivot_table().is_some(),
+            "canAttach": editable && manager.pivot_table().is_some() && manager.can_attach(viewer, &owner.0),
             "form": form.to_json(false).await?,
             "editForm": form.to_json(true).await?,
             "defaults": defaults,
@@ -245,9 +339,8 @@ async fn find_related(
     foreign_key: laravel::db::Value<'static>,
     key: &str,
 ) -> laravel::Result<Record> {
-    let mut query = record::table(related.model_table())
-        .filter(col(related.primary_key()).eq(record::key_from_str(key)))
-        .filter(col(related.0.foreign_key()).eq(foreign_key));
+    let query = record::table(related.model_table()).filter(col(related.primary_key()).eq(record::key_from_str(key)));
+    let mut query = owned(related.0.as_ref(), query, false, foreign_key).await?;
     if related.soft_deletes() {
         query = query.filter(col("deleted_at").is_null());
     }
@@ -284,7 +377,7 @@ pub async fn index(
         filters: &query.filters,
     };
     let (builder, (sort, descending)) = query::build(&related, &table, &list);
-    let builder = builder.filter(col(format!("{}.{}", manager.related_table(), manager.foreign_key())).eq(owner_key));
+    let builder = owned(manager.as_ref(), builder, true, owner_key).await?;
     let per_page = query
         .per_page
         .filter(|per_page| table.per_page_options.contains(per_page))
@@ -308,6 +401,9 @@ pub async fn index(
                 let can = json!({
                     "edit": editable && manager.can_edit(&viewer, &owner.0, &record.0),
                     "delete": editable && manager.can_delete(&viewer, &owner.0, &record.0),
+                    "detach": editable
+                        && manager.pivot_table().is_some()
+                        && manager.can_detach(&viewer, &owner.0, &record.0),
                 });
                 record.0.insert("_can".to_owned(), can);
                 *map = record.0;
@@ -374,13 +470,25 @@ pub async fn store(
     form.clear_hidden(false, &mut input);
     uploads::check(&form, false, &input, None, &request)?;
     let mut values = record::values(form.visible(false), &input, false).await?;
-    values = values.set(manager.foreign_key(), owner_key);
+    if manager.pivot_table().is_none() {
+        values = values.set(manager.foreign_key(), owner_key.clone());
+    }
     if related.timestamps() {
         values = values.set("created_at", record::now()).set("updated_at", record::now());
     }
     let created = record::table(related.model_table())
         .insert_get_id(values, related.primary_key())
         .await?;
+    // A new record of a many-to-many relationship is linked to the owner.
+    if let Some(pivot) = manager.pivot_table() {
+        record::table(pivot)
+            .insert(
+                Values::new()
+                    .set(manager.foreign_key(), owner_key)
+                    .set(manager.related_pivot_key().as_str(), DbValue::BigInteger(Some(created))),
+            )
+            .await?;
+    }
     pivots::sync(
         &form,
         false,
@@ -543,6 +651,185 @@ pub async fn create_option(
     ))
 }
 
+/// The related records a request to attach or detach names.
+#[laravel::input]
+pub struct Selection {
+    records: Vec<Value>,
+}
+
+/// A notification for `count` records: `one` with the singular label, else `many` with the plural.
+fn counted(panel: &Panel, viewer: &Viewer, manager: &dyn RelationManager, count: u64, one: &str, many: &str) -> String {
+    let locale = viewer.locale();
+    let (message, label) = if count == 1 {
+        (one, manager.model_label())
+    } else {
+        (many, manager.title())
+    };
+    let label = panel.translate(locale, &label, &[]);
+    let label = if locale == "en" { label.to_lowercase() } else { label };
+    panel.translate(locale, message, &[("label", &label), ("count", &count.to_string())])
+}
+
+/// The pivot table of the relation manager, or 404 for one that isn't many-to-many.
+fn pivot_of(manager: &dyn RelationManager) -> laravel::Result<&str> {
+    manager.pivot_table().or_abort(404)
+}
+
+/// `GET /{panel}/{resource}/{record}/relations/{relation}/attachable`: up to 50 records of the
+/// related table that aren't attached to the owner and whose title matches `search`, as options.
+pub async fn attachable(
+    panel: Inject<Panel>,
+    Params((slug, id, relationship)): Params<(String, String, String)>,
+    Query(query): Query<crate::options::OptionsQuery>,
+    request: Request,
+) -> laravel::Result<Json<Value>> {
+    let viewer = panel.viewer(&request).await?;
+    let Target {
+        owner,
+        owner_key,
+        manager,
+        ..
+    } = resolve(&panel, (&slug, &id, &relationship), &viewer, true).await?;
+    let pivot = pivot_of(manager.as_ref())?;
+    handlers::deny(manager.can_attach(&viewer, &owner.0))?;
+    let title = manager.record_title_attribute();
+    let key = manager.primary_key();
+    let builder = record::table(manager.related_table())
+        .select([key, title])
+        .order_by(col(title).asc())
+        .limit(50);
+    let mut builder = unattached(manager.as_ref(), pivot, builder, owner_key).await?;
+    if !query.search.trim().is_empty() {
+        builder = builder.filter(col(title).contains(query.search.trim()));
+    }
+    if let Some(values) = &query.values {
+        let keys: Vec<DbValue<'static>> = values.split(',').map(|key| record::key_from_str(key.trim())).collect();
+        builder = builder.filter(col(key).is_in(keys));
+    }
+    if manager.soft_deletes() {
+        builder = builder.filter(col("deleted_at").is_null());
+    }
+    let text = |value: Option<&Value>| match value {
+        Some(Value::String(text)) => text.clone(),
+        Some(Value::Null) | None => String::new(),
+        Some(other) => other.to_string(),
+    };
+    let options: Vec<Value> = builder
+        .get::<Record>()
+        .await?
+        .iter()
+        .map(|row| json!({ "value": text(row.0.get(key)), "label": text(row.0.get(title)) }))
+        .collect();
+    Ok(Json(json!({ "options": options })))
+}
+
+/// `POST /{panel}/{resource}/{record}/relations/{relation}/attach`: link existing related
+/// records to the owner through the pivot table.
+pub async fn attach(
+    panel: Inject<Panel>,
+    Params((slug, id, relationship)): Params<(String, String, String)>,
+    request: Request,
+) -> laravel::Result<Redirect> {
+    let viewer = panel.viewer(&request).await?;
+    let Target {
+        owner,
+        owner_key,
+        manager,
+        ..
+    } = resolve(&panel, (&slug, &id, &relationship), &viewer, true).await?;
+    let pivot = pivot_of(manager.as_ref())?;
+    handlers::deny(manager.can_attach(&viewer, &owner.0))?;
+    let selection: Selection = request.parse()?;
+    let wanted: Vec<DbValue<'static>> = selection.records.iter().filter_map(record::key_value).collect();
+    if wanted.is_empty() {
+        let mut errors = laravel::validation::InvalidInput::new();
+        errors.add("records", "Choose at least one record.");
+        return Err(errors.into());
+    }
+
+    // Only records that exist and aren't attached yet.
+    let query = record::table(manager.related_table())
+        .select([manager.primary_key()])
+        .filter(col(manager.primary_key()).is_in(wanted));
+    let mut query = unattached(manager.as_ref(), pivot, query, owner_key.clone()).await?;
+    if manager.soft_deletes() {
+        query = query.filter(col("deleted_at").is_null());
+    }
+    let rows: Vec<Values> = query
+        .get::<Record>()
+        .await?
+        .iter()
+        .filter_map(|row| row.0.get(manager.primary_key()).and_then(record::key_value))
+        .map(|key| {
+            Values::new()
+                .set(manager.foreign_key(), owner_key.clone())
+                .set(manager.related_pivot_key().as_str(), key)
+        })
+        .collect();
+    let count = rows.len() as u64;
+    if !rows.is_empty() {
+        record::table(pivot).insert(rows).await?;
+    }
+
+    handlers::notify(counted(
+        &panel,
+        &viewer,
+        manager.as_ref(),
+        count,
+        ":label attached.",
+        "Attached :count :label.",
+    ))?;
+    Ok(Redirect::back())
+}
+
+/// `POST /{panel}/{resource}/{record}/relations/{relation}/detach`: unlink related records from
+/// the owner, keeping the records themselves.
+pub async fn detach(
+    panel: Inject<Panel>,
+    Params((slug, id, relationship)): Params<(String, String, String)>,
+    request: Request,
+) -> laravel::Result<Redirect> {
+    let viewer = panel.viewer(&request).await?;
+    let Target {
+        owner,
+        owner_key,
+        manager,
+        ..
+    } = resolve(&panel, (&slug, &id, &relationship), &viewer, true).await?;
+    let pivot = pivot_of(manager.as_ref())?;
+    let related = Related(manager.clone());
+    let selection: Selection = request.parse()?;
+    let mut keys = Vec::new();
+    for key in &selection.records {
+        let text = match key {
+            Value::String(text) => text.clone(),
+            other => other.to_string(),
+        };
+        let found = find_related(&related, owner_key.clone(), &text).await?;
+        handlers::deny(manager.can_detach(&viewer, &owner.0, &found.0))?;
+        keys.extend(found.0.get(manager.primary_key()).and_then(record::key_value));
+    }
+    let count = if keys.is_empty() {
+        0
+    } else {
+        record::table(pivot)
+            .filter(col(manager.foreign_key()).eq(owner_key))
+            .filter(col(manager.related_pivot_key()).is_in(keys))
+            .delete()
+            .await?
+    };
+
+    handlers::notify(counted(
+        &panel,
+        &viewer,
+        manager.as_ref(),
+        count,
+        ":label detached.",
+        "Detached :count :label.",
+    ))?;
+    Ok(Redirect::back())
+}
+
 /// `DELETE /{panel}/{resource}/{record}/relations/{relation}/{related}`
 pub async fn destroy(
     panel: Inject<Panel>,
@@ -566,6 +853,12 @@ pub async fn destroy(
     } else {
         let form = related.form(Form::make());
         pivots::detach_all(&form, related.model_table(), &[record::key_from_str(&key)]).await?;
+        if let Some(pivot) = manager.pivot_table() {
+            record::table(pivot)
+                .filter(col(manager.related_pivot_key()).eq(record::key_from_str(&key)))
+                .delete()
+                .await?;
+        }
         query.delete().await?;
     }
 

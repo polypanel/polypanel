@@ -135,6 +135,18 @@ fn routes(route: &mut Router) {
         relation_managers::upload,
     );
     route.get(
+        "/{resource}/{record}/relations/{relation}/attachable",
+        relation_managers::attachable,
+    );
+    route.post(
+        "/{resource}/{record}/relations/{relation}/attach",
+        relation_managers::attach,
+    );
+    route.post(
+        "/{resource}/{record}/relations/{relation}/detach",
+        relation_managers::detach,
+    );
+    route.get(
         "/{resource}/{record}/relations/{relation}/options/{field}",
         relation_managers::options,
     );
