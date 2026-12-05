@@ -5,6 +5,7 @@ import type { Field } from '../types';
 import { shows } from './conditions';
 import { useT } from './i18n';
 import { Icon } from './Icon';
+import { Combobox } from './combobox';
 import { FileUpload } from './upload';
 
 export type FieldValue = string | number | boolean | null | FieldValue[] | { [key: string]: FieldValue };
@@ -32,6 +33,8 @@ export function emptyValue(field: Field): FieldValue {
             return {};
         case 'file_upload':
             return field.upload?.multiple ? [] : null;
+        case 'select':
+            return field.multiple ? [] : null;
         case 'toggle':
         case 'checkbox':
             return false;
@@ -131,6 +134,10 @@ export function FieldInput({ field, value, error, errors = {}, path, idPrefix = 
             control = <MarkdownEditor common={common} rows={field.rows ?? 8} value={text} invalid={invalid} onChange={onChange} />;
             break;
         case 'select':
+            if (field.searchable || field.multiple || field.remote) {
+                control = <Combobox id={id} field={field} value={value} describedBy={describedBy} invalid={Boolean(error)} onChange={onChange} />;
+                break;
+            }
             control = (
                 <select
                     {...common}

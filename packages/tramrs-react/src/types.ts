@@ -185,6 +185,14 @@ export type Field = {
     live?: 'change' | 'blur';
     /** The field whose value picks this select's options. */
     dependsOn?: string;
+    /** A select with a search box. */
+    searchable?: boolean;
+    /** A select that takes several options; its value is a list. */
+    multiple?: boolean;
+    /** A select that searches the server for its options as the user types. */
+    remote?: boolean;
+    /** Set in the browser: the value of the field a remote select depends on. */
+    parentValue?: string;
     /** A custom field's component, registered with `registerField` (or a plugin's `fields`). */
     component?: string;
     /** Settings for a custom component. */

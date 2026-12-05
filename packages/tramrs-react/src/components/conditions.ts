@@ -38,8 +38,10 @@ export function valueFields(fields: Field[]): Field[] {
 
 /** `field` with only the options that belong to the value of the field it depends on. */
 export function withOptionsFor(field: Field, data: Record<string, unknown>): Field {
-    if (!field.dependsOn || !field.options) return field;
+    if (!field.dependsOn) return field;
     const parent = text(data[field.dependsOn]);
+    if (field.remote) return { ...field, parentValue: parent };
+    if (!field.options) return field;
     return { ...field, options: field.options.filter((option) => option.parent === parent) };
 }
 
@@ -53,8 +55,13 @@ export function withDependentsCleared(fields: Field[], data: Record<string, unkn
         if (field.dependsOn !== name) continue;
         const current = next[field.name];
         if (current === null || current === undefined || current === '') continue;
-        const options = withOptionsFor(field, next).options ?? [];
-        if (!options.some((option) => option.value === text(current))) {
+        // A remote select can't tell which options still belong, so it starts over.
+        const options = field.remote ? [] : (withOptionsFor(field, next).options ?? []);
+        const belongs = (item: unknown) => options.some((option) => option.value === text(item));
+        if (Array.isArray(current)) {
+            const kept = current.filter(belongs);
+            if (kept.length !== current.length) next = withDependentsCleared(fields, { ...next, [field.name]: kept }, field.name);
+        } else if (!belongs(current)) {
             next = withDependentsCleared(fields, { ...next, [field.name]: null }, field.name);
         }
     }
