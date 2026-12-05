@@ -261,7 +261,10 @@ const ARABIC: &[(&str, &str)] = &[
     ("Detach", "فك الربط"),
     ("Attach :label", "ربط :label"),
     ("Detach :label", "فك ربط :label"),
-    ("Detach :name? The record itself is kept.", "فك ربط :name؟ السجل نفسه سيبقى."),
+    (
+        "Detach :name? The record itself is kept.",
+        "فك ربط :name؟ السجل نفسه سيبقى.",
+    ),
     ("Search…", "بحث…"),
     (":label attached.", "تم ربط :label."),
     ("Attached :count :label.", "تم ربط :count من :label."),
