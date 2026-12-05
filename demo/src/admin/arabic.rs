@@ -1,4 +1,4 @@
-//! Arabic for the demo's own labels. FRS translates its own text; an app adds its labels with
+//! Arabic for the demo's own labels. Tram translates its own text; an app adds its labels with
 //! `Panel::translations`, keyed by the English text the resources use.
 
 pub const TRANSLATIONS: &[(&str, &str)] = &[

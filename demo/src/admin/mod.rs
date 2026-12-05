@@ -4,8 +4,8 @@ mod customers;
 mod products;
 mod reports;
 
-use frs::prelude::*;
 use laravel::db::col;
+use tram::prelude::*;
 
 pub use categories::CategoryResource;
 pub use customers::CustomerResource;
@@ -15,7 +15,7 @@ pub use reports::ReportsPage;
 pub fn panel() -> Panel {
     Panel::make()
         .path("/admin")
-        .brand_name("FRS Store")
+        .brand_name("Tram Store")
         .primary_color("amber")
         .login::<crate::models::User>()
         .locales(["en", "ar"])

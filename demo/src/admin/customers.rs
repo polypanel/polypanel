@@ -1,4 +1,4 @@
-use frs::prelude::*;
+use tram::prelude::*;
 
 pub struct CustomerResource;
 

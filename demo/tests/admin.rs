@@ -17,8 +17,8 @@ async fn the_dashboard_shows_stats_and_navigation(app: Application) {
         .await
         .assert_ok()
         .assert_inertia()
-        .component("Frs/Dashboard")
-        .equals("panel.brandName", "FRS Store")
+        .component("Tram/Dashboard")
+        .equals("panel.brandName", "Tram Store")
         .has_count("panel.navigation", 5)
         .equals("widgets.0.label", "Products")
         .equals("widgets.0.value", 5)
@@ -34,7 +34,7 @@ async fn the_list_page_paginates_sorts_and_casts_booleans(app: Application) {
         .await
         .assert_ok()
         .assert_inertia()
-        .component("Frs/ListRecords")
+        .component("Tram/ListRecords")
         .equals("resource.label", "Product")
         .equals("records.total", 5)
         .equals("query.sort", "name")
@@ -84,7 +84,7 @@ async fn the_create_page_sends_the_form_schema_and_defaults(app: Application) {
         .acting_as(&admin)
         .await
         .assert_inertia()
-        .component("Frs/CreateRecord")
+        .component("Tram/CreateRecord")
         .equals("form.columns", 3)
         .equals("form.fields.0.kind", "section")
         .equals("form.fields.0.label", "Product")
@@ -139,7 +139,7 @@ async fn editing_a_record_keeps_its_own_unique_value(app: Application) {
         .acting_as(&admin)
         .await
         .assert_inertia()
-        .component("Frs/EditRecord")
+        .component("Tram/EditRecord")
         .equals("recordTitle", "Sara Ali")
         .equals("record.is_active", true);
 
@@ -362,7 +362,7 @@ async fn the_view_page_shows_the_infolist_with_related_records(app: Application)
         .await
         .assert_ok()
         .assert_inertia()
-        .component("Frs/ViewRecord")
+        .component("Tram/ViewRecord")
         .equals("recordTitle", "4K Monitor")
         .equals("resource.canView", true)
         .equals("record.category.name", "Monitors")
@@ -393,7 +393,7 @@ async fn the_view_page_mirrors_the_form_when_there_is_no_infolist(app: Applicati
         .acting_as(&admin)
         .await
         .assert_inertia()
-        .component("Frs/ViewRecord")
+        .component("Tram/ViewRecord")
         .equals("recordTitle", "Ahmed Hassan")
         .equals("record.is_active", true)
         .equals("infolist.fields.0.kind", "tabs")
@@ -693,8 +693,8 @@ async fn guests_are_sent_to_the_panel_login_and_back(app: Application) {
         .await
         .assert_ok()
         .assert_inertia()
-        .component("Frs/Login")
-        .equals("panel.brandName", "FRS Store");
+        .component("Tram/Login")
+        .equals("panel.brandName", "Tram Store");
 
     app.post("/admin/login")
         .from("/admin/login")
@@ -738,7 +738,7 @@ async fn the_profile_page_changes_the_name_email_and_password(app: Application) 
         .acting_as(&user)
         .await
         .assert_inertia()
-        .component("Frs/EditProfile")
+        .component("Tram/EditProfile")
         .equals("profile.email", user.email.as_str());
 
     app.put("/admin/profile")
@@ -1064,7 +1064,7 @@ async fn the_panel_switches_to_arabic_and_right_to_left(app: Application) {
         .with_cookies_from(&saved)
         .await
         .assert_inertia()
-        .flash("frs.message", "تم حفظ التصنيف.");
+        .flash("tram.message", "تم حفظ التصنيف.");
 
     // Languages the panel doesn't offer are ignored.
     let ignored = app

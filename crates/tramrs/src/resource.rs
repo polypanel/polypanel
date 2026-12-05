@@ -1,0 +1,199 @@
+//! The `Resource` trait: one database table managed through a list, create, and edit page.
+
+use serde_json::{Map, Value};
+
+use crate::auth::{HookFuture, Viewer, done};
+use crate::forms::Form;
+use crate::infolists::Infolist;
+use crate::relationships::BelongsTo;
+use crate::tables::Table;
+
+/// A table that a panel manages. Implement [`form`](Self::form) and [`table`](Self::table); every
+/// other method has a default derived from [`model_table`](Self::model_table).
+///
+/// ```ignore
+/// use tram::prelude::*;
+///
+/// pub struct ProductResource;
+///
+/// impl Resource for ProductResource {
+///     fn model_table(&self) -> &str {
+///         "products"
+///     }
+///
+///     fn form(&self, form: Form) -> Form {
+///         form.schema([
+///             TextInput::make("name").required().max_length(255),
+///             TextInput::make("price").numeric().prefix("$"),
+///         ])
+///     }
+///
+///     fn table(&self, table: Table) -> Table {
+///         table.columns([
+///             TextColumn::make("name").searchable().sortable(),
+///             TextColumn::make("price").money("USD").sortable(),
+///         ])
+///     }
+/// }
+/// ```
+pub trait Resource: Send + Sync + 'static {
+    /// The database table this resource manages.
+    fn model_table(&self) -> &str;
+
+    fn form(&self, form: Form) -> Form;
+
+    fn table(&self, table: Table) -> Table;
+
+    /// The entries of the view page. Left empty, the view page mirrors the form.
+    fn infolist(&self, infolist: Infolist) -> Infolist {
+        infolist
+    }
+
+    /// Relationships that table columns may read through, as `category.name`.
+    fn relations(&self) -> Vec<BelongsTo> {
+        Vec::new()
+    }
+
+    /// The URL segment, such as `products` in `/admin/products`.
+    fn slug(&self) -> String {
+        self.model_table().replace('_', "-")
+    }
+
+    /// The singular label, such as "Product".
+    fn model_label(&self) -> String {
+        crate::headline(&crate::singular(self.model_table()))
+    }
+
+    /// The plural label, such as "Products".
+    fn plural_model_label(&self) -> String {
+        crate::headline(self.model_table())
+    }
+
+    /// A column whose value names a record in titles, such as "Edit Keyboard".
+    fn record_title_attribute(&self) -> Option<&str> {
+        None
+    }
+
+    fn primary_key(&self) -> &str {
+        "id"
+    }
+
+    /// The columns global search looks in; the record title attribute by default. Return none to
+    /// leave the resource out of global search. Dotted names search a relationship's column.
+    fn globally_searchable_attributes(&self) -> Vec<&str> {
+        self.record_title_attribute().into_iter().collect()
+    }
+
+    /// Columns shown under each global search result, with their labels, such as
+    /// `vec![("Category", "category.name")]`.
+    fn global_search_details(&self) -> Vec<(&str, &str)> {
+        Vec::new()
+    }
+
+    /// The most results global search shows for this resource.
+    fn global_search_limit(&self) -> u64 {
+        5
+    }
+
+    /// Whether deleting fills `deleted_at` instead of removing the row. Trashed records are left
+    /// out of the list until the "Trashed" filter asks for them, and can be restored or deleted
+    /// for good.
+    fn soft_deletes(&self) -> bool {
+        false
+    }
+
+    /// Whether to fill `created_at` and `updated_at` on writes.
+    fn timestamps(&self) -> bool {
+        true
+    }
+
+    /// A Heroicons outline name, such as `shopping-bag`.
+    fn navigation_icon(&self) -> &str {
+        "rectangle-stack"
+    }
+
+    fn navigation_group(&self) -> Option<&str> {
+        None
+    }
+
+    fn navigation_sort(&self) -> i32 {
+        0
+    }
+
+    /// Whether `viewer` may see the list page and the resource in the navigation.
+    fn can_view_any(&self, _viewer: &Viewer) -> bool {
+        true
+    }
+
+    fn can_create(&self, _viewer: &Viewer) -> bool {
+        true
+    }
+
+    /// Whether `viewer` may drag the records of a [reorderable](crate::tables::Table::reorderable)
+    /// table into a new order.
+    fn can_reorder(&self, _viewer: &Viewer) -> bool {
+        true
+    }
+
+    /// Whether `viewer` may open a record's view page. Return `false` for every record to leave
+    /// the resource without view pages.
+    ///
+    /// On the list page, `record` holds the table's columns and the primary key; on a record's
+    /// own pages, every column.
+    fn can_view(&self, _viewer: &Viewer, _record: &Map<String, Value>) -> bool {
+        true
+    }
+
+    /// Whether `viewer` may edit `record`. See [`can_view`](Self::can_view) for what `record` holds.
+    fn can_edit(&self, _viewer: &Viewer, _record: &Map<String, Value>) -> bool {
+        true
+    }
+
+    /// Whether `viewer` may delete `record`, alone or in a bulk delete. See
+    /// [`can_view`](Self::can_view) for what `record` holds.
+    fn can_delete(&self, _viewer: &Viewer, _record: &Map<String, Value>) -> bool {
+        true
+    }
+
+    /// Whether `viewer` may restore a trashed `record`.
+    fn can_restore(&self, _viewer: &Viewer, _record: &Map<String, Value>) -> bool {
+        true
+    }
+
+    /// Whether `viewer` may delete a trashed `record` for good.
+    fn can_force_delete(&self, _viewer: &Viewer, _record: &Map<String, Value>) -> bool {
+        true
+    }
+
+    /// Change the validated input before a record is created, such as to set `user_id`. Keys
+    /// added here are saved too, even without a form field.
+    fn mutate_before_create(&self, _data: &mut Map<String, Value>, _viewer: &Viewer) {}
+
+    /// Change the validated input before `record` is updated. Keys added here are saved too.
+    fn mutate_before_save(&self, _data: &mut Map<String, Value>, _record: &Map<String, Value>, _viewer: &Viewer) {}
+
+    /// Runs after a record was created, with every column of the new record.
+    fn after_create<'a>(&'a self, _record: &'a Map<String, Value>, _viewer: &'a Viewer) -> HookFuture<'a> {
+        done()
+    }
+
+    /// Runs after a record was updated, with every column of the updated record.
+    fn after_save<'a>(&'a self, _record: &'a Map<String, Value>, _viewer: &'a Viewer) -> HookFuture<'a> {
+        done()
+    }
+
+    /// Runs before a record is deleted, alone or in a bulk delete. An error stops the delete.
+    fn before_delete<'a>(&'a self, _record: &'a Map<String, Value>, _viewer: &'a Viewer) -> HookFuture<'a> {
+        done()
+    }
+
+    /// Runs after a trashed record was restored.
+    fn after_restore<'a>(&'a self, _record: &'a Map<String, Value>, _viewer: &'a Viewer) -> HookFuture<'a> {
+        done()
+    }
+
+    /// Runs after a record was deleted (or trashed), with the columns it had.
+    fn after_delete<'a>(&'a self, _record: &'a Map<String, Value>, _viewer: &'a Viewer) -> HookFuture<'a> {
+        done()
+    }
+}

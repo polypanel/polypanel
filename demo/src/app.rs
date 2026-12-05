@@ -1,6 +1,6 @@
-use frs::FrsServiceProvider;
 use laravel::foundation::ApplicationBuilder;
 use laravel::{Application, inertia, model};
+use tram::TramServiceProvider;
 
 use crate::http::middleware::HandleInertiaRequests;
 use crate::models::User;
@@ -13,7 +13,7 @@ pub fn configure() -> ApplicationBuilder {
         .with_migrations(migrations())
         .with_schema(laravel::db::schema!("database/schema"))
         .with_providers(|providers| {
-            providers.add(FrsServiceProvider::new(crate::admin::panel()));
+            providers.add(TramServiceProvider::new(crate::admin::panel()));
         })
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();

@@ -5,7 +5,7 @@ view page. Implement `Resource` with the table, the form, and the table columns;
 method has a default.
 
 ```rust
-use frs::prelude::*;
+use tram::prelude::*;
 
 pub struct ProductResource;
 
@@ -25,7 +25,7 @@ impl Resource for ProductResource {
 ```
 
 Register it with `Panel::make().resource(ProductResource)`, or generate one with
-`make:frs-resource` (see [Getting started](getting-started.md)).
+`make:tram-resource` (see [Getting started](getting-started.md)).
 
 ## Names and navigation
 

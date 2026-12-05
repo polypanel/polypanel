@@ -15,5 +15,5 @@
             "@/*": ["./resources/js/*"]
         }
     },
-    "include": ["resources/js/**/*.ts", "resources/js/**/*.tsx", "../packages/frs-react/src/**/*", "vite.config.ts"]
+    "include": ["resources/js/**/*.ts", "resources/js/**/*.tsx", "../packages/tramrs-react/src/**/*", "vite.config.ts"]
 }

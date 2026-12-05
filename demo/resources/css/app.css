@@ -1,8 +1,8 @@
 @import 'tailwindcss';
-@import '@frs/react/theme.css';
+@import '@tramrs/react/theme.css';
 
 @source '../js';
-@source '../../../packages/frs-react/src';
+@source '../../../packages/tramrs-react/src';
 
 @source not '../../src';
 @source not '../../storage';

@@ -1,0 +1,278 @@
+//! The panel's languages: built-in translations of Tram's own text, ones the app adds for its
+//! labels, and the direction each language is written in.
+//!
+//! Text is looked up by its English form, with `:name` placeholders, as in
+//! `"Delete selected (:count)"`. Text without a translation is shown as written.
+
+use std::collections::HashMap;
+
+use serde_json::{Map, Value};
+
+/// Languages written right to left.
+const RTL: &[&str] = &["ar", "fa", "he", "ur"];
+
+/// Whether `locale` (such as `ar` or `ar-EG`) is written right to left.
+pub fn is_rtl(locale: &str) -> bool {
+    let language = locale.split(['-', '_']).next().unwrap_or(locale);
+    RTL.contains(&language)
+}
+
+/// The name of a language in that language, for the language menu.
+pub fn native_name(locale: &str) -> &str {
+    match locale.split(['-', '_']).next().unwrap_or(locale) {
+        "ar" => "العربية",
+        "en" => "English",
+        "fr" => "Français",
+        "de" => "Deutsch",
+        "es" => "Español",
+        "tr" => "Türkçe",
+        "fa" => "فارسی",
+        "ur" => "اردو",
+        "he" => "עברית",
+        _ => locale,
+    }
+}
+
+/// Tram's own text in `locale`, when it ships a translation for it.
+fn built_in(locale: &str) -> &'static [(&'static str, &'static str)] {
+    match locale.split(['-', '_']).next().unwrap_or(locale) {
+        "ar" => ARABIC,
+        _ => &[],
+    }
+}
+
+/// Translations for one panel: the built-in ones, overridden and extended by the app's.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Translations {
+    custom: HashMap<String, HashMap<String, String>>,
+}
+
+impl Translations {
+    pub fn add(&mut self, locale: String, pairs: impl IntoIterator<Item = (String, String)>) {
+        self.custom.entry(locale).or_default().extend(pairs);
+    }
+
+    /// Every translation for `locale`, for the frontend.
+    pub fn all(&self, locale: &str) -> Map<String, Value> {
+        let mut map: Map<String, Value> = built_in(locale)
+            .iter()
+            .map(|(english, translated)| ((*english).to_owned(), Value::String((*translated).to_owned())))
+            .collect();
+        if let Some(custom) = self.custom.get(locale) {
+            for (english, translated) in custom {
+                map.insert(english.clone(), Value::String(translated.clone()));
+            }
+        }
+        map
+    }
+
+    /// `text` in `locale`, with each `:name` replaced by its value in `params`.
+    pub fn get(&self, locale: &str, text: &str, params: &[(&str, &str)]) -> String {
+        let translated = self
+            .custom
+            .get(locale)
+            .and_then(|custom| custom.get(text))
+            .map(String::as_str)
+            .or_else(|| {
+                built_in(locale)
+                    .iter()
+                    .find(|(english, _)| *english == text)
+                    .map(|(_, translated)| *translated)
+            })
+            .unwrap_or(text);
+        replace(translated, params)
+    }
+}
+
+/// Replace `:name` placeholders, longest names first so `:count` doesn't eat `:counter`.
+pub(crate) fn replace(text: &str, params: &[(&str, &str)]) -> String {
+    let mut sorted: Vec<&(&str, &str)> = params.iter().collect();
+    sorted.sort_by_key(|(name, _)| std::cmp::Reverse(name.len()));
+    let mut result = text.to_owned();
+    for (name, value) in sorted {
+        result = result.replace(&format!(":{name}"), value);
+    }
+    result
+}
+
+const ARABIC: &[(&str, &str)] = &[
+    // Layout and navigation
+    ("Dashboard", "لوحة التحكم"),
+    ("Search", "بحث"),
+    ("Global search", "البحث في كل شيء"),
+    ("No results for “:query”.", "لا توجد نتائج لـ “:query”."),
+    ("Close", "إغلاق"),
+    ("Open sidebar", "فتح القائمة الجانبية"),
+    ("Profile", "الملف الشخصي"),
+    ("Sign out", "تسجيل الخروج"),
+    ("Account", "الحساب"),
+    ("Theme", "المظهر"),
+    ("Light", "فاتح"),
+    ("Dark", "داكن"),
+    ("System", "حسب النظام"),
+    ("Language", "اللغة"),
+    // Buttons and pages
+    ("Cancel", "إلغاء"),
+    ("Confirm", "تأكيد"),
+    ("List", "القائمة"),
+    ("Create", "إنشاء"),
+    ("Create & create another", "إنشاء وإضافة آخر"),
+    ("Creating…", "جارٍ الإنشاء…"),
+    ("Edit", "تعديل"),
+    ("Edit :label", "تعديل :label"),
+    ("View", "عرض"),
+    ("Delete", "حذف"),
+    ("Restore", "استعادة"),
+    ("Force delete", "حذف نهائي"),
+    ("Export", "تصدير"),
+    ("New :label", ":label جديد"),
+    ("Create :label", "إنشاء :label"),
+    ("Save changes", "حفظ التغييرات"),
+    ("Saving…", "جارٍ الحفظ…"),
+    ("Copied", "تم النسخ"),
+    ("Copy", "نسخ"),
+    // Tables
+    ("Export selected", "تصدير المحدد"),
+    ("Restore selected", "استعادة المحدد"),
+    ("Force delete selected", "حذف المحدد نهائيًا"),
+    ("Delete selected (:count)", "حذف المحدد (:count)"),
+    ("Reorder", "إعادة الترتيب"),
+    ("Done reordering", "إنهاء الترتيب"),
+    ("Drag to reorder", "اسحب لإعادة الترتيب"),
+    ("Reset", "إعادة تعيين"),
+    ("All", "الكل"),
+    ("Filters", "عوامل التصفية"),
+    ("Columns", "الأعمدة"),
+    ("Actions", "الإجراءات"),
+    ("More actions", "إجراءات أخرى"),
+    ("Per page", "لكل صفحة"),
+    ("Yes", "نعم"),
+    ("No", "لا"),
+    ("Select all", "تحديد الكل"),
+    (":count selected", ":count محدد"),
+    ("Select :title", "تحديد :title"),
+    ("No :label", "لا توجد :label"),
+    (
+        "Try changing your search or filters.",
+        "جرّب تغيير البحث أو عوامل التصفية.",
+    ),
+    ("No results", "لا توجد نتائج"),
+    (
+        "Showing :from to :to of :total results",
+        "عرض :from إلى :to من أصل :total",
+    ),
+    ("Previous", "السابق"),
+    ("Next", "التالي"),
+    ("Sum", "المجموع"),
+    ("Average", "المتوسط"),
+    ("Min", "الأدنى"),
+    ("Max", "الأعلى"),
+    ("Count", "العدد"),
+    ("Trashed records", "السجلات المحذوفة"),
+    ("Without trashed records", "بدون السجلات المحذوفة"),
+    ("With trashed records", "مع السجلات المحذوفة"),
+    ("Only trashed records", "السجلات المحذوفة فقط"),
+    // Confirmations
+    ("Delete :label", "حذف :label"),
+    ("Force delete :label", "حذف :label نهائيًا"),
+    (
+        ":name will move to the trash, where you can restore it.",
+        "سيُنقل :name إلى سلة المحذوفات، ويمكنك استعادته منها.",
+    ),
+    (
+        "Are you sure you want to delete :name? This can't be undone.",
+        "هل أنت متأكد من حذف :name؟ لا يمكن التراجع عن ذلك.",
+    ),
+    (
+        "Are you sure you want to delete :name for good? This can't be undone.",
+        "هل أنت متأكد من حذف :name نهائيًا؟ لا يمكن التراجع عن ذلك.",
+    ),
+    ("This :label is in the trash.", "هذا السجل في سلة المحذوفات."),
+    (
+        "Are you sure you would like to do this?",
+        "هل أنت متأكد من تنفيذ هذا الإجراء؟",
+    ),
+    // Forms
+    ("Select an option", "اختر خيارًا"),
+    ("Add row", "إضافة صف"),
+    ("Add item", "إضافة عنصر"),
+    ("Key", "المفتاح"),
+    ("Value", "القيمة"),
+    ("Write", "كتابة"),
+    ("Preview", "معاينة"),
+    ("Nothing to preview", "لا يوجد ما يُعرض"),
+    ("Move up", "نقل لأعلى"),
+    ("Move down", "نقل لأسفل"),
+    ("Remove row", "حذف الصف"),
+    ("Remove", "إزالة"),
+    ("Add a tag…", "أضف وسمًا…"),
+    ("Has errors", "يحتوي على أخطاء"),
+    ("Expand", "توسيع"),
+    ("Collapse", "طي"),
+    // Dashboard
+    ("View all", "عرض الكل"),
+    ("No records yet.", "لا توجد سجلات بعد."),
+    ("No data yet.", "لا توجد بيانات بعد."),
+    ("Other", "أخرى"),
+    // Login and profile
+    ("Sign in", "تسجيل الدخول"),
+    ("Signing in…", "جارٍ تسجيل الدخول…"),
+    ("Sign in to :brand", "تسجيل الدخول إلى :brand"),
+    ("Email address", "البريد الإلكتروني"),
+    ("Password", "كلمة المرور"),
+    ("Remember me", "تذكرني"),
+    ("Name", "الاسم"),
+    (
+        "Your name and the email address you sign in with.",
+        "اسمك والبريد الإلكتروني الذي تسجّل الدخول به.",
+    ),
+    (
+        "Leave these blank to keep your current password.",
+        "اترك هذه الحقول فارغة للإبقاء على كلمة المرور الحالية.",
+    ),
+    ("Current password", "كلمة المرور الحالية"),
+    ("New password", "كلمة المرور الجديدة"),
+    ("Confirm new password", "تأكيد كلمة المرور الجديدة"),
+    ("Profile saved.", "تم حفظ الملف الشخصي."),
+    ("The current password is incorrect.", "كلمة المرور الحالية غير صحيحة."),
+    (
+        "The password confirmation does not match.",
+        "تأكيد كلمة المرور غير مطابق.",
+    ),
+    // Notifications
+    (":label created.", "تم إنشاء :label."),
+    (":label saved.", "تم حفظ :label."),
+    (":label deleted.", "تم حذف :label."),
+    (":label restored.", "تمت استعادة :label."),
+    (":label deleted for good.", "تم حذف :label نهائيًا."),
+    ("Deleted :count :label.", "تم حذف :count من :label."),
+    ("Restored :count :label.", "تمت استعادة :count من :label."),
+    ("Deleted :count :label for good.", "تم حذف :count من :label نهائيًا."),
+    ("Done.", "تم."),
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn translations_fall_back_and_fill_placeholders() {
+        let mut translations = Translations::default();
+        translations.add("ar".into(), [("Products".to_owned(), "المنتجات".to_owned())]);
+        assert_eq!(
+            translations.get("ar", "Delete selected (:count)", &[("count", "3")]),
+            "حذف المحدد (3)"
+        );
+        assert_eq!(translations.get("ar", "Products", &[]), "المنتجات");
+        assert_eq!(
+            translations.get("en", "Delete selected (:count)", &[("count", "3")]),
+            "Delete selected (3)"
+        );
+        assert_eq!(translations.get("ar", "Unknown", &[]), "Unknown");
+        assert_eq!(
+            replace(":count of :counter", &[("count", "1"), ("counter", "9")]),
+            "1 of 9"
+        );
+        assert!(is_rtl("ar-EG") && !is_rtl("en"));
+    }
+}

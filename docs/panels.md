@@ -65,7 +65,7 @@ light theme when a page loads.
 
 ## Languages
 
-FRS ships English and Arabic. Set the default language, the languages users can switch to, and
+Tram ships English and Arabic. Set the default language, the languages users can switch to, and
 translations for your own labels:
 
 ```rust
@@ -76,11 +76,11 @@ Panel::make()
 ```
 
 With more than one language, the top bar has a language menu, which stores the choice in the
-session. FRS translates its own interface, and looks up resource labels, field labels, column
+session. Tram translates its own interface, and looks up resource labels, field labels, column
 labels, navigation groups, and notifications in the panel's translations. Translations can hold
 `:name` placeholders.
 
-Arabic, Hebrew, Persian and Urdu are laid out right to left. FRS sets `<html lang dir>`, and its
+Arabic, Hebrew, Persian and Urdu are laid out right to left. Tram sets `<html lang dir>`, and its
 components use logical spacing, so the layout mirrors without any work on your part.
 
 ![Arabic](screenshots/rtl.png)

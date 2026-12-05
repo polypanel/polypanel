@@ -1,12 +1,12 @@
 # Custom pages
 
 A custom page is any React page, inside the panel's layout and navigation. Generate one with
-`make:frs-page Reports`, or write the two halves yourself.
+`make:tram-page Reports`, or write the two halves yourself.
 
 The Rust half names the page and loads its props:
 
 ```rust
-use frs::prelude::*;
+use tram::prelude::*;
 use laravel::db;
 use serde_json::{Map, json};
 
@@ -55,7 +55,7 @@ The React half, `resources/js/pages/Admin/Reports.tsx`, gets the panel and the t
 the page's own props:
 
 ```tsx
-import { Layout, type PanelProps, useT } from '@frs/react';
+import { Layout, type PanelProps, useT } from '@tramrs/react';
 
 type Props = { panel: PanelProps; title: string; products: number };
 

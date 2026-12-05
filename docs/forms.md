@@ -53,7 +53,7 @@ Every field takes:
 
 ## Validation
 
-FRS builds the rules from the fields, and checks them on the server before saving:
+Tram builds the rules from the fields, and checks them on the server before saving:
 
 | Method | Rule |
 | --- | --- |

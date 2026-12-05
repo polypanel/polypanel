@@ -1,10 +1,10 @@
-# FRS documentation
+# Tram documentation
 
-FRS builds Filament-style admin panels for [Laravel for Rust](https://github.com/laravel/rust): you
-describe resources, forms, and tables in Rust, and FRS serves the pages through Inertia with React
+Tram builds Filament-style admin panels for [Laravel for Rust](https://github.com/laravel/rust): you
+describe resources, forms, and tables in Rust, and Tram serves the pages through Inertia with React
 components.
 
-1. [Getting started](getting-started.md): install FRS, run `frs:install`, and generate your first
+1. [Getting started](getting-started.md): install Tram, run `tram:install`, and generate your first
    resource.
 2. [Panels](panels.md): path, branding, login, navigation, theme, and languages.
 3. [Resources](resources.md): labels, relationships, authorization, lifecycle hooks, soft

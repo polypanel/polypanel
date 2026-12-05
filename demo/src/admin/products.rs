@@ -1,5 +1,5 @@
-use frs::prelude::*;
 use laravel::db::{Values, col};
+use tram::prelude::*;
 
 pub struct ProductResource;
 

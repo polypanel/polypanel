@@ -1,4 +1,4 @@
-import { Layout, type PanelProps, useT } from '@frs/react';
+import { Layout, type PanelProps, useT } from '@tramrs/react';
 
 type Props = {
     panel: PanelProps;
@@ -27,7 +27,7 @@ export default function Reports({ panel, title, inventoryValue, inventory, count
                             <li key={row.name} className="grid grid-cols-[10rem_1fr_6rem] items-center gap-3 text-sm">
                                 <span className="truncate text-gray-700">{row.name}</span>
                                 <span className="h-2 rounded-full bg-gray-100">
-                                    <span className="block h-2 rounded-full bg-(--frs-primary-500)" style={{ width: `${(row.value / largest) * 100}%` }} />
+                                    <span className="block h-2 rounded-full bg-(--tram-primary-500)" style={{ width: `${(row.value / largest) * 100}%` }} />
                                 </span>
                                 <span className="text-end font-medium text-gray-950 tabular-nums">{money.format(row.value)}</span>
                             </li>

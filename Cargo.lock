@@ -862,27 +862,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "frs"
-version = "0.1.0"
-dependencies = [
- "laravel-rust",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "frs-demo"
-version = "0.1.0"
-dependencies = [
- "frs",
- "laravel-rust",
- "serde",
- "serde_json",
- "tokio",
- "tracing",
-]
-
-[[package]]
 name = "fs-set-times"
 version = "0.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3756,6 +3735,27 @@ dependencies = [
  "tracing-core",
  "tracing-log",
  "tracing-serde",
+]
+
+[[package]]
+name = "tramrs"
+version = "0.1.0"
+dependencies = [
+ "laravel-rust",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "tramrs-demo"
+version = "0.1.0"
+dependencies = [
+ "laravel-rust",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "tramrs",
 ]
 
 [[package]]

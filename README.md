@@ -1,9 +1,9 @@
-# FRS
+# Tram
 
 Filament-style admin panels for [Laravel for Rust](https://github.com/laravel/rust).
 
 Declare a resource's **form** and **table** in Rust with a fluent API you already know from
-[Filament](https://filamentphp.com). FRS serves the list, create, and edit pages through
+[Filament](https://filamentphp.com). Tram serves the list, create, and edit pages through
 [Inertia](https://inertiajs.com) and renders them with a set of React + Tailwind components.
 
 ![List page](docs/screenshots/list.png)
@@ -28,9 +28,9 @@ Read the [guides](docs/README.md): [getting started](docs/getting-started.md),
 ## Why not Filament itself?
 
 Filament is built on Livewire and Blade, which run on PHP. Laravel for Rust has neither: its UI
-layer is Inertia. FRS keeps Filament's developer experience and moves the rendering to React.
+layer is Inertia. Tram keeps Filament's developer experience and moves the rendering to React.
 
-| | Filament (PHP) | FRS (Rust) |
+| | Filament (PHP) | Tram (Rust) |
 | --- | --- | --- |
 | Resource definition | PHP classes | Rust `impl Resource` |
 | Rendering | Livewire + Blade | Inertia + React |
@@ -40,7 +40,7 @@ layer is Inertia. FRS keeps Filament's developer experience and moves the render
 ## Example
 
 ```rust
-use frs::prelude::*;
+use tram::prelude::*;
 
 pub struct ProductResource;
 
@@ -84,10 +84,10 @@ impl Resource for ProductResource {
 Register a panel in `src/app.rs`:
 
 ```rust
-use frs::prelude::*;
+use tram::prelude::*;
 
 Application::configure().with_providers(|providers| {
-    providers.add(FrsServiceProvider::new(
+    providers.add(TramServiceProvider::new(
         Panel::make()
             .path("/admin")
             .brand_name("Acme")
@@ -106,34 +106,34 @@ Application::configure().with_providers(|providers| {
 
     ```toml
     [dependencies]
-    frs = { git = "https://github.com/komtcho/frs" }
+    tramrs = { git = "https://github.com/komtcho/frs" }
     ```
 
-2. Add the React package to your frontend (`packages/frs-react` in this repository), and let
+2. Add the React package to your frontend (`packages/tramrs-react` in this repository), and let
    Tailwind scan it in `resources/css/app.css`:
 
     ```css
-    @source '../../node_modules/@frs/react/src';
+    @source '../../node_modules/@tramrs/react/src';
     ```
 
-3. Serve a panel from a service provider. `FrsServiceProvider` also adds FRS's console commands:
+3. Serve a panel from a service provider. `TramServiceProvider` also adds Tram's console commands:
 
     ```rust
-    providers.add(FrsServiceProvider::new(Panel::make().build()));
+    providers.add(TramServiceProvider::new(Panel::make().build()));
     ```
 
-4. Run `frs:install`. It writes the one-line page files Inertia (and Vite) need to find the
+4. Run `tram:install`. It writes the one-line page files Inertia (and Vite) need to find the
    panel's pages, the way you would publish a package's views in Laravel, and a panel in
    `src/admin/mod.rs`:
 
     ```shell
-    cargo run -- frs:install
+    cargo run -- tram:install
     ```
 
     ```tsx
-    // resources/js/pages/Frs/ListRecords.tsx (and Dashboard, CreateRecord, EditRecord, ViewRecord,
+    // resources/js/pages/Tram/ListRecords.tsx (and Dashboard, CreateRecord, EditRecord, ViewRecord,
     // Login, EditProfile)
-    export { default } from '@frs/react/pages/ListRecords';
+    export { default } from '@tramrs/react/pages/ListRecords';
     ```
 
     Then add `pub mod admin;` to `src/lib.rs` and serve `crate::admin::panel()` instead.
@@ -141,10 +141,10 @@ Application::configure().with_providers(|providers| {
 ## Generators
 
 ```shell
-cargo run -- make:frs-resource Product              # src/admin/products.rs, for the products table
-cargo run -- make:frs-resource Product --generate   # build the form and table from the columns
-cargo run -- make:frs-resource Person --table people
-cargo run -- make:frs-page SalesOverview            # a custom page and its React component
+cargo run -- make:tram-resource Product              # src/admin/products.rs, for the products table
+cargo run -- make:tram-resource Product --generate   # build the form and table from the columns
+cargo run -- make:tram-resource Person --table people
+cargo run -- make:tram-page SalesOverview            # a custom page and its React component
 ```
 
 Each command registers what it writes in `src/admin/mod.rs`: the `mod` line and a `.resource(..)`
@@ -153,7 +153,7 @@ migration first. It picks a field and a column from each column's type: toggles 
 numeric inputs, date pickers, text areas for long text, and a relationship select and
 `category.name` column for a `category_id` foreign key. Generators never overwrite a file unless
 you pass `--force`. Without the service provider, add the commands with
-`.with_commands(|commands, _| frs::commands::register(commands))`.
+`.with_commands(|commands, _| tram::commands::register(commands))`.
 
 ## Features
 
@@ -249,11 +249,11 @@ you pass `--force`. Without the service provider, add the commands with
 
 ## Theme and dark mode
 
-Import FRS's theme after Tailwind in your CSS entry:
+Import Tram's theme after Tailwind in your CSS entry:
 
 ```css
 @import 'tailwindcss';
-@import '@frs/react/theme.css';
+@import '@tramrs/react/theme.css';
 ```
 
 The top bar's theme menu switches between light, dark, and the system setting, and remembers the
@@ -263,7 +263,7 @@ choice in the browser. To avoid a flash of the light theme, add this to your HTM
 ```html
 <script>
     (function () {
-        var theme = localStorage.getItem('frs.theme');
+        var theme = localStorage.getItem('tram.theme');
         if (theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) {
             document.documentElement.classList.add('dark');
         }
@@ -273,7 +273,7 @@ choice in the browser. To avoid a flash of the light theme, add this to your HTM
 
 ## Localization and right-to-left layouts
 
-FRS ships English and Arabic. Pick the panel's default language and the ones users can switch to,
+Tram ships English and Arabic. Pick the panel's default language and the ones users can switch to,
 and add translations for your own labels:
 
 ```rust
@@ -284,12 +284,12 @@ Panel::make()
 ```
 
 With more than one locale the top bar shows a language menu, which stores the choice in the
-session. FRS translates its own interface, plus the resource labels, field labels, columns, and
+session. Tram translates its own interface, plus the resource labels, field labels, columns, and
 navigation groups it finds in a panel's translations. Arabic, Hebrew, Persian and Urdu pages are
-laid out right to left: FRS sets `<html lang dir>`, and every component uses logical
+laid out right to left: Tram sets `<html lang dir>`, and every component uses logical
 (start/end) spacing, so nothing needs mirroring by hand.
 
-In your own pages, `useT()` from `@frs/react` translates a string with the panel's translations,
+In your own pages, `useT()` from `@tramrs/react` translates a string with the panel's translations,
 replacing `:name` placeholders:
 
 ```tsx
@@ -300,8 +300,8 @@ t('Showing :count products', { count: 5 });
 ## Repository layout
 
 ```
-crates/frs/            The Rust crate: panel, resources, forms, tables, widgets, handlers
-packages/frs-react/    The React pages and components
+crates/tramrs/            The Rust crate: panel, resources, forms, tables, widgets, handlers
+packages/tramrs-react/    The React pages and components
 demo/                  A Laravel for Rust app (SQLite) with Products, Categories and Customers
 ```
 
@@ -320,7 +320,7 @@ cargo run -- serve   # http://localhost:8000/admin, as test@example.com / passwo
 ## Tests
 
 ```shell
-cargo test --workspace --features frs/sqlite
+cargo test --workspace --features tramrs/sqlite
 npm run types:check --workspace demo
 ```
 
@@ -333,8 +333,8 @@ login, soft deletes, dashboard widgets, global search, table extras, custom page
 - File uploads and rich text editing.
 - Has-many relation managers on edit pages.
 - Notifications beyond toasts: a database-backed notifications panel.
-- More languages, and a published npm package for `@frs/react`.
+- More languages, and a published npm package for `@tramrs/react`.
 
 ## License
 
-FRS is open-source software licensed under the [MIT license](LICENSE.md).
+Tram is open-source software licensed under the [MIT license](LICENSE.md).

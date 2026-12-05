@@ -21,8 +21,8 @@ jobs:
                   components: rustfmt, clippy
             - uses: Swatinem/rust-cache@v2
             - run: cargo fmt --all --check
-            - run: cargo clippy --workspace --all-targets --features frs/sqlite -- -D warnings
-            - run: cargo test --workspace --features frs/sqlite
+            - run: cargo clippy --workspace --all-targets --features tramrs/sqlite -- -D warnings
+            - run: cargo test --workspace --features tramrs/sqlite
 
     frontend:
         name: Frontend

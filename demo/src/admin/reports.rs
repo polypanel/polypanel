@@ -1,7 +1,7 @@
-use frs::prelude::*;
-use frs::record::Record;
 use laravel::db::{self, col};
 use serde_json::{Map, Value, json};
+use tram::prelude::*;
+use tram::record::Record;
 
 /// A custom page with figures that no single resource shows.
 pub struct ReportsPage;
