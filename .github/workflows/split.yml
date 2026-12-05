@@ -1,0 +1,45 @@
+name: Split packages
+
+# Copy each package to its own read-only repository, with its history, on every push to main and
+# every version tag. Development happens here; the copies are for browsing and installing.
+on:
+    push:
+        branches: [main]
+        tags: ['v*']
+
+permissions:
+    contents: read
+
+concurrency:
+    group: split-${{ github.ref }}
+    cancel-in-progress: false
+
+jobs:
+    split:
+        name: ${{ matrix.package.repository }}
+        runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                package:
+                    - { prefix: packages/tramrs-react, repository: tramrs/react }
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  # The split rebuilds the package's history from the whole history.
+                  fetch-depth: 0
+
+            - name: Split
+              run: git subtree split --prefix='${{ matrix.package.prefix }}' --branch split
+
+            - name: Push
+              env:
+                  # A token that may write contents and workflows to the split repositories.
+                  TOKEN: ${{ secrets.SPLIT_TOKEN }}
+              run: |
+                  remote="https://x-access-token:${TOKEN}@github.com/${{ matrix.package.repository }}.git"
+                  if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+                      git push "$remote" "split:refs/tags/${GITHUB_REF_NAME}"
+                  else
+                      git push "$remote" split:main
+                  fi
