@@ -30,6 +30,8 @@ export type PanelProps = {
     navigation: NavigationItem[];
     searchUrl: string | null;
     account: { name: string | null; email: string | null; profileUrl: string; logoutUrl: string } | null;
+    /** The components to show at each render hook, such as `topbar.end`. */
+    hooks?: Record<string, { component: string; props: Record<string, unknown> }[]>;
 };
 
 export type ResourceProps = {

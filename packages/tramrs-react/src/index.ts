@@ -6,6 +6,7 @@ export { default as Dashboard } from './pages/Dashboard';
 export { default as EditRecord } from './pages/EditRecord';
 export { default as ListRecords } from './pages/ListRecords';
 export { Layout } from './components/Layout';
+export { RenderHook } from './components/RenderHook';
 export { Icon } from './components/Icon';
 export { ThemeMenu, useTheme, applyTheme, type ThemeMode } from './components/ThemeMenu';
 export { Chart } from './components/Chart';
@@ -21,6 +22,7 @@ export {
     type CustomEntryProps,
     type CustomFieldProps,
     type HookComponentProps,
+    type HookPanel,
     type TramPlugin,
 } from './registry';
 export type * from './types';

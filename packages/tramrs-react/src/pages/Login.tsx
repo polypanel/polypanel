@@ -4,10 +4,12 @@ import type { FormEvent } from 'react';
 import { inputClasses } from '../components/fields';
 import { useDocumentLanguage, useT } from '../components/i18n';
 import { useTheme } from '../components/ThemeMenu';
+import { RenderHook } from '../components/RenderHook';
 import { primaryStyle } from '../components/theme';
+import type { PanelProps } from '../types';
 
 type Props = {
-    panel: { brandName: string; primaryColor: string };
+    panel: { brandName: string; primaryColor: string; hooks?: PanelProps['hooks'] };
     loginUrl: string;
 };
 
@@ -31,6 +33,7 @@ export default function Login({ panel, loginUrl }: Props) {
                     <span className="grid size-12 place-items-center rounded-xl bg-(--tram-primary-600) text-lg font-bold text-white">{panel.brandName.charAt(0)}</span>
                     <h1 className="text-2xl font-bold tracking-tight">{t('Sign in to :brand', { brand: panel.brandName })}</h1>
                 </div>
+                <RenderHook name="login.form.before" panel={panel} />
                 <form onSubmit={submit} className="space-y-5 rounded-2xl bg-surface p-8 shadow-sm ring-1 ring-gray-950/5">
                     <div>
                         <label htmlFor="email" className="mb-2 block text-sm font-medium">
@@ -81,6 +84,7 @@ export default function Login({ panel, loginUrl }: Props) {
                         {form.processing ? t('Signing in…') : t('Sign in')}
                     </button>
                 </form>
+                <RenderHook name="login.form.after" panel={panel} />
             </div>
         </div>
     );

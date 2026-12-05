@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 
 import type { NavigationItem, Notification, PanelProps } from '../types';
 import { GlobalSearch } from './GlobalSearch';
+import { RenderHook } from './RenderHook';
 import { useDocumentLanguage, useLanguage, useT } from './i18n';
 import { Icon } from './Icon';
 import { ThemeMenu } from './ThemeMenu';
@@ -162,6 +163,7 @@ export function Layout({ panel, title, breadcrumbs = [], actions, children }: Pr
 
     const sidebar = (
         <nav className="flex flex-1 flex-col gap-y-6">
+            <RenderHook name="sidebar.nav.start" panel={panel} />
             <NavLink href={panel.dashboardUrl} icon="home" label={t('Dashboard')} active={panel.dashboardActive} />
             {groups(panel.navigation).map(([group, items]) => (
                 <div key={group ?? '_'} className="space-y-1">
@@ -171,6 +173,7 @@ export function Layout({ panel, title, breadcrumbs = [], actions, children }: Pr
                     ))}
                 </div>
             ))}
+            <RenderHook name="sidebar.nav.end" panel={panel} />
         </nav>
     );
 
@@ -205,7 +208,9 @@ export function Layout({ panel, title, breadcrumbs = [], actions, children }: Pr
                         <span className="sr-only">{t('Open sidebar')}</span>
                         <Icon name="bars-3" className="size-6" />
                     </button>
+                    <RenderHook name="topbar.start" panel={panel} />
                     <div className="flex flex-1 items-center">{panel.searchUrl ? <GlobalSearch url={panel.searchUrl} /> : <span className="text-sm text-gray-500">{panel.brandName}</span>}</div>
+                    <RenderHook name="topbar.end" panel={panel} />
                     <LanguageMenu />
                     <ThemeMenu labels={{ theme: t('Theme'), light: t('Light'), dark: t('Dark'), system: t('System') }} />
                     {panel.account && <UserMenu account={panel.account} />}
@@ -213,6 +218,7 @@ export function Layout({ panel, title, breadcrumbs = [], actions, children }: Pr
 
                 <main className="px-4 py-8 sm:px-6 lg:px-8">
                     <div className="mx-auto max-w-7xl space-y-6">
+                        <RenderHook name="content.start" panel={panel} />
                         <div className="flex flex-wrap items-end justify-between gap-4">
                             <div>
                                 {breadcrumbs.length > 0 && (
@@ -236,6 +242,8 @@ export function Layout({ panel, title, breadcrumbs = [], actions, children }: Pr
                             {actions && <div className="flex gap-3">{actions}</div>}
                         </div>
                         {children}
+                        <RenderHook name="content.end" panel={panel} />
+                        <RenderHook name="footer" panel={panel} />
                     </div>
                 </main>
             </div>

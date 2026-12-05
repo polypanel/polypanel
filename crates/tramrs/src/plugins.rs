@@ -1,5 +1,5 @@
-//! Plugins: a package of resources, pages, widgets, navigation, and translations
-//! that a panel takes in one call.
+//! Plugins: a package of resources, pages, widgets, navigation, translations, and render
+//! hooks that a panel takes in one call.
 
 use std::any::Any;
 
@@ -47,7 +47,7 @@ pub trait Plugin: Any + Send + Sync {
     /// [`Panel::plugin`](crate::Panel::plugin).
     fn id(&self) -> &str;
 
-    /// Add the plugin's resources, pages, widgets, navigation, and translations.
+    /// Add the plugin's resources, pages, widgets, navigation, translations, and render hooks.
     fn register(&self, panel: PanelBuilder) -> PanelBuilder;
 }
 

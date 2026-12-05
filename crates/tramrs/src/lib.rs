@@ -29,6 +29,7 @@ mod query;
 pub mod record;
 pub mod relation_managers;
 pub mod relationships;
+pub mod render_hooks;
 pub mod resource;
 pub mod tables;
 pub mod widgets;
@@ -59,6 +60,7 @@ pub mod prelude {
     pub use crate::plugins::Plugin;
     pub use crate::relation_managers::RelationManager;
     pub use crate::relationships::BelongsTo;
+    pub use crate::render_hooks::{HookComponent, RenderHook};
     pub use crate::resource::Resource;
     pub use crate::tables::{
         Column, CustomColumn, Filter, IconColumn, SelectFilter, Summary, Table, TernaryFilter, TextColumn,

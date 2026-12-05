@@ -12,6 +12,7 @@ use crate::i18n::{self, Translations};
 use crate::login::{self, Routes};
 use crate::pages::{CustomPage, NavigationItem};
 use crate::plugins::Plugin;
+use crate::render_hooks::{HookComponent, RenderHook, RenderHooks};
 use crate::resource::Resource;
 use crate::widgets::Widget;
 
@@ -43,6 +44,7 @@ struct PanelInner {
     locales: Vec<String>,
     translations: Translations,
     plugins: Vec<Arc<dyn Plugin>>,
+    render_hooks: RenderHooks,
 }
 
 /// Builds a [`Panel`]. Start with [`Panel::make`].
@@ -73,6 +75,7 @@ impl Panel {
                 locales: Vec::new(),
                 translations: Translations::default(),
                 plugins: Vec::new(),
+                render_hooks: RenderHooks::default(),
             },
         }
     }
@@ -135,6 +138,12 @@ impl Panel {
             .plugins
             .iter()
             .find_map(|plugin| (plugin.as_ref() as &dyn std::any::Any).downcast_ref::<P>())
+    }
+
+    /// The render hooks' components for the page `scope`: a resource or page slug, `dashboard`,
+    /// or `login`.
+    pub(crate) fn render_hooks(&self, scope: &str) -> Value {
+        self.inner.render_hooks.to_json(scope)
     }
 
     /// Whether the panel took a plugin with this [`id`](Plugin::id).
@@ -288,6 +297,7 @@ impl Panel {
             "dashboardUrl": self.inner.path,
             "dashboardActive": active.is_none(),
             "navigation": navigation,
+            "hooks": self.render_hooks(active.unwrap_or("dashboard")),
             "searchUrl": resources
                 .iter()
                 .any(|resource| !resource.globally_searchable_attributes().is_empty())
@@ -386,6 +396,22 @@ impl PanelBuilder {
         let mut panel = plugin.register(self);
         panel.inner.plugins.push(plugin);
         panel
+    }
+
+    /// Show a component at a place in the layout: a name registered in the browser, or a
+    /// [`HookComponent`] with settings and the pages it shows on.
+    ///
+    /// ```ignore
+    /// panel.render_hook(RenderHook::TopbarEnd, "store-status")
+    ///     .render_hook(
+    ///         RenderHook::ContentStart,
+    ///         HookComponent::make("announcement").prop("message", "Sale ends Friday").only_on(["products"]),
+    ///     )
+    /// ```
+    #[must_use]
+    pub fn render_hook(mut self, hook: RenderHook, component: impl Into<HookComponent>) -> Self {
+        self.inner.render_hooks.add(hook, component.into());
+        self
     }
 
     /// The panel's language, such as `en` (the default) or `ar`.

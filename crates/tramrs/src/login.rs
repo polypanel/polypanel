@@ -78,6 +78,7 @@ pub async fn show_login(panel: Inject<Panel>, request: Request) -> laravel::Resu
                 "brandName": panel.brand_name(),
                 "primaryColor": panel.primary_color(),
                 "language": panel.language(&panel.locale_for(&request)),
+                "hooks": panel.render_hooks("login"),
             }),
             loginUrl => panel.url(&["login"]),
         },

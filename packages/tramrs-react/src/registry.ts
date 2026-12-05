@@ -26,8 +26,11 @@ export type CustomColumnProps = { column: Column; value: unknown; props: Props }
 /** What a custom infolist entry receives on a view page. */
 export type CustomEntryProps = { field: Field; value: unknown; record: RecordData; props: Props };
 
+/** The panel props a render hook's component sees: all of them, except on the login page. */
+export type HookPanel = Pick<PanelProps, 'brandName' | 'primaryColor'> & Partial<PanelProps>;
+
 /** What a component placed by a render hook receives. */
-export type HookComponentProps = { panel: PanelProps; props: Props };
+export type HookComponentProps = { panel: HookPanel; props: Props };
 
 /**
  * A plugin's browser half: the components its Rust half names. Register it once, before
