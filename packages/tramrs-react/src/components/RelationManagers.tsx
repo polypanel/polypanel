@@ -10,7 +10,7 @@ import { Emphasis, useLanguage, useT } from './i18n';
 import { Icon } from './Icon';
 import { ConfirmModal } from './Modal';
 import { Components } from './Schema';
-import { UploadContext, type UploadTarget, withoutFiles } from './upload';
+import { type FormEndpoint, FormContext, withoutFiles } from './endpoint';
 
 type FormValue = string | number | boolean | null | string[] | number[] | Record<string, string>[] | Record<string, string>;
 
@@ -322,7 +322,7 @@ function RelationManager({ manager, readOnly }: { manager: RelationManagerSchema
                     submitLabel={t(editing === 'new' ? 'Create' : 'Save changes')}
                     action={editing === 'new' ? manager.url : `${manager.url}/${String(editing.key)}`}
                     method={editing === 'new' ? 'post' : 'put'}
-                    upload={{ url: `${manager.url}/upload`, record: editing === 'new' ? undefined : editing.key }}
+                    endpoint={{ url: manager.url, record: editing === 'new' ? undefined : editing.key }}
                     onClose={() => setEditing(null)}
                     onSaved={() => {
                         setEditing(null);
@@ -347,14 +347,14 @@ type FormProps = {
     submitLabel: string;
     action: string;
     method: 'post' | 'put';
-    /** Where upload fields send files, and the related record's key when editing. */
-    upload: UploadTarget;
+    /** Where upload fields and selects reach the server, and the related record's key when editing. */
+    endpoint: FormEndpoint;
     onClose: () => void;
     onSaved: () => void;
 };
 
 /** The modal form that creates or edits a related record. */
-function RelatedForm({ schema, values, heading, submitLabel, action, method, upload, onClose, onSaved }: FormProps) {
+function RelatedForm({ schema, values, heading, submitLabel, action, method, endpoint, onClose, onSaved }: FormProps) {
     const t = useT();
     const [initial, files] = withoutFiles(values);
     const form = useForm<Record<string, FormValue>>(initial as Record<string, FormValue>);
@@ -373,7 +373,7 @@ function RelatedForm({ schema, values, heading, submitLabel, action, method, upl
                     {heading}
                 </h3>
                 <div className="mt-5">
-                    <UploadContext.Provider value={{ ...upload, files }}>
+                    <FormContext.Provider value={{ ...endpoint, files }}>
                         <Components
                             fields={schema.fields}
                             columns={schema.columns}
@@ -390,7 +390,7 @@ function RelatedForm({ schema, values, heading, submitLabel, action, method, upl
                                 />
                             )}
                         />
-                    </UploadContext.Provider>
+                    </FormContext.Provider>
                 </div>
                 <div className="mt-6 flex justify-end gap-3">
                     <Button variant="secondary" onClick={onClose}>

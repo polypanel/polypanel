@@ -1,31 +1,9 @@
-import { createContext, type DragEvent, useContext, useRef, useState } from 'react';
+import { type DragEvent, useContext, useRef, useState } from 'react';
 
 import type { Field } from '../types';
+import { FormContext, xsrfToken } from './endpoint';
 import { useT } from './i18n';
 import { Icon } from './Icon';
-
-/** Where a form's upload fields send files, and the URLs of the files the record already holds. */
-export type UploadTarget = {
-    /** The resource's (or relation manager's) `upload` URL. */
-    url: string;
-    /** The key of the record being edited, if any. */
-    record?: unknown;
-    /** The URL of each file the record holds, by path: the record's `_files`. */
-    files?: Record<string, string>;
-};
-
-export const UploadContext = createContext<UploadTarget | null>(null);
-
-export function xsrfToken(): string {
-    const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/);
-    return match ? decodeURIComponent(match[1]) : '';
-}
-
-/** Split a record's `_files` from its values, so the form doesn't send it back. */
-export function withoutFiles<T extends Record<string, unknown>>(record: T): [T, Record<string, string>] {
-    const { _files, ...values } = record;
-    return [values as T, (_files as Record<string, string> | undefined) ?? {}];
-}
 
 type Uploaded = { path: string; url: string | null; name: string; size: number };
 type Pending = { id: number; name: string; progress: number };
@@ -44,7 +22,7 @@ let uploads = 0;
 /** A drop zone that uploads each file as soon as it's chosen, with previews of the field's files. */
 export function FileUpload({ id, field, value, describedBy, invalid, onChange }: Props) {
     const t = useT();
-    const target = useContext(UploadContext);
+    const target = useContext(FormContext);
     const spec = field.upload ?? { multiple: false, image: false };
     const paths = spec.multiple ? (Array.isArray(value) ? value.map(String) : []) : typeof value === 'string' && value !== '' ? [value] : [];
     const latest = useRef(paths);
@@ -73,7 +51,7 @@ export function FileUpload({ id, field, value, describedBy, invalid, onChange }:
         if (target.record !== undefined && target.record !== null) data.append('record', String(target.record));
 
         const request = new XMLHttpRequest();
-        request.open('POST', target.url);
+        request.open('POST', `${target.url}/upload`);
         request.setRequestHeader('Accept', 'application/json');
         request.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
         request.setRequestHeader('X-XSRF-TOKEN', xsrfToken());

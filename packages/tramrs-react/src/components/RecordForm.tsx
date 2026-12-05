@@ -7,7 +7,7 @@ import { shows, withDependentsCleared, withOptionsFor } from './conditions';
 import { FieldInput } from './fields';
 import { useT } from './i18n';
 import { Components } from './Schema';
-import { UploadContext, withoutFiles, xsrfToken } from './upload';
+import { FormContext, withoutFiles, xsrfToken } from './endpoint';
 
 /** Flat on purpose: a recursive value type is too deep for `useForm` to infer. */
 type FormValue = string | number | boolean | null | string[] | number[] | Record<string, string>[] | Record<string, string>;
@@ -25,14 +25,14 @@ type Props = {
     liveUrl?: string;
     /** The key of the record being edited, for live fields and uploads. */
     recordKey?: unknown;
-    /** Where upload fields send files: the resource's `upload` URL. */
-    uploadUrl?: string;
+    /** The resource's URL, under which upload fields store files and selects search options. */
+    endpoint?: string;
 };
 
 /** Text-like fields wait until the user stops typing before a live update. */
 const typed = ['text', 'email', 'number', 'textarea', 'markdown_editor', 'color_picker'];
 
-export function RecordForm({ schema, record, action, method, submitLabel, cancelUrl, extraActions, liveUrl, recordKey, uploadUrl }: Props) {
+export function RecordForm({ schema, record, action, method, submitLabel, cancelUrl, extraActions, liveUrl, recordKey, endpoint }: Props) {
     const t = useT();
     const [initial, files] = withoutFiles(record);
     const form = useForm<Record<string, FormValue>>(initial as Record<string, FormValue>);
@@ -81,7 +81,7 @@ export function RecordForm({ schema, record, action, method, submitLabel, cancel
     }
 
     return (
-        <UploadContext.Provider value={uploadUrl ? { url: uploadUrl, record: recordKey, files } : null}>
+        <FormContext.Provider value={endpoint ? { url: endpoint, record: recordKey, files } : null}>
             <form onSubmit={submit} className="space-y-6">
                 <Components
                     fields={schema.fields}
@@ -112,6 +112,6 @@ export function RecordForm({ schema, record, action, method, submitLabel, cancel
                     </ButtonLink>
                 </div>
             </form>
-        </UploadContext.Provider>
+        </FormContext.Provider>
     );
 }

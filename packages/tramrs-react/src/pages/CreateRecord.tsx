@@ -16,7 +16,7 @@ export default function CreateRecord({ panel, resource, form, record }: Props) {
             title={t('Create :label', { label: locale === 'en' ? label.toLowerCase() : label })}
             breadcrumbs={[{ label: t(resource.pluralLabel), url: resource.url }, { label: t('Create') }]}
         >
-            <RecordForm schema={form} record={record} action={resource.url} method="post" submitLabel={t('Create')} cancelUrl={resource.url} liveUrl={`${resource.url}/form-state`} uploadUrl={`${resource.url}/upload`} />
+            <RecordForm schema={form} record={record} action={resource.url} method="post" submitLabel={t('Create')} cancelUrl={resource.url} liveUrl={`${resource.url}/form-state`} endpoint={resource.url} />
         </Layout>
     );
 }
