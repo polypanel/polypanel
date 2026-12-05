@@ -220,6 +220,11 @@ const ARABIC: &[(&str, &str)] = &[
     ("Has errors", "يحتوي على أخطاء"),
     ("Expand", "توسيع"),
     ("Collapse", "طي"),
+    // Editable columns
+    ("Saved", "تم الحفظ"),
+    ("Choose on or off.", "اختر تشغيل أو إيقاف."),
+    ("Enter a number.", "أدخل رقمًا."),
+    ("Enter text.", "أدخل نصًا."),
     // Dashboard
     ("View all", "عرض الكل"),
     ("No records yet.", "لا توجد سجلات بعد."),

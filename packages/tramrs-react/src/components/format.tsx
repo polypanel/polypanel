@@ -66,7 +66,7 @@ export function CellValue({ column, value, record }: { column: Column; value: un
         if (Custom) return <Custom column={column} value={value} props={column.props ?? {}} />;
     }
 
-    if (format.type === 'boolean') {
+    if (format.type === 'boolean' || format.type === 'toggle') {
         return value ? (
             <Icon name="check-circle" className="size-6 text-emerald-500" />
         ) : (
@@ -79,6 +79,8 @@ export function CellValue({ column, value, record }: { column: Column; value: un
     }
 
     switch (format.type) {
+        case 'select':
+            return <>{format.options.find((option) => option.value === String(value))?.label ?? String(value)}</>;
         case 'badge': {
             const color = format.colors.find(([match]) => match === String(value))?.[1] ?? 'primary';
             return (

@@ -17,6 +17,7 @@
 mod accounts;
 pub mod actions;
 pub mod auth;
+pub mod columns;
 pub mod commands;
 pub mod forms;
 pub mod handlers;
@@ -69,7 +70,8 @@ pub mod prelude {
     pub use crate::render_hooks::{HookComponent, RenderHook};
     pub use crate::resource::Resource;
     pub use crate::tables::{
-        Column, CustomColumn, Filter, IconColumn, ImageColumn, SelectFilter, Summary, Table, TernaryFilter, TextColumn,
+        Column, CustomColumn, Filter, IconColumn, ImageColumn, SelectColumn, SelectFilter, Summary, Table,
+        TernaryFilter, TextColumn, TextInputColumn, ToggleColumn,
     };
     pub use crate::widgets::{Chart, ChartType, Stat, TableWidget, Widget};
 }
@@ -151,6 +153,7 @@ fn routes(route: &mut Router) {
     route.post("/{resource}/bulk-restore", handlers::bulk_restore);
     route.post("/{resource}/bulk-force-delete", handlers::bulk_force_destroy);
     route.post("/{resource}/{record}/restore", handlers::restore);
+    route.patch("/{resource}/{record}/columns/{column}", columns::update);
     route.get("/{resource}/{record}/relations/{relation}", relation_managers::index);
     route.post("/{resource}/{record}/relations/{relation}", relation_managers::store);
     route.post(

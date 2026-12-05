@@ -1,5 +1,6 @@
 //! Table columns and filters for a resource's list page.
 
+use laravel::validation::Rule;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
@@ -35,6 +36,16 @@ pub enum ColumnFormat {
     /// Drawn by a React component registered under `component` with `registerColumn`.
     Custom {
         component: String,
+    },
+    /// A switch that saves the row's value when clicked.
+    Toggle,
+    /// A select that saves the row's value when changed.
+    Select {
+        options: Vec<SelectOption>,
+    },
+    /// An input that saves the row's value when it loses focus or Enter is pressed.
+    TextInput {
+        input_type: String,
     },
 }
 
@@ -132,6 +143,12 @@ pub struct Column {
     props: Map<String, Value>,
     #[serde(skip)]
     pub(crate) summaries: Vec<Summary>,
+    /// The rules an editable column's new value must pass.
+    #[serde(skip)]
+    pub(crate) rules: Vec<Rule>,
+    /// Where an editable select's options come from, instead of a fixed list.
+    #[serde(skip)]
+    relationship: Option<OptionsSource>,
 }
 
 impl Column {
@@ -147,6 +164,79 @@ impl Column {
             description: None,
             props: Map::new(),
             summaries: Vec::new(),
+            rules: Vec::new(),
+            relationship: None,
+        }
+    }
+
+    /// Whether the column saves values typed or picked in the table: a [`ToggleColumn`],
+    /// [`SelectColumn`], or [`TextInputColumn`].
+    pub fn is_editable(&self) -> bool {
+        matches!(
+            self.format,
+            ColumnFormat::Toggle | ColumnFormat::Select { .. } | ColumnFormat::TextInput { .. }
+        )
+    }
+
+    pub(crate) fn format(&self) -> &ColumnFormat {
+        &self.format
+    }
+
+    /// The rules an editable column's new value must pass, as
+    /// `.rules([Rule::required(), Rule::max_length(120)])`. A [`SelectColumn`] already checks
+    /// that the value is one of its options.
+    #[must_use]
+    pub fn rules(mut self, rules: impl IntoIterator<Item = Rule>) -> Self {
+        self.rules.extend(rules);
+        self
+    }
+
+    /// The options of a [`SelectColumn`], as `[("draft", "Draft"), ("published", "Published")]`.
+    #[must_use]
+    pub fn options<V: Into<String>, L: Into<String>>(mut self, list: impl IntoIterator<Item = (V, L)>) -> Self {
+        if let ColumnFormat::Select { options: existing } = &mut self.format {
+            *existing = options(list);
+        }
+        self
+    }
+
+    /// Load a [`SelectColumn`]'s options from another table, as
+    /// `SelectColumn::make("category_id").relationship("categories", "name")`.
+    #[must_use]
+    pub fn relationship(mut self, table: impl Into<String>, title: impl Into<String>) -> Self {
+        self.relationship = Some(OptionsSource::new(table, title));
+        self
+    }
+
+    /// The HTML input type of a [`TextInputColumn`]: `text` by default, or `number`, `email`,
+    /// `url`, `date`, or `color`. A `number` column saves numbers.
+    #[must_use]
+    pub fn input_type(mut self, kind: impl Into<String>) -> Self {
+        if let ColumnFormat::TextInput { input_type } = &mut self.format {
+            *input_type = kind.into();
+        }
+        self
+    }
+
+    /// An editable select's options, loaded from its relationship when it has one.
+    pub(crate) async fn select_options(&self) -> laravel::Result<Option<Vec<SelectOption>>> {
+        match (&self.format, &self.relationship) {
+            (ColumnFormat::Select { .. }, Some(source)) => Ok(Some(source.load().await?)),
+            (ColumnFormat::Select { options }, None) => Ok(Some(options.clone())),
+            _ => Ok(None),
+        }
+    }
+
+    /// Whether an editable select's options are the integer keys of another table.
+    pub(crate) fn has_numeric_options(&self) -> bool {
+        self.relationship.as_ref().is_some_and(|source| source.numeric_keys)
+    }
+
+    /// The rule that an editable select's value is one of its options.
+    pub(crate) fn option_rule(&self, options: &[SelectOption]) -> Rule {
+        match &self.relationship {
+            Some(source) => source.exists_rule(),
+            None => Rule::one_of(options.iter().map(|option| option.value.clone())),
         }
     }
 
@@ -294,7 +384,7 @@ impl Column {
     }
 
     pub(crate) fn is_boolean(&self) -> bool {
-        self.format == ColumnFormat::Boolean
+        matches!(self.format, ColumnFormat::Boolean | ColumnFormat::Toggle)
     }
 
     pub(crate) fn resolved_label(&self) -> String {
@@ -340,6 +430,40 @@ impl CustomColumn {
             name,
             ColumnFormat::Custom {
                 component: component.into(),
+            },
+        )
+    }
+}
+
+/// A switch that saves `true` or `false` to the row when clicked: `ToggleColumn::make("is_featured")`.
+pub struct ToggleColumn;
+
+impl ToggleColumn {
+    pub fn make(name: impl Into<String>) -> Column {
+        Column::new(name, ColumnFormat::Toggle)
+    }
+}
+
+/// A select that saves the chosen option to the row:
+/// `SelectColumn::make("status").options([("draft", "Draft"), ("published", "Published")])`.
+pub struct SelectColumn;
+
+impl SelectColumn {
+    pub fn make(name: impl Into<String>) -> Column {
+        Column::new(name, ColumnFormat::Select { options: Vec::new() })
+    }
+}
+
+/// An input that saves what's typed to the row when it loses focus or Enter is pressed:
+/// `TextInputColumn::make("stock").input_type("number").rules([Rule::min_value(0)])`.
+pub struct TextInputColumn;
+
+impl TextInputColumn {
+    pub fn make(name: impl Into<String>) -> Column {
+        Column::new(
+            name,
+            ColumnFormat::TextInput {
+                input_type: "text".to_owned(),
             },
         )
     }
@@ -561,15 +685,17 @@ impl Table {
     }
 
     pub(crate) async fn to_json(&self) -> laravel::Result<Value> {
-        let columns: Vec<Value> = self
-            .columns
-            .iter()
-            .map(|column| {
-                let mut value = serde_json::to_value(column).unwrap_or(Value::Null);
-                value["label"] = json!(column.resolved_label());
-                value
-            })
-            .collect();
+        let mut columns = Vec::new();
+        for column in &self.columns {
+            let mut value = serde_json::to_value(column)?;
+            value["label"] = json!(column.resolved_label());
+            if column.relationship.is_some()
+                && let Some(options) = column.select_options().await?
+            {
+                value["format"]["options"] = serde_json::to_value(options)?;
+            }
+            columns.push(value);
+        }
         let mut filters = Vec::new();
         for filter in &self.filters {
             let mut value = serde_json::to_value(filter)?;

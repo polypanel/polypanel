@@ -9,9 +9,7 @@ Size is relative between items, not a time estimate: **S** small, **M** medium, 
 
 ## Phase 1: everyday essentials
 
-| # | Item | Scope | Size |
-| --- | --- | --- | --- |
-| 4 | Editable columns | `ToggleColumn`, `SelectColumn`, `TextInputColumn`, with validation and policies | M |
+Done: complete authentication (item 3) and editable columns (item 4).
 
 ## Phase 2: advanced forms and tables
 
@@ -45,10 +43,11 @@ Size is relative between items, not a time estimate: **S** small, **M** medium, 
 
 ## Done
 
-Resources, forms with layouts and reactive fields, tables with filters, summaries, export, and
-reordering, view pages and infolists, actions, policies and lifecycle hooks, soft deletes, login and
-profile, registration, password reset by email, email verification, dashboard widgets, global
-search, custom pages, Arabic and right-to-left layouts, dark mode, relation managers, plugins with
-render hooks and custom components, file uploads with image columns and entries, and stronger
-relationships: selects that search on the server or preload, creating options from a select,
-many-to-many selects and relation managers that attach and detach, and has one layouts.
+Resources, forms with layouts and reactive fields, tables with filters, editable columns, summaries,
+export, and reordering, view pages and infolists, actions, policies and lifecycle hooks, soft
+deletes, login and profile, registration, password reset by email, email verification, dashboard
+widgets, global search, custom pages, Arabic and right-to-left layouts, dark mode, relation
+managers, plugins with render hooks and custom components, file uploads with image columns and
+entries, and stronger relationships: selects that search on the server or preload, creating options
+from a select, many-to-many selects and relation managers that attach and detach, and has one
+layouts.

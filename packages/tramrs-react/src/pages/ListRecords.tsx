@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { ActionButton, ActionGroup } from '../components/actions';
 import { Button, ButtonAnchor, ButtonLink } from '../components/Button';
+import { EditableCell, isEditable } from '../components/EditableCell';
 import { CellValue, get, pageLabel } from '../components/format';
 import { Icon } from '../components/Icon';
 import { Emphasis, useLanguage, useT } from '../components/i18n';
@@ -428,7 +429,16 @@ export default function ListRecords({ panel, resource, table, records, summaries
                                         {columns.map((column) => (
                                             <td key={column.name} className="px-4 py-3 whitespace-nowrap text-gray-700">
                                                 <div className="text-gray-950">
-                                                    <CellValue column={column} value={get(record, column.name)} record={record} />
+                                                    {isEditable(column) && can.edit && !column.name.includes('.') ? (
+                                                        <EditableCell
+                                                            column={column}
+                                                            value={get(record, column.name)}
+                                                            url={`${resource.url}/${String(id)}`}
+                                                            label={`${column.label}: ${title(record)}`}
+                                                        />
+                                                    ) : (
+                                                        <CellValue column={column} value={get(record, column.name)} record={record} />
+                                                    )}
                                                 </div>
                                                 {column.description && (
                                                     <div className="text-xs text-gray-500">{String(get(record, column.description) ?? '')}</div>

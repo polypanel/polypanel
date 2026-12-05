@@ -69,7 +69,7 @@ impl FieldKind {
 }
 
 /// One option of a select field or filter.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct SelectOption {
     pub value: String,
     pub label: String,

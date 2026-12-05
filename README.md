@@ -188,7 +188,8 @@ you pass `--force`. Without the service provider, add the commands with
   records with dotted names (`category.name`). A resource without an infolist gets one mirrored from
   its form, with option labels in place of stored values.
 - **Tables**: searchable and sortable columns (against an allowlist), text, badge, boolean, date,
-  money and number formats, descriptions under a value, toggleable columns, select and ternary
+  money and number formats, descriptions under a value, toggleable columns, editable columns
+  (`ToggleColumn`, `SelectColumn`, `TextInputColumn`, with rules and the edit policy), select and ternary
   filters, per-page options, and pagination. `.exportable()` adds a CSV download of the filtered
   rows or the selected ones (fields that look like spreadsheet formulas are defused).
   Columns can show summaries under the table (`.summarize(Summary::sum())`, `average`, `min`,

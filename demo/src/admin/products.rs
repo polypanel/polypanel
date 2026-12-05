@@ -1,4 +1,5 @@
 use laravel::db::{Values, col};
+use laravel::validation::Rule;
 use tram::prelude::*;
 
 use crate::plugins::store_tools::StarRating;
@@ -17,6 +18,11 @@ pub(crate) const STATUSES: [(&str, &str); 3] =
 impl Resource for ProductResource {
     fn model_table(&self) -> &str {
         "products"
+    }
+
+    /// Archived products are read-only, in the edit page and in the table's editable columns.
+    fn can_edit(&self, _viewer: &Viewer, record: &serde_json::Map<String, serde_json::Value>) -> bool {
+        record.get("status").and_then(|status| status.as_str()) != Some("archived")
     }
 
     fn navigation_icon(&self) -> &str {
@@ -238,15 +244,17 @@ impl Resource for ProductResource {
                     .money("USD")
                     .sortable()
                     .summarize(Summary::average()),
-                TextColumn::make("stock")
-                    .numeric(0)
+                TextInputColumn::make("stock")
+                    .input_type("number")
+                    .rules([Rule::required(), Rule::min_value(0)])
                     .sortable()
                     .summarize(Summary::sum().label("Total")),
                 StarRating::column("rating").sortable().toggleable(),
-                TextColumn::make("status")
-                    .colors([("draft", "gray"), ("published", "success"), ("archived", "danger")])
+                SelectColumn::make("status")
+                    .options(STATUSES)
+                    .rules([Rule::required()])
                     .sortable(),
-                IconColumn::make("is_featured").label("Featured").boolean(),
+                ToggleColumn::make("is_featured").label("Featured"),
                 TextColumn::make("published_at")
                     .label("Published")
                     .date()

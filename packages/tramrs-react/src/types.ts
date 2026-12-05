@@ -62,7 +62,13 @@ export type ColumnFormat =
     /** The file's image, from the record's `_files`; `size` is its height in pixels. */
     | { type: 'image'; circular: boolean; size: number }
     /** Drawn by a component registered with `registerColumn` (or a plugin's `columns`). */
-    | { type: 'custom'; component: string };
+    | { type: 'custom'; component: string }
+    /** A switch that saves the row's value when clicked. */
+    | { type: 'toggle' }
+    /** A select that saves the row's value when changed. */
+    | { type: 'select'; options: SelectOption[] }
+    /** An input that saves the row's value on blur or Enter. */
+    | { type: 'text_input'; input_type: string };
 
 export type Column = {
     name: string;

@@ -55,6 +55,44 @@ height. CSV exports leave image columns out.
 Searching and sorting only ever use the columns you marked, so URLs can't sort or search by other
 columns.
 
+### Editable columns
+
+Three columns change the row right in the table, without opening the edit page:
+
+```rust
+use laravel::validation::Rule;
+
+table.columns([
+    ToggleColumn::make("is_featured").label("Featured"),
+    SelectColumn::make("status")
+        .options([("draft", "Draft"), ("published", "Published"), ("archived", "Archived")])
+        .rules([Rule::required()]),
+    SelectColumn::make("category_id").label("Category").relationship("categories", "name"),
+    TextInputColumn::make("stock")
+        .input_type("number")
+        .rules([Rule::required(), Rule::min_value(0)]),
+])
+```
+
+- `ToggleColumn` is a switch that saves `true` or `false` when clicked.
+- `SelectColumn` saves the option picked. It only takes one of its `options`, or a key of the
+  `relationship` table. Choosing "—" saves `null`, unless the rules require a value.
+- `TextInputColumn` saves what's typed when the input loses focus or Enter is pressed; Escape
+  puts the value back. `input_type("number")` saves numbers; `email`, `url`, `date`, and `color`
+  work as in a form.
+
+`rules([..])` takes [Laravel's validation rules](https://github.com/laravel/rust-framework/blob/0.x/docs/validation.md)
+for the new value. A value that fails them isn't saved: the cell shows the message and goes back to
+the value it had.
+
+A row is editable when the resource's [`can_edit`](resources.md#authorization) allows it; other
+rows show the value as text. The demo makes archived products read-only this way. The server checks
+the policy too, saves only the one column, sets `updated_at`, and runs the `after_save` hook. It
+doesn't run `mutate_before_save`, which expects the whole form. Summaries under the table refresh
+after each save.
+
+Editable columns can't use dotted names, and relation managers show their values as text.
+
 ## Filters
 
 ![Filters](screenshots/filters.png)
