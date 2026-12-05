@@ -21,19 +21,29 @@ function groups(items: NavigationItem[]): [string | null, NavigationItem[]][] {
     for (const item of items) {
         grouped.set(item.group, [...(grouped.get(item.group) ?? []), item]);
     }
-    return [...grouped.entries()].sort(([a], [b]) => (a === null ? -1 : b === null ? 1 : 0));
+    // The panel sends items in order: ungrouped first, then each group.
+    return [...grouped.entries()];
 }
 
-function NavLink({ href, icon, label, active }: { href: string; icon: string; label: string; active: boolean }) {
-    return (
-        <Link
-            href={href}
-            className={`flex items-center gap-x-3 rounded-lg px-2 py-2 text-sm font-medium ${
-                active ? 'bg-gray-100 text-(--frs-primary-600)' : 'text-gray-700 hover:bg-gray-50'
-            }`}
-        >
+function NavLink({ href, icon, label, active, external = false, newTab = false }: { href: string; icon: string; label: string; active: boolean; external?: boolean; newTab?: boolean }) {
+    const className = `flex items-center gap-x-3 rounded-lg px-2 py-2 text-sm font-medium ${active ? 'bg-gray-100 text-(--frs-primary-600)' : 'text-gray-700 hover:bg-gray-50'}`;
+    const content = (
+        <>
             <Icon name={icon} className={`size-5 shrink-0 ${active ? 'text-(--frs-primary-600)' : 'text-gray-400'}`} />
-            {label}
+            <span className="flex-1">{label}</span>
+            {newTab && <Icon name="arrow-top-right-on-square" className="size-4 text-gray-400" />}
+        </>
+    );
+    if (external) {
+        return (
+            <a href={href} className={className} {...(newTab ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
+                {content}
+            </a>
+        );
+    }
+    return (
+        <Link href={href} className={className}>
+            {content}
         </Link>
     );
 }
@@ -110,7 +120,7 @@ export function Layout({ panel, title, breadcrumbs = [], actions, children }: Pr
                 <div key={group ?? '_'} className="space-y-1">
                     {group && <p className="px-2 pb-1 text-xs font-semibold tracking-wide text-gray-500 uppercase">{group}</p>}
                     {items.map((item) => (
-                        <NavLink key={item.url} href={item.url} icon={item.icon} label={item.label} active={item.active} />
+                        <NavLink key={item.url} href={item.url} icon={item.icon} label={item.label} active={item.active} external={item.external} newTab={item.newTab} />
                     ))}
                 </div>
             ))}

@@ -13,6 +13,7 @@ use crate::actions::{self, ActionScope};
 use crate::auth::Viewer;
 use crate::forms::{FieldKind, Form};
 use crate::infolists::{self, Infolist};
+use crate::pages::CustomPage;
 use crate::panel::Panel;
 use crate::query::{self, ListRequest};
 use crate::record::{self, Record};
@@ -116,6 +117,17 @@ pub async fn dashboard(panel: Inject<Panel>, request: Request) -> laravel::Resul
     ))
 }
 
+/// `GET /{panel}/{page}` for a custom page: its component with the panel shell, its title, and
+/// its own props.
+async fn custom_page(panel: &Panel, page: &dyn CustomPage, request: &Request) -> laravel::Result<Page> {
+    let viewer = panel.viewer(request).await?;
+    deny(page.can_access(&viewer))?;
+    let mut props = page.props(&viewer).await?;
+    props.insert("panel".to_owned(), panel.shell(Some(page.slug()), &viewer));
+    props.insert("title".to_owned(), json!(page.title()));
+    Ok(inertia::render(page.component(), props))
+}
+
 /// `GET /{panel}/{resource}`: a searchable, sortable, filterable, paginated table.
 pub async fn index(
     panel: Inject<Panel>,
@@ -123,6 +135,11 @@ pub async fn index(
     Query(query): Query<ListQuery>,
     request: Request,
 ) -> laravel::Result<Page> {
+    if panel.resource(&slug).is_none()
+        && let Some(page) = panel.page(&slug)
+    {
+        return custom_page(&panel, page.as_ref(), &request).await;
+    }
     let resource = find(&panel, &slug)?;
     let viewer = panel.viewer(&request).await?;
     deny(resource.can_view_any(&viewer))?;

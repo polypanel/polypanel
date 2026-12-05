@@ -6,6 +6,9 @@ export type NavigationItem = {
     group: string | null;
     url: string;
     active: boolean;
+    /** A link outside the panel, opened with a full page load. */
+    external: boolean;
+    newTab?: boolean;
 };
 
 export type PanelProps = {

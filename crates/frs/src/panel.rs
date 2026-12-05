@@ -9,6 +9,7 @@ use laravel::prelude::Request;
 
 use crate::auth::{UserLoader, Viewer};
 use crate::login::{self, Routes};
+use crate::pages::{CustomPage, NavigationItem};
 use crate::resource::Resource;
 use crate::widgets::Widget;
 
@@ -29,6 +30,9 @@ struct PanelInner {
     user_table: String,
     user_key: String,
     resources: Vec<Arc<dyn Resource>>,
+    pages: Vec<Arc<dyn CustomPage>>,
+    navigation_items: Vec<NavigationItem>,
+    navigation_groups: Vec<String>,
     widgets: Vec<Widget>,
 }
 
@@ -52,6 +56,9 @@ impl Panel {
                 user_table: "users".into(),
                 user_key: "id".into(),
                 resources: Vec::new(),
+                pages: Vec::new(),
+                navigation_items: Vec::new(),
+                navigation_groups: Vec::new(),
                 widgets: Vec::new(),
             },
         }
@@ -104,6 +111,10 @@ impl Panel {
         &self.inner.widgets
     }
 
+    pub fn page(&self, slug: &str) -> Option<&Arc<dyn CustomPage>> {
+        self.inner.pages.iter().find(|page| page.slug() == slug)
+    }
+
     pub fn resource(&self, slug: &str) -> Option<&Arc<dyn Resource>> {
         self.inner.resources.iter().find(|resource| resource.slug() == slug)
     }
@@ -128,30 +139,75 @@ impl Panel {
     /// The props every panel page receives: branding, and navigation to the resources `viewer`
     /// may list.
     pub(crate) fn shell(&self, active: Option<&str>, viewer: &Viewer) -> Value {
-        let mut resources: Vec<&Arc<dyn Resource>> = self
+        let resources: Vec<&Arc<dyn Resource>> = self
             .inner
             .resources
             .iter()
             .filter(|resource| resource.can_view_any(viewer))
             .collect();
-        resources.sort_by_key(|resource| {
-            (
+
+        // (group, sort, item) for resources, custom pages, and links alike.
+        let mut entries: Vec<(Option<String>, i32, Value)> = Vec::new();
+        for resource in &resources {
+            let slug = resource.slug();
+            entries.push((
                 resource.navigation_group().map(str::to_owned),
                 resource.navigation_sort(),
-            )
-        });
-
-        let navigation: Vec<Value> = resources
-            .iter()
-            .map(|resource| {
-                let slug = resource.slug();
                 json!({
                     "label": resource.plural_model_label(),
                     "icon": resource.navigation_icon(),
-                    "group": resource.navigation_group(),
                     "url": self.url(&[&slug]),
                     "active": active == Some(slug.as_str()),
-                })
+                    "external": false,
+                }),
+            ));
+        }
+        for page in &self.inner.pages {
+            if !page.show_in_navigation() || !page.can_access(viewer) {
+                continue;
+            }
+            entries.push((
+                page.navigation_group().map(str::to_owned),
+                page.navigation_sort(),
+                json!({
+                    "label": page.title(),
+                    "icon": page.navigation_icon(),
+                    "url": self.url(&[page.slug()]),
+                    "active": active == Some(page.slug()),
+                    "external": false,
+                }),
+            ));
+        }
+        for item in &self.inner.navigation_items {
+            entries.push((
+                item.group.clone(),
+                item.sort,
+                json!({
+                    "label": item.label,
+                    "icon": item.icon,
+                    "url": item.url,
+                    "active": false,
+                    "external": true,
+                    "newTab": item.new_tab,
+                }),
+            ));
+        }
+
+        // Ungrouped items first, then groups in the order given to `navigation_groups`, then the
+        // rest by name; within a group, by sort.
+        let rank = |group: &Option<String>| match group {
+            None => (0, 0, String::new()),
+            Some(name) => match self.inner.navigation_groups.iter().position(|known| known == name) {
+                Some(position) => (1, position, String::new()),
+                None => (2, 0, name.clone()),
+            },
+        };
+        entries.sort_by(|left, right| rank(&left.0).cmp(&rank(&right.0)).then(left.1.cmp(&right.1)));
+        let navigation: Vec<Value> = entries
+            .into_iter()
+            .map(|(group, _, mut item)| {
+                item["group"] = json!(group);
+                item
             })
             .collect();
 
@@ -241,6 +297,28 @@ impl PanelBuilder {
     #[must_use]
     pub fn resource(mut self, resource: impl Resource) -> Self {
         self.inner.resources.push(Arc::new(resource));
+        self
+    }
+
+    /// Add a custom page, served at `/{panel}/{slug}`.
+    #[must_use]
+    pub fn page(mut self, page: impl CustomPage) -> Self {
+        self.inner.pages.push(Arc::new(page));
+        self
+    }
+
+    /// Add a link to the navigation.
+    #[must_use]
+    pub fn navigation_item(mut self, item: NavigationItem) -> Self {
+        self.inner.navigation_items.push(item);
+        self
+    }
+
+    /// The order of navigation groups, such as `["Shop", "Settings"]`. Groups left out come
+    /// after these, by name.
+    #[must_use]
+    pub fn navigation_groups<G: Into<String>>(mut self, groups: impl IntoIterator<Item = G>) -> Self {
+        self.inner.navigation_groups = groups.into_iter().map(Into::into).collect();
         self
     }
 

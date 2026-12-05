@@ -172,6 +172,10 @@ Application::configure().with_providers(|providers| {
 - **Lifecycle hooks**: `mutate_before_create` and `mutate_before_save` change the validated input
   (keys they add are saved too), and `after_create`, `after_save`, `before_delete`, `after_delete`,
   and `after_restore` run async code with the record.
+- **Custom pages and navigation**: a `CustomPage` (slug, title, Inertia component, async props,
+  and `can_access`) is served at `/{panel}/{slug}` inside the panel's layout and navigation.
+  `NavigationItem::make("Storefront", "/").open_in_new_tab()` adds links, and
+  `.navigation_groups(["Shop", "Insights"])` orders the groups.
 - **Global search**: a search box in the top bar (focus it with `/` or Ctrl+K) finds records in
   every resource's `globally_searchable_attributes` (the record title by default, related columns
   included), shows `global_search_details` under each result, and opens its view or edit page.
@@ -228,7 +232,7 @@ npm run types:check --workspace demo
 
 The demo's HTTP tests (`demo/tests/admin.rs`) cover the dashboard, searching, sorting, filtering,
 validation, creating, editing, deleting, bulk deleting, view pages, actions, policies, hooks,
-login, soft deletes, dashboard widgets, and global search.
+login, soft deletes, dashboard widgets, global search, table extras, and custom pages.
 
 ## Roadmap
 

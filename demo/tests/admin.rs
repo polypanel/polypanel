@@ -19,7 +19,7 @@ async fn the_dashboard_shows_stats_and_navigation(app: Application) {
         .assert_inertia()
         .component("Frs/Dashboard")
         .equals("panel.brandName", "FRS Store")
-        .has_count("panel.navigation", 3)
+        .has_count("panel.navigation", 5)
         .equals("widgets.0.label", "Products")
         .equals("widgets.0.value", 5)
         .equals("widgets.1.value", 3)
@@ -976,4 +976,38 @@ async fn reorderable_tables_save_the_dragged_order(app: Application) {
         .json(json!({ "ids": [1] }))
         .await
         .assert_not_found();
+}
+
+#[laravel::test]
+async fn custom_pages_and_links_join_the_navigation(app: Application) {
+    let admin = admin().await;
+    let page = app.get("/admin/reports").acting_as(&admin).await;
+    let inertia = page.assert_ok().assert_inertia();
+    inertia
+        .component("Admin/Reports")
+        .equals("title", "Reports")
+        .equals("countries.0.country", "EG")
+        .equals("countries.0.customers", 3);
+    let value = inertia.prop("inventoryValue").and_then(|value| value.as_f64()).unwrap();
+    assert!((value - 18_973.92).abs() < 0.01, "{value}");
+
+    // Ungrouped first, then Shop and Insights in the order the panel gave them.
+    let labels: Vec<(String, Option<String>)> = inertia
+        .prop("panel.navigation")
+        .and_then(|items| items.as_array())
+        .unwrap()
+        .iter()
+        .map(|item| {
+            (
+                item["label"].as_str().unwrap().to_owned(),
+                item["group"].as_str().map(str::to_owned),
+            )
+        })
+        .collect();
+    let names: Vec<&str> = labels.iter().map(|(label, _)| label.as_str()).collect();
+    assert_eq!(names, ["Customers", "Products", "Categories", "Reports", "Storefront"]);
+    inertia
+        .equals("panel.navigation.3.active", true)
+        .equals("panel.navigation.4.external", true)
+        .equals("panel.navigation.4.newTab", true);
 }

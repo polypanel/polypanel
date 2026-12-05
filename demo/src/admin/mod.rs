@@ -1,6 +1,7 @@
 mod categories;
 mod customers;
 mod products;
+mod reports;
 
 use frs::prelude::*;
 use laravel::db::col;
@@ -8,6 +9,7 @@ use laravel::db::col;
 pub use categories::CategoryResource;
 pub use customers::CustomerResource;
 pub use products::ProductResource;
+pub use reports::ReportsPage;
 
 pub fn panel() -> Panel {
     Panel::make()
@@ -18,6 +20,15 @@ pub fn panel() -> Panel {
         .resource(ProductResource)
         .resource(CategoryResource)
         .resource(CustomerResource)
+        .page(ReportsPage)
+        .navigation_item(
+            NavigationItem::make("Storefront", "/")
+                .icon("globe-alt")
+                .group("Insights")
+                .sort(10)
+                .open_in_new_tab(),
+        )
+        .navigation_groups(["Shop", "Insights"])
         .widgets([
             Stat::count("Products", "products")
                 .icon("shopping-bag")

@@ -20,6 +20,7 @@ pub mod forms;
 pub mod handlers;
 pub mod infolists;
 mod login;
+pub mod pages;
 pub mod panel;
 mod query;
 pub mod record;
@@ -47,6 +48,7 @@ pub mod prelude {
         TextInput, TextInputExt as _, Textarea, TimePicker, Toggle,
     };
     pub use crate::infolists::{ColorEntry, Entry, IconEntry, Infolist, KeyValueEntry, RepeatableEntry, TextEntry};
+    pub use crate::pages::{CustomPage, NavigationItem, PropsFuture};
     pub use crate::panel::Panel;
     pub use crate::relationships::BelongsTo;
     pub use crate::resource::Resource;
