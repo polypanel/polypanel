@@ -11,6 +11,7 @@ use crate::auth::{UserLoader, Viewer};
 use crate::i18n::{self, Translations};
 use crate::login::{self, Routes};
 use crate::pages::{CustomPage, NavigationItem};
+use crate::plugins::Plugin;
 use crate::resource::Resource;
 use crate::widgets::Widget;
 
@@ -41,6 +42,7 @@ struct PanelInner {
     locale: String,
     locales: Vec<String>,
     translations: Translations,
+    plugins: Vec<Arc<dyn Plugin>>,
 }
 
 /// Builds a [`Panel`]. Start with [`Panel::make`].
@@ -70,6 +72,7 @@ impl Panel {
                 locale: "en".into(),
                 locales: Vec::new(),
                 translations: Translations::default(),
+                plugins: Vec::new(),
             },
         }
     }
@@ -123,6 +126,20 @@ impl Panel {
 
     pub fn page(&self, slug: &str) -> Option<&Arc<dyn CustomPage>> {
         self.inner.pages.iter().find(|page| page.slug() == slug)
+    }
+
+    /// The plugin of type `P` the panel took, to read its options:
+    /// `panel.plugin::<BlogPlugin>()`.
+    pub fn plugin<P: Plugin>(&self) -> Option<&P> {
+        self.inner
+            .plugins
+            .iter()
+            .find_map(|plugin| (plugin.as_ref() as &dyn std::any::Any).downcast_ref::<P>())
+    }
+
+    /// Whether the panel took a plugin with this [`id`](Plugin::id).
+    pub fn has_plugin(&self, id: &str) -> bool {
+        self.inner.plugins.iter().any(|plugin| plugin.id() == id)
     }
 
     pub fn resource(&self, slug: &str) -> Option<&Arc<dyn Resource>> {
@@ -351,6 +368,24 @@ impl PanelBuilder {
     pub fn resource(mut self, resource: impl Resource) -> Self {
         self.inner.resources.push(Arc::new(resource));
         self
+    }
+
+    /// Add a [`Plugin`]: it registers its resources, pages, widgets, and the rest on this panel.
+    ///
+    /// # Panics
+    ///
+    /// When the panel already has a plugin with the same [`id`](Plugin::id).
+    #[must_use]
+    pub fn plugin(self, plugin: impl Plugin) -> Self {
+        assert!(
+            !self.inner.plugins.iter().any(|taken| taken.id() == plugin.id()),
+            "the panel already has the `{}` plugin",
+            plugin.id()
+        );
+        let plugin: Arc<dyn Plugin> = Arc::new(plugin);
+        let mut panel = plugin.register(self);
+        panel.inner.plugins.push(plugin);
+        panel
     }
 
     /// The panel's language, such as `en` (the default) or `ar`.

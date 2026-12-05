@@ -24,6 +24,7 @@ pub mod infolists;
 mod login;
 pub mod pages;
 pub mod panel;
+pub mod plugins;
 mod query;
 pub mod record;
 pub mod relation_managers;
@@ -52,7 +53,8 @@ pub mod prelude {
     };
     pub use crate::infolists::{ColorEntry, Entry, IconEntry, Infolist, KeyValueEntry, RepeatableEntry, TextEntry};
     pub use crate::pages::{CustomPage, NavigationItem, PropsFuture};
-    pub use crate::panel::Panel;
+    pub use crate::panel::{Panel, PanelBuilder};
+    pub use crate::plugins::Plugin;
     pub use crate::relation_managers::RelationManager;
     pub use crate::relationships::BelongsTo;
     pub use crate::resource::Resource;
