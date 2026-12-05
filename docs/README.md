@@ -1,0 +1,23 @@
+# FRS documentation
+
+FRS builds Filament-style admin panels for [Laravel for Rust](https://github.com/laravel/rust): you
+describe resources, forms, and tables in Rust, and FRS serves the pages through Inertia with React
+components.
+
+1. [Getting started](getting-started.md): install FRS, run `frs:install`, and generate your first
+   resource.
+2. [Panels](panels.md): path, branding, login, navigation, theme, and languages.
+3. [Resources](resources.md): labels, relationships, authorization, lifecycle hooks, soft
+   deletes, and global search.
+4. [Forms](forms.md): fields, validation, and layouts.
+5. [Tables](tables.md): columns, filters, summaries, export, and reordering.
+6. [View pages and infolists](infolists.md): read-only record pages.
+7. [Actions](actions.md): record, bulk, and header actions with confirmation and modal forms.
+8. [Dashboard](dashboard.md): stats, charts, and table widgets.
+9. [Custom pages](custom-pages.md): your own React pages inside the panel.
+10. [The React package](frontend.md): page files, theme, dark mode, and translations in your own
+    components.
+
+Colors used by badges, stats, charts and actions are one of `primary`, `success`, `warning`,
+`danger`, `info`, and `gray`. Icons are [Heroicons](https://heroicons.com) names, such as
+`shopping-bag` or `users`.
