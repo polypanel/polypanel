@@ -122,6 +122,7 @@ pub struct Entry {
     prefix: Option<String>,
     suffix: Option<String>,
     options: Vec<(String, String)>,
+    relationship: Option<(String, String)>,
     spec: EntrySpec,
     children: Vec<Entry>,
 }
@@ -136,6 +137,7 @@ impl Entry {
             prefix: None,
             suffix: None,
             options: Vec::new(),
+            relationship: None,
             spec: EntrySpec::new(format),
             children: Vec::new(),
         }
@@ -194,6 +196,14 @@ impl Entry {
     #[must_use]
     pub fn suffix(mut self, suffix: impl Into<String>) -> Self {
         self.suffix = Some(suffix.into());
+        self
+    }
+
+    /// Show the `title` column of another table's rows instead of the keys the value holds, as
+    /// for a many-to-many select: `TextEntry::make("collections").list().relationship("collections", "name")`.
+    #[must_use]
+    pub fn relationship(mut self, table: impl Into<String>, title: impl Into<String>) -> Self {
+        self.relationship = Some((table.into(), title.into()));
         self
     }
 
@@ -333,6 +343,9 @@ impl From<Entry> for Field {
         }
         if !entry.options.is_empty() {
             field = field.options(entry.options);
+        }
+        if let Some((table, title)) = entry.relationship {
+            field = field.relationship(table, title);
         }
         field.schema(entry.children)
     }
