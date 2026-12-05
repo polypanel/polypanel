@@ -1,8 +1,9 @@
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { type ReactNode, useEffect, useState } from 'react';
 
 import type { NavigationItem, Notification, PanelProps } from '../types';
 import { GlobalSearch } from './GlobalSearch';
+import { useDocumentLanguage, useLanguage, useT } from './i18n';
 import { Icon } from './Icon';
 import { ThemeMenu } from './ThemeMenu';
 import { primaryStyle } from './theme';
@@ -50,6 +51,7 @@ function NavLink({ href, icon, label, active, external = false, newTab = false }
 }
 
 function Toast() {
+    const t = useT();
     const flash = usePage().flash as Record<string, unknown>;
     const notification = flash.frs as Notification | undefined;
     const [visible, setVisible] = useState<Notification | null>(null);
@@ -70,7 +72,7 @@ function Toast() {
                 <Icon name={success ? 'check-circle' : 'x-circle'} className={`size-6 ${success ? 'text-emerald-500' : 'text-rose-500'}`} />
                 <p className="flex-1 text-sm font-medium text-gray-900">{visible.message}</p>
                 <button type="button" onClick={() => setVisible(null)} className="text-gray-400 hover:text-gray-500">
-                    <span className="sr-only">Close</span>
+                    <span className="sr-only">{t('Close')}</span>
                     <Icon name="x-mark" className="size-5" />
                 </button>
             </div>
@@ -78,12 +80,54 @@ function Toast() {
     );
 }
 
-function UserMenu({ account }: { account: NonNullable<PanelProps['account']> }) {
+/** The language menu, shown when the panel offers more than one language. */
+function LanguageMenu() {
+    const t = useT();
+    const { locale, locales, localeUrl } = useLanguage();
     const [open, setOpen] = useState(false);
-    const name = account.name ?? account.email ?? 'Account';
+    if (locales.length < 2) return null;
+
     return (
         <div className="relative">
-            <button type="button" onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} className="flex items-center gap-2 rounded-full p-1 pr-2 text-sm font-medium text-gray-700 hover:bg-gray-100">
+            <button type="button" onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} className="flex items-center gap-1 rounded-lg p-2 text-sm font-medium text-gray-500 uppercase hover:bg-gray-100 hover:text-gray-700">
+                <span className="sr-only">{t('Language')}</span>
+                <Icon name="language" className="size-5" />
+                {locale}
+            </button>
+            {open && (
+                <>
+                    <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+                    <div role="menu" className="absolute end-0 z-50 mt-2 w-40 rounded-lg bg-surface p-1 shadow-lg ring-1 ring-gray-950/10">
+                        {locales.map((option) => (
+                            <button
+                                key={option.code}
+                                type="button"
+                                role="menuitemradio"
+                                aria-checked={option.code === locale}
+                                lang={option.code}
+                                onClick={() => {
+                                    setOpen(false);
+                                    router.post(localeUrl, { locale: option.code }, { preserveScroll: true });
+                                }}
+                                className={`flex w-full items-center rounded-md px-3 py-2 text-sm hover:bg-gray-50 ${option.code === locale ? 'font-medium text-(--frs-primary-600)' : 'text-gray-700'}`}
+                            >
+                                {option.label}
+                            </button>
+                        ))}
+                    </div>
+                </>
+            )}
+        </div>
+    );
+}
+
+function UserMenu({ account }: { account: NonNullable<PanelProps['account']> }) {
+    const t = useT();
+    const [open, setOpen] = useState(false);
+    const name = account.name ?? account.email ?? t('Account');
+    return (
+        <div className="relative">
+            <button type="button" onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} className="flex items-center gap-2 rounded-full p-1 pe-2 text-sm font-medium text-gray-700 hover:bg-gray-100">
                 <span className="grid size-8 place-items-center rounded-full bg-(--frs-primary-100) text-sm font-semibold text-(--frs-primary-700)">{name.charAt(0).toUpperCase()}</span>
                 <span className="hidden sm:inline">{name}</span>
                 <Icon name="chevron-down" className="size-4 text-gray-400" />
@@ -91,18 +135,18 @@ function UserMenu({ account }: { account: NonNullable<PanelProps['account']> }) 
             {open && (
                 <>
                     <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-                    <div role="menu" className="absolute right-0 z-50 mt-2 w-56 rounded-lg bg-surface p-1 shadow-lg ring-1 ring-gray-950/10">
+                    <div role="menu" className="absolute end-0 z-50 mt-2 w-56 rounded-lg bg-surface p-1 shadow-lg ring-1 ring-gray-950/10">
                         <div className="border-b border-gray-100 px-3 py-2">
                             <p className="truncate text-sm font-medium text-gray-950">{name}</p>
                             {account.email && <p className="truncate text-xs text-gray-500">{account.email}</p>}
                         </div>
                         <Link href={account.profileUrl} role="menuitem" className="mt-1 flex items-center gap-2 rounded-md px-3 py-2 text-sm text-gray-700 hover:bg-gray-50">
                             <Icon name="user-circle" className="size-4 text-gray-400" />
-                            Profile
+                            {t('Profile')}
                         </Link>
                         <Link href={account.logoutUrl} method="post" as="button" role="menuitem" className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-gray-700 hover:bg-gray-50">
                             <Icon name="arrow-right-start-on-rectangle" className="size-4 text-gray-400" />
-                            Sign out
+                            {t('Sign out')}
                         </Link>
                     </div>
                 </>
@@ -113,15 +157,17 @@ function UserMenu({ account }: { account: NonNullable<PanelProps['account']> }) 
 
 export function Layout({ panel, title, breadcrumbs = [], actions, children }: Props) {
     const [open, setOpen] = useState(false);
+    const t = useT();
+    useDocumentLanguage();
 
     const sidebar = (
         <nav className="flex flex-1 flex-col gap-y-6">
-            <NavLink href={panel.dashboardUrl} icon="home" label="Dashboard" active={panel.dashboardActive} />
+            <NavLink href={panel.dashboardUrl} icon="home" label={t('Dashboard')} active={panel.dashboardActive} />
             {groups(panel.navigation).map(([group, items]) => (
                 <div key={group ?? '_'} className="space-y-1">
-                    {group && <p className="px-2 pb-1 text-xs font-semibold tracking-wide text-gray-500 uppercase">{group}</p>}
+                    {group && <p className="px-2 pb-1 text-xs font-semibold tracking-wide text-gray-500 uppercase">{t(group)}</p>}
                     {items.map((item) => (
-                        <NavLink key={item.url} href={item.url} icon={item.icon} label={item.label} active={item.active} external={item.external} newTab={item.newTab} />
+                        <NavLink key={item.url} href={item.url} icon={item.icon} label={t(item.label)} active={item.active} external={item.external} newTab={item.newTab} />
                     ))}
                 </div>
             ))}
@@ -143,7 +189,7 @@ export function Layout({ panel, title, breadcrumbs = [], actions, children }: Pr
                 </div>
             )}
 
-            <aside className="fixed inset-y-0 hidden w-72 flex-col gap-y-6 border-r border-gray-200 bg-surface px-4 py-6 lg:flex">
+            <aside className="fixed inset-y-0 start-0 hidden w-72 flex-col gap-y-6 border-e border-gray-200 bg-surface px-4 py-6 lg:flex">
                 <Link href={panel.dashboardUrl} className="flex items-center gap-2 px-2 text-lg font-bold tracking-tight">
                     <span className="grid size-8 place-items-center rounded-lg bg-(--frs-primary-600) text-sm text-white">
                         {panel.brandName.charAt(0)}
@@ -153,14 +199,15 @@ export function Layout({ panel, title, breadcrumbs = [], actions, children }: Pr
                 {sidebar}
             </aside>
 
-            <div className="lg:pl-72">
+            <div className="lg:ps-72">
                 <header className="sticky top-0 z-30 flex h-16 items-center gap-x-4 border-b border-gray-200 bg-surface/80 px-4 backdrop-blur sm:px-6 lg:px-8">
                     <button type="button" className="-m-2.5 p-2.5 text-gray-700 lg:hidden" onClick={() => setOpen(true)}>
-                        <span className="sr-only">Open sidebar</span>
+                        <span className="sr-only">{t('Open sidebar')}</span>
                         <Icon name="bars-3" className="size-6" />
                     </button>
                     <div className="flex flex-1 items-center">{panel.searchUrl ? <GlobalSearch url={panel.searchUrl} /> : <span className="text-sm text-gray-500">{panel.brandName}</span>}</div>
-                    <ThemeMenu />
+                    <LanguageMenu />
+                    <ThemeMenu labels={{ theme: t('Theme'), light: t('Light'), dark: t('Dark'), system: t('System') }} />
                     {panel.account && <UserMenu account={panel.account} />}
                 </header>
 

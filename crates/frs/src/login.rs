@@ -77,6 +77,7 @@ pub async fn show_login(panel: Inject<Panel>, request: Request) -> laravel::Resu
             panel => json!({
                 "brandName": panel.brand_name(),
                 "primaryColor": panel.primary_color(),
+                "language": panel.language(&panel.locale_for(&request)),
             }),
             loginUrl => panel.url(&["login"]),
         },
@@ -170,6 +171,7 @@ pub async fn update_profile<U: Authenticatable + Serialize + Send + Sync + 'stat
     let id = serde_json::to_value(user.auth_id())?;
     let key = record::key_value(&id).or_abort(404)?;
     let table = panel.user_table().to_owned();
+    let locale = panel.locale_for(&request);
     let input: Map<String, Value> = request.parse()?;
 
     Rules::new()
@@ -200,10 +202,16 @@ pub async fn update_profile<U: Authenticatable + Serialize + Send + Sync + 'stat
             .and_then(Value::as_str)
             .unwrap_or_default();
         if !auth.check_password(&Password::from(current.to_owned())).await? {
-            invalid.add("current_password", "The current password is incorrect.");
+            invalid.add(
+                "current_password",
+                panel.translate(&locale, "The current password is incorrect.", &[]),
+            );
         }
         if input.get("password_confirmation").and_then(Value::as_str) != Some(new_password) {
-            invalid.add("password", "The password confirmation does not match.");
+            invalid.add(
+                "password",
+                panel.translate(&locale, "The password confirmation does not match.", &[]),
+            );
         }
         if !invalid.is_empty() {
             return Err(invalid.into());
@@ -219,6 +227,9 @@ pub async fn update_profile<U: Authenticatable + Serialize + Send + Sync + 'stat
         auth.update_password(&Password::from(new_password.to_owned())).await?;
     }
 
-    inertia::flash("frs", json!({ "type": "success", "message": "Profile saved." }))?;
+    inertia::flash(
+        "frs",
+        json!({ "type": "success", "message": panel.translate(&locale, "Profile saved.", &[]) }),
+    )?;
     Ok(Redirect::to(panel.url(&["profile"])))
 }

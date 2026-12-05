@@ -96,6 +96,26 @@ fn deny(allowed: bool) -> laravel::Result<()> {
     if allowed { Ok(()) } else { Err(laravel::abort(403)) }
 }
 
+/// `POST /{panel}/locale` with `locale`: show the panel in that language from now on.
+pub async fn switch_locale(panel: Inject<Panel>, request: Request) -> laravel::Result<Redirect> {
+    let input: Map<String, Value> = request.parse()?;
+    if let Some(locale) = input.get("locale").and_then(Value::as_str)
+        && panel.supports(locale)
+        && let Ok(session) = request.session()
+    {
+        session.put(crate::panel::LOCALE, locale);
+    }
+    Ok(Redirect::back())
+}
+
+/// `message` in the viewer's language, with `:label` filled by a translated label.
+fn say(panel: &Panel, viewer: &Viewer, message: &str, label: &str, count: Option<u64>) -> String {
+    let locale = viewer.locale();
+    let label = panel.translate(locale, label, &[]);
+    let count = count.map(|count| count.to_string()).unwrap_or_default();
+    panel.translate(locale, message, &[("label", &label), ("count", &count)])
+}
+
 fn notify(message: impl Into<String>) -> laravel::Result<()> {
     inertia::flash("frs", json!({ "type": "success", "message": message.into() }))
 }
@@ -199,12 +219,12 @@ pub async fn index(
                     filters.push(json!({
                         "name": query::TRASHED,
                         "column": "deleted_at",
-                        "label": "Trashed records",
+                        "label": panel.translate(viewer.locale(), "Trashed records", &[]),
                         "type": "select",
-                        "placeholder": "Without trashed records",
+                        "placeholder": panel.translate(viewer.locale(), "Without trashed records", &[]),
                         "options": [
-                            { "value": "with", "label": "With trashed records" },
-                            { "value": "only", "label": "Only trashed records" },
+                            { "value": "with", "label": panel.translate(viewer.locale(), "With trashed records", &[]) },
+                            { "value": "only", "label": panel.translate(viewer.locale(), "Only trashed records", &[]) },
                         ],
                     }));
                 }
@@ -287,7 +307,7 @@ pub async fn store(panel: Inject<Panel>, Params(slug): Params<String>, request: 
         resource.after_create(&created.0, &viewer).await?;
     }
 
-    notify(format!("{} created.", resource.model_label()))?;
+    notify(say(&panel, &viewer, ":label created.", &resource.model_label(), None))?;
     Ok(Redirect::to(panel.url(&[&slug])))
 }
 
@@ -493,7 +513,7 @@ pub async fn update(
     let saved = find_record(resource.as_ref(), &id).await?;
     resource.after_save(&saved.0, &viewer).await?;
 
-    notify(format!("{} saved.", resource.model_label()))?;
+    notify(say(&panel, &viewer, ":label saved.", &resource.model_label(), None))?;
     Ok(Redirect::to(panel.url(&[&slug])))
 }
 
@@ -519,11 +539,19 @@ impl Removal {
         }
     }
 
-    fn past_tense(self) -> &'static str {
+    fn single_message(self) -> &'static str {
         match self {
-            Self::Delete => "deleted",
-            Self::Restore => "restored",
-            Self::ForceDelete => "deleted for good",
+            Self::Delete => ":label deleted.",
+            Self::Restore => ":label restored.",
+            Self::ForceDelete => ":label deleted for good.",
+        }
+    }
+
+    fn bulk_message(self) -> &'static str {
+        match self {
+            Self::Delete => "Deleted :count :label.",
+            Self::Restore => "Restored :count :label.",
+            Self::ForceDelete => "Deleted :count :label for good.",
         }
     }
 
@@ -586,7 +614,13 @@ async fn remove_one(
         .apply(resource.as_ref(), &viewer, std::slice::from_ref(&record))
         .await?;
 
-    notify(format!("{} {}.", resource.model_label(), removal.past_tense()))?;
+    notify(say(
+        panel,
+        &viewer,
+        removal.single_message(),
+        &resource.model_label(),
+        None,
+    ))?;
     Ok(match removal {
         Removal::Restore => Redirect::back(),
         _ => Redirect::to(panel.url(&[slug])),
@@ -621,25 +655,21 @@ async fn remove_many(panel: &Panel, slug: &str, request: &Request, removal: Remo
         .collect();
     let count = removal.apply(resource.as_ref(), &viewer, &allowed).await?;
 
-    let verb = removal.past_tense();
-    let mut message = format!(
-        "{} {count} {}.",
-        headline_case(verb),
-        resource.plural_model_label().to_lowercase()
-    );
-    if count == 1 {
-        message = format!("{} 1 {}.", headline_case(verb), resource.model_label().to_lowercase());
-    }
-    notify(message)?;
+    let label = if count == 1 {
+        resource.model_label()
+    } else {
+        resource.plural_model_label()
+    };
+    let locale = viewer.locale();
+    let label = panel.translate(locale, &label, &[]);
+    let label = if locale == "en" { label.to_lowercase() } else { label };
+    let count_text = count.to_string();
+    notify(panel.translate(
+        locale,
+        removal.bulk_message(),
+        &[("count", &count_text), ("label", &label)],
+    ))?;
     Ok(Redirect::to(panel.url(&[slug])))
-}
-
-fn headline_case(text: &str) -> String {
-    let mut characters = text.chars();
-    characters
-        .next()
-        .map(|first| first.to_uppercase().chain(characters).collect())
-        .unwrap_or_default()
 }
 
 /// `DELETE /{panel}/{resource}/{record}`: trash the record with soft deletes, else delete it.
@@ -707,6 +737,7 @@ pub async fn run_action(
 ) -> laravel::Result<Redirect> {
     let resource = find(&panel, &slug)?;
     let viewer = panel.viewer(&request).await?;
+    let locale = viewer.locale().to_owned();
     let scope = match scope.as_str() {
         "record" => ActionScope::Record,
         "bulk" => ActionScope::Bulk,
@@ -757,7 +788,7 @@ pub async fn run_action(
         )
         .await?;
 
-    notify(action.success_message())?;
+    notify(panel.translate(&locale, &action.success_message(), &[]))?;
     Ok(Redirect::back())
 }
 

@@ -9,4 +9,5 @@ export { Layout } from './components/Layout';
 export { Icon } from './components/Icon';
 export { ThemeMenu, useTheme, applyTheme, type ThemeMode } from './components/ThemeMenu';
 export { Chart } from './components/Chart';
+export { Emphasis, translate, useLanguage, useT, type Translate } from './components/i18n';
 export type * from './types';

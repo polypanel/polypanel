@@ -38,6 +38,7 @@ impl UserLoader {
                     user: Some(Arc::new(user) as Erased),
                     name: text("name"),
                     email: text("email"),
+                    locale: String::new(),
                 })
             })
         }))
@@ -61,6 +62,7 @@ pub struct Viewer {
     user: Option<Erased>,
     name: Option<String>,
     email: Option<String>,
+    pub(crate) locale: String,
 }
 
 impl Viewer {
@@ -77,6 +79,11 @@ impl Viewer {
     /// The user's `name` field, shown in the panel's user menu.
     pub fn name(&self) -> Option<&str> {
         self.name.as_deref()
+    }
+
+    /// The language the panel is shown in for this viewer, such as `en` or `ar`.
+    pub fn locale(&self) -> &str {
+        if self.locale.is_empty() { "en" } else { &self.locale }
     }
 
     /// The user's `email` field, shown in the panel's user menu.

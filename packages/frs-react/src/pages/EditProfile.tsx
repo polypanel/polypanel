@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 
 import { Button } from '../components/Button';
 import { inputClasses } from '../components/fields';
+import { useT } from '../components/i18n';
 import { Layout } from '../components/Layout';
 import type { PanelProps } from '../types';
 
@@ -21,6 +22,7 @@ type ProfileForm = {
 };
 
 export default function EditProfile({ panel, profile, profileUrl }: Props) {
+    const t = useT();
     const form = useForm<ProfileForm>({
         name: profile.name ?? '',
         email: profile.email ?? '',
@@ -40,7 +42,7 @@ export default function EditProfile({ panel, profile, profileUrl }: Props) {
     const field = (name: keyof ProfileForm, label: string, type = 'text', autoComplete?: string) => (
         <div>
             <label htmlFor={name} className="mb-2 block text-sm font-medium text-gray-950">
-                {label}
+                {t(label)}
             </label>
             <input
                 id={name}
@@ -56,12 +58,12 @@ export default function EditProfile({ panel, profile, profileUrl }: Props) {
     );
 
     return (
-        <Layout panel={panel} title="Profile" breadcrumbs={[{ label: 'Profile' }]}>
+        <Layout panel={panel} title={t('Profile')} breadcrumbs={[{ label: t('Profile') }]}>
             <form onSubmit={submit} className="max-w-2xl space-y-6">
                 <section className="rounded-xl bg-surface shadow-sm ring-1 ring-gray-950/5">
                     <header className="border-b border-gray-200 px-6 py-4">
-                        <h2 className="text-base font-semibold">Profile</h2>
-                        <p className="mt-1 text-sm text-gray-500">Your name and the email address you sign in with.</p>
+                        <h2 className="text-base font-semibold">{t('Profile')}</h2>
+                        <p className="mt-1 text-sm text-gray-500">{t('Your name and the email address you sign in with.')}</p>
                     </header>
                     <div className="grid gap-6 p-6 sm:grid-cols-2">
                         {field('name', 'Name', 'text', 'name')}
@@ -70,8 +72,8 @@ export default function EditProfile({ panel, profile, profileUrl }: Props) {
                 </section>
                 <section className="rounded-xl bg-surface shadow-sm ring-1 ring-gray-950/5">
                     <header className="border-b border-gray-200 px-6 py-4">
-                        <h2 className="text-base font-semibold">Password</h2>
-                        <p className="mt-1 text-sm text-gray-500">Leave these blank to keep your current password.</p>
+                        <h2 className="text-base font-semibold">{t('Password')}</h2>
+                        <p className="mt-1 text-sm text-gray-500">{t('Leave these blank to keep your current password.')}</p>
                     </header>
                     <div className="grid gap-6 p-6 sm:grid-cols-2">
                         <div className="sm:col-span-2">{field('current_password', 'Current password', 'password', 'current-password')}</div>
@@ -80,7 +82,7 @@ export default function EditProfile({ panel, profile, profileUrl }: Props) {
                     </div>
                 </section>
                 <Button type="submit" disabled={form.processing}>
-                    {form.processing ? 'Saving…' : 'Save changes'}
+                    {form.processing ? t('Saving…') : t('Save changes')}
                 </Button>
             </form>
         </Layout>

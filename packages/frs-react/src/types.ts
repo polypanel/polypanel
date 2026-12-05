@@ -11,7 +11,17 @@ export type NavigationItem = {
     newTab?: boolean;
 };
 
+export type Language = {
+    locale: string;
+    direction: 'ltr' | 'rtl';
+    /** The languages to switch to, when there's more than one. */
+    locales: { code: string; label: string }[];
+    localeUrl: string;
+    translations: Record<string, string>;
+};
+
 export type PanelProps = {
+    language?: Language;
     id: string;
     brandName: string;
     primaryColor: string;

@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 
+import { useT } from './i18n';
 import { Icon } from './Icon';
 
 type Result = {
@@ -12,6 +13,7 @@ type Result = {
 
 /** The top bar's search across every resource's globally searchable attributes. */
 export function GlobalSearch({ url }: { url: string }) {
+    const t = useT();
     const [query, setQuery] = useState('');
     const [results, setResults] = useState<Result[] | null>(null);
     const [active, setActive] = useState(0);
@@ -82,13 +84,13 @@ export function GlobalSearch({ url }: { url: string }) {
 
     return (
         <div className="relative w-full max-w-md">
-            <Icon name="magnifying-glass" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-gray-400" />
+            <Icon name="magnifying-glass" className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-gray-400" />
             <input
                 ref={input}
                 type="search"
                 value={query}
-                placeholder="Search"
-                aria-label="Global search"
+                placeholder={t('Search')}
+                aria-label={t('Global search')}
                 role="combobox"
                 aria-expanded={open && results !== null}
                 aria-controls="frs-global-search"
@@ -99,19 +101,19 @@ export function GlobalSearch({ url }: { url: string }) {
                 onFocus={() => setOpen(true)}
                 onBlur={() => setTimeout(() => setOpen(false), 150)}
                 onKeyDown={onKeyDown}
-                className="block w-full rounded-lg border-0 bg-gray-50 py-2 pr-12 pl-9 text-sm text-gray-950 ring-1 ring-gray-200 ring-inset placeholder:text-gray-400 focus:bg-surface focus:outline-none focus:ring-2 focus:ring-(--frs-primary-600)"
+                className="block w-full rounded-lg border-0 bg-gray-50 py-2 pe-12 ps-9 text-sm text-gray-950 ring-1 ring-gray-200 ring-inset placeholder:text-gray-400 focus:bg-surface focus:outline-none focus:ring-2 focus:ring-(--frs-primary-600)"
             />
-            {!query && <kbd className="pointer-events-none absolute top-1/2 right-3 hidden -translate-y-1/2 rounded border border-gray-200 px-1.5 text-[11px] font-medium text-gray-400 sm:block">/</kbd>}
+            {!query && <kbd className="pointer-events-none absolute top-1/2 end-3 hidden -translate-y-1/2 rounded border border-gray-200 px-1.5 text-[11px] font-medium text-gray-400 sm:block">/</kbd>}
             {open && results !== null && (
                 <div id="frs-global-search" role="listbox" className="absolute inset-x-0 top-full z-50 mt-2 max-h-[28rem] overflow-y-auto rounded-xl bg-surface p-2 shadow-lg ring-1 ring-gray-950/10">
                     {results.length === 0 ? (
-                        <p className="px-3 py-6 text-center text-sm text-gray-500">No results for “{query.trim()}”.</p>
+                        <p className="px-3 py-6 text-center text-sm text-gray-500">{t('No results for “:query”.', { query: query.trim() })}</p>
                     ) : (
                         results.map((group) => (
                             <div key={group.url} className="py-1">
                                 <p className="flex items-center gap-2 px-3 py-1.5 text-xs font-semibold tracking-wide text-gray-500 uppercase">
                                     <Icon name={group.icon} className="size-4" />
-                                    {group.label}
+                                    {t(group.label)}
                                 </p>
                                 {group.items.map((item) => {
                                     position += 1;
@@ -125,7 +127,7 @@ export function GlobalSearch({ url }: { url: string }) {
                                             onMouseEnter={() => setActive(index)}
                                             onMouseDown={(event) => event.preventDefault()}
                                             onClick={() => go(item.url)}
-                                            className={`block w-full rounded-lg px-3 py-2 text-left ${index === active ? 'bg-gray-50' : ''}`}
+                                            className={`block w-full rounded-lg px-3 py-2 text-start ${index === active ? 'bg-gray-50' : ''}`}
                                         >
                                             <span className="block text-sm font-medium text-gray-950">{item.title}</span>
                                             {item.details.length > 0 && (

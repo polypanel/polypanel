@@ -2,6 +2,7 @@ import { type ReactNode, useState } from 'react';
 
 import type { Field, LayoutKind } from '../types';
 import { hasError } from './fields';
+import { useT } from './i18n';
 import { Icon } from './Icon';
 
 const spans: Record<number, string> = { 1: 'sm:col-span-1', 2: 'sm:col-span-2', 3: 'sm:col-span-3', 4: 'sm:col-span-4' };
@@ -73,6 +74,7 @@ export function Components({ fields, columns, card = false, errors, render }: Co
 }
 
 function Layout({ field, errors, render }: { field: Field; errors: Record<string, string | undefined>; render: (field: Field) => ReactNode }) {
+    const t = useT();
     const [collapsed, setCollapsed] = useState(field.collapsed);
     const [active, setActive] = useState(0);
     const children = field.schema ?? [];
@@ -85,12 +87,12 @@ function Layout({ field, errors, render }: { field: Field; errors: Record<string
                 <section className="rounded-xl bg-surface shadow-sm ring-1 ring-gray-950/5">
                     <header className={`flex items-start justify-between gap-4 px-6 py-4 ${collapsed ? '' : 'border-b border-gray-200'}`}>
                         <div>
-                            <h2 className="text-base font-semibold text-gray-950">{field.label}</h2>
-                            {field.description && <p className="mt-1 text-sm text-gray-500">{field.description}</p>}
+                            <h2 className="text-base font-semibold text-gray-950">{t(field.label ?? '')}</h2>
+                            {field.description && <p className="mt-1 text-sm text-gray-500">{t(field.description)}</p>}
                         </div>
                         {field.collapsible && (
                             <button type="button" onClick={() => setCollapsed(!collapsed)} className="rounded-lg p-1 text-gray-400 hover:bg-gray-100" aria-expanded={!collapsed}>
-                                <span className="sr-only">{collapsed ? 'Expand' : 'Collapse'}</span>
+                                <span className="sr-only">{collapsed ? t('Expand') : t('Collapse')}</span>
                                 <Icon name={collapsed ? 'chevron-down' : 'chevron-up'} className="size-5" />
                             </button>
                         )}
@@ -101,14 +103,14 @@ function Layout({ field, errors, render }: { field: Field; errors: Record<string
         case 'fieldset':
             return (
                 <fieldset className="rounded-xl border border-gray-200 p-6">
-                    <legend className="px-2 text-sm font-medium text-gray-950">{field.label}</legend>
+                    <legend className="px-2 text-sm font-medium text-gray-950">{t(field.label ?? '')}</legend>
                     {inner}
                 </fieldset>
             );
         case 'tabs':
             return (
                 <div className="rounded-xl bg-surface shadow-sm ring-1 ring-gray-950/5">
-                    <nav className="flex gap-1 overflow-x-auto border-b border-gray-200 px-4" role="tablist" aria-label={field.label}>
+                    <nav className="flex gap-1 overflow-x-auto border-b border-gray-200 px-4" role="tablist" aria-label={t(field.label ?? '')}>
                         {children.map((tab, index) => {
                             const invalid = leafNames(tab).some((name) => hasError(errors, name));
                             return (
@@ -122,8 +124,8 @@ function Layout({ field, errors, render }: { field: Field; errors: Record<string
                                         index === active ? 'border-(--frs-primary-600) text-(--frs-primary-600)' : 'border-transparent text-gray-500 hover:text-gray-700'
                                     }`}
                                 >
-                                    {tab.label}
-                                    {invalid && <span className="size-2 rounded-full bg-rose-500" aria-label="Has errors" />}
+                                    {t(tab.label ?? "")}
+                                    {invalid && <span className="size-2 rounded-full bg-rose-500" aria-label={t('Has errors')} />}
                                 </button>
                             );
                         })}

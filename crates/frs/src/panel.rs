@@ -8,10 +8,14 @@ use laravel::auth::Authenticatable;
 use laravel::prelude::Request;
 
 use crate::auth::{UserLoader, Viewer};
+use crate::i18n::{self, Translations};
 use crate::login::{self, Routes};
 use crate::pages::{CustomPage, NavigationItem};
 use crate::resource::Resource;
 use crate::widgets::Widget;
+
+/// The session key holding the language chosen in the language menu.
+pub(crate) const LOCALE: &str = "frs.locale";
 
 /// The panel's configuration, shared by every request through `Inject<Panel>`.
 #[derive(Clone)]
@@ -34,6 +38,9 @@ struct PanelInner {
     navigation_items: Vec<NavigationItem>,
     navigation_groups: Vec<String>,
     widgets: Vec<Widget>,
+    locale: String,
+    locales: Vec<String>,
+    translations: Translations,
 }
 
 /// Builds a [`Panel`]. Start with [`Panel::make`].
@@ -60,6 +67,9 @@ impl Panel {
                 navigation_items: Vec::new(),
                 navigation_groups: Vec::new(),
                 widgets: Vec::new(),
+                locale: "en".into(),
+                locales: Vec::new(),
+                translations: Translations::default(),
             },
         }
     }
@@ -130,10 +140,51 @@ impl Panel {
 
     /// The user viewing the panel, read with the type given to [`PanelBuilder::user`].
     pub async fn viewer(&self, request: &Request) -> laravel::Result<Viewer> {
-        match &self.inner.user {
-            Some(loader) => loader.load(request).await,
-            None => Ok(Viewer::default()),
-        }
+        let mut viewer = match &self.inner.user {
+            Some(loader) => loader.load(request).await?,
+            None => Viewer::default(),
+        };
+        viewer.locale = self.locale_for(request);
+        Ok(viewer)
+    }
+
+    /// The language chosen in the language menu, else the panel's default.
+    pub(crate) fn locale_for(&self, request: &Request) -> String {
+        request
+            .session()
+            .ok()
+            .and_then(|session| session.get::<String>(LOCALE))
+            .filter(|locale| self.supports(locale))
+            .unwrap_or_else(|| self.inner.locale.clone())
+    }
+
+    pub(crate) fn supports(&self, locale: &str) -> bool {
+        locale == self.inner.locale || self.inner.locales.iter().any(|known| known == locale)
+    }
+
+    /// `text` in `locale`, from FRS's translations and the app's, with `:name` placeholders
+    /// filled from `params`.
+    pub fn translate(&self, locale: &str, text: &str, params: &[(&str, &str)]) -> String {
+        self.inner.translations.get(locale, text, params)
+    }
+
+    /// The `locale`, `direction`, language menu, and translations every page receives.
+    pub(crate) fn language(&self, locale: &str) -> Value {
+        let mut locales: Vec<&String> = std::iter::once(&self.inner.locale)
+            .chain(self.inner.locales.iter())
+            .collect();
+        locales.dedup();
+        json!({
+            "locale": locale,
+            "direction": if i18n::is_rtl(locale) { "rtl" } else { "ltr" },
+            "locales": if locales.len() > 1 {
+                locales.iter().map(|code| json!({ "code": code, "label": i18n::native_name(code) })).collect::<Vec<_>>()
+            } else {
+                Vec::new()
+            },
+            "localeUrl": self.url(&["locale"]),
+            "translations": self.inner.translations.all(locale),
+        })
     }
 
     /// The props every panel page receives: branding, and navigation to the resources `viewer`
@@ -211,7 +262,9 @@ impl Panel {
             })
             .collect();
 
+        let language = self.language(viewer.locale());
         json!({
+            "language": language,
             "id": self.inner.id,
             "brandName": self.inner.brand_name,
             "primaryColor": self.inner.primary_color,
@@ -297,6 +350,36 @@ impl PanelBuilder {
     #[must_use]
     pub fn resource(mut self, resource: impl Resource) -> Self {
         self.inner.resources.push(Arc::new(resource));
+        self
+    }
+
+    /// The panel's language, such as `en` (the default) or `ar`.
+    #[must_use]
+    pub fn locale(mut self, locale: impl Into<String>) -> Self {
+        self.inner.locale = locale.into();
+        self
+    }
+
+    /// The languages users may switch to from the language menu, as `["en", "ar"]`. FRS ships
+    /// Arabic; add others, and your own labels, with [`translations`](Self::translations).
+    #[must_use]
+    pub fn locales<L: Into<String>>(mut self, locales: impl IntoIterator<Item = L>) -> Self {
+        self.inner.locales = locales.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// Translations into `locale`, keyed by the English text, for your resources' labels or to
+    /// change FRS's own: `.translations("ar", [("Products", "المنتجات")])`.
+    #[must_use]
+    pub fn translations<K: Into<String>, V: Into<String>>(
+        mut self,
+        locale: impl Into<String>,
+        pairs: impl IntoIterator<Item = (K, V)>,
+    ) -> Self {
+        self.inner.translations.add(
+            locale.into(),
+            pairs.into_iter().map(|(key, value)| (key.into(), value.into())),
+        );
         self
     }
 

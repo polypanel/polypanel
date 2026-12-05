@@ -4,6 +4,7 @@ import { type FormEvent, type ReactNode } from 'react';
 import type { FormSchema, RecordData } from '../types';
 import { Button, ButtonLink } from './Button';
 import { FieldInput } from './fields';
+import { useT } from './i18n';
 import { Components } from './Schema';
 
 /** Flat on purpose: a recursive value type is too deep for `useForm` to infer. */
@@ -21,6 +22,7 @@ type Props = {
 };
 
 export function RecordForm({ schema, record, action, method, submitLabel, cancelUrl, extraActions }: Props) {
+    const t = useT();
     const form = useForm<Record<string, FormValue>>(record as Record<string, FormValue>);
 
     const errors = form.errors as Record<string, string | undefined>;
@@ -49,11 +51,11 @@ export function RecordForm({ schema, record, action, method, submitLabel, cancel
             />
             <div className="flex flex-wrap items-center gap-3">
                 <Button type="submit" disabled={form.processing}>
-                    {form.processing ? 'Saving…' : submitLabel}
+                    {form.processing ? t('Saving…') : submitLabel}
                 </Button>
                 {extraActions}
                 <ButtonLink href={cancelUrl} variant="secondary">
-                    Cancel
+                    {t('Cancel')}
                 </ButtonLink>
             </div>
         </form>

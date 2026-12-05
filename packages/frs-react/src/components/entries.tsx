@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { Column, Field, RecordData } from '../types';
 import { Markdown } from './fields';
 import { CellValue, get } from './format';
+import { useT } from './i18n';
 import { Icon } from './Icon';
 
 function isEmpty(value: unknown): boolean {
@@ -16,14 +17,15 @@ function optionLabel(field: Field, value: unknown): string {
 
 /** One infolist entry: its label, then its formatted value. */
 export function Entry({ field, record }: { field: Field; record: RecordData }) {
+    const t = useT();
     const value = get(record, field.name);
     return (
         <div>
-            <dt className="text-sm font-medium text-gray-500">{field.label}</dt>
+            <dt className="text-sm font-medium text-gray-500">{t(field.label ?? '')}</dt>
             <dd className="mt-1.5 text-sm text-gray-950">
                 <EntryValue field={field} value={value} />
             </dd>
-            {field.helperText && <p className="mt-1 text-xs text-gray-500">{field.helperText}</p>}
+            {field.helperText && <p className="mt-1 text-xs text-gray-500">{t(field.helperText)}</p>}
         </div>
     );
 }
@@ -103,6 +105,7 @@ function EntryValue({ field, value }: { field: Field; value: unknown }) {
 }
 
 function CopyButton({ text }: { text: string }) {
+    const t = useT();
     const [copied, setCopied] = useState(false);
     return (
         <button
@@ -113,9 +116,9 @@ function CopyButton({ text }: { text: string }) {
                 setTimeout(() => setCopied(false), 1500);
             }}
             className="rounded p-0.5 text-gray-400 hover:text-gray-700"
-            title={copied ? 'Copied' : 'Copy'}
+            title={copied ? t('Copied') : t('Copy')}
         >
-            <span className="sr-only">{copied ? 'Copied' : 'Copy'}</span>
+            <span className="sr-only">{copied ? t('Copied') : t('Copy')}</span>
             <Icon name={copied ? 'check-circle' : 'clipboard'} className="size-4" />
         </button>
     );

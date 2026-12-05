@@ -227,6 +227,32 @@ choice in the browser. To avoid a flash of the light theme, add this to your HTM
 </script>
 ```
 
+## Localization and right-to-left layouts
+
+FRS ships English and Arabic. Pick the panel's default language and the ones users can switch to,
+and add translations for your own labels:
+
+```rust
+Panel::make()
+    .locale("en")
+    .locales(["en", "ar"])
+    .translations("ar", [("Products", "المنتجات"), ("Price", "السعر")])
+```
+
+With more than one locale the top bar shows a language menu, which stores the choice in the
+session. FRS translates its own interface, plus the resource labels, field labels, columns, and
+navigation groups it finds in a panel's translations. Arabic, Hebrew, Persian and Urdu pages are
+laid out right to left: FRS sets `<html lang dir>`, and every component uses logical
+(start/end) spacing, so nothing needs mirroring by hand.
+
+In your own pages, `useT()` from `@frs/react` translates a string with the panel's translations,
+replacing `:name` placeholders:
+
+```tsx
+const t = useT();
+t('Showing :count products', { count: 5 });
+```
+
 ## Repository layout
 
 ```
@@ -256,7 +282,7 @@ npm run types:check --workspace demo
 
 The demo's HTTP tests (`demo/tests/admin.rs`) cover the dashboard, searching, sorting, filtering,
 validation, creating, editing, deleting, bulk deleting, view pages, actions, policies, hooks,
-login, soft deletes, dashboard widgets, global search, table extras, and custom pages.
+login, soft deletes, dashboard widgets, global search, table extras, custom pages, and Arabic localization.
 
 ## Roadmap
 

@@ -19,7 +19,7 @@ type Props = { variant?: Variant; icon?: string; children: ReactNode };
 export function Button({ variant = 'primary', icon, children, className = '', ...props }: Props & ButtonHTMLAttributes<HTMLButtonElement>) {
     return (
         <button type="button" {...props} className={`${base} ${variants[variant]} ${className}`}>
-            {icon && <Icon name={icon} className="-ml-0.5 size-4" />}
+            {icon && <Icon name={icon} className="-ms-0.5 size-4" />}
             {children}
         </button>
     );
@@ -28,7 +28,7 @@ export function Button({ variant = 'primary', icon, children, className = '', ..
 export function ButtonLink({ variant = 'primary', icon, children, href }: Props & { href: string }) {
     return (
         <Link href={href} className={`${base} ${variants[variant]}`}>
-            {icon && <Icon name={icon} className="-ml-0.5 size-4" />}
+            {icon && <Icon name={icon} className="-ms-0.5 size-4" />}
             {children}
         </Link>
     );
@@ -38,7 +38,7 @@ export function ButtonLink({ variant = 'primary', icon, children, href }: Props 
 export function ButtonAnchor({ variant = 'primary', icon, children, href }: Props & { href: string }) {
     return (
         <a href={href} className={`${base} ${variants[variant]}`}>
-            {icon && <Icon name={icon} className="-ml-0.5 size-4" />}
+            {icon && <Icon name={icon} className="-ms-0.5 size-4" />}
             {children}
         </a>
     );

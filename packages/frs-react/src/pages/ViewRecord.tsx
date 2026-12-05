@@ -5,6 +5,7 @@ import { ActionButton } from '../components/actions';
 import { Button, ButtonLink } from '../components/Button';
 import { Entry } from '../components/entries';
 import { Icon } from '../components/Icon';
+import { Emphasis, useLanguage, useT } from '../components/i18n';
 import { Layout } from '../components/Layout';
 import { ConfirmModal } from '../components/Modal';
 import { Components } from '../components/Schema';
@@ -24,13 +25,17 @@ type Props = {
 export default function ViewRecord({ panel, resource, infolist, record, recordTitle, recordUrl, actions, hiddenActions }: Props) {
     const [confirming, setConfirming] = useState(false);
     const [deleting, setDeleting] = useState(false);
-    const name = recordTitle ?? `${resource.label} #${String(record[resource.primaryKey])}`;
+    const t = useT();
+    const { locale } = useLanguage();
+    const label = t(resource.label);
+    const lower = (text: string) => (locale === 'en' ? text.toLowerCase() : text);
+    const name = recordTitle ?? `${label} #${String(record[resource.primaryKey])}`;
 
     return (
         <Layout
             panel={panel}
             title={name}
-            breadcrumbs={[{ label: resource.pluralLabel, url: resource.url }, { label: name }, { label: 'View' }]}
+            breadcrumbs={[{ label: t(resource.pluralLabel), url: resource.url }, { label: name }, { label: t('View') }]}
             actions={
                 <>
                     {actions
@@ -40,22 +45,22 @@ export default function ViewRecord({ panel, resource, infolist, record, recordTi
                         ))}
                     {resource.canRestore && (
                         <Button variant="secondary" icon="arrow-uturn-left" onClick={() => router.post(`${recordUrl}/restore`, {}, { preserveScroll: true })}>
-                            Restore
+                            {t('Restore')}
                         </Button>
                     )}
                     {resource.canForceDelete && (
                         <Button variant="danger" icon="trash" onClick={() => setConfirming(true)}>
-                            Force delete
+                            {t('Force delete')}
                         </Button>
                     )}
                     {resource.canEdit && (
                         <ButtonLink href={`${recordUrl}/edit`} icon="pencil-square">
-                            Edit
+                            {t('Edit')}
                         </ButtonLink>
                     )}
                     {resource.canDelete && (
                         <Button variant="danger" icon="trash" onClick={() => setConfirming(true)}>
-                            Delete
+                            {t('Delete')}
                         </Button>
                     )}
                 </>
@@ -64,15 +69,15 @@ export default function ViewRecord({ panel, resource, infolist, record, recordTi
             {resource.trashed && (
                 <div className="flex items-center gap-2 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800 ring-1 ring-amber-600/20">
                     <Icon name="exclamation-triangle" className="size-5" />
-                    This {resource.label.toLowerCase()} is in the trash.
+                    {t('This :label is in the trash.', { label: lower(label) })}
                 </div>
             )}
             <Components fields={infolist.fields} columns={infolist.columns} card errors={{}} render={(field) => <Entry field={field} record={record} />} />
 
             {confirming && (
                 <ConfirmModal
-                    title={`Delete ${resource.label.toLowerCase()}`}
-                    confirmLabel="Delete"
+                    title={t(resource.trashed ? 'Force delete :label' : 'Delete :label', { label: lower(label) })}
+                    confirmLabel={resource.trashed ? t('Force delete') : t('Delete')}
                     processing={deleting}
                     onCancel={() => setConfirming(false)}
                     onConfirm={() => {
@@ -81,13 +86,9 @@ export default function ViewRecord({ panel, resource, infolist, record, recordTi
                     }}
                 >
                     {resource.softDeletes && !resource.trashed ? (
-                        <>
-                            <strong>{name}</strong> will move to the trash, where you can restore it.
-                        </>
+                        <Emphasis text={t(':name will move to the trash, where you can restore it.')} name={name} />
                     ) : (
-                        <>
-                            Are you sure you want to delete <strong>{name}</strong> for good? This can't be undone.
-                        </>
+                        <Emphasis text={t(resource.softDeletes ? "Are you sure you want to delete :name for good? This can't be undone." : "Are you sure you want to delete :name? This can't be undone.")} name={name} />
                     )}
                 </ConfirmModal>
             )}

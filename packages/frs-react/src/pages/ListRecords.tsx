@@ -5,6 +5,7 @@ import { ActionButton, ActionGroup } from '../components/actions';
 import { Button, ButtonAnchor, ButtonLink } from '../components/Button';
 import { CellValue, get } from '../components/format';
 import { Icon } from '../components/Icon';
+import { Emphasis, type Translate, useLanguage, useT } from '../components/i18n';
 import { Layout } from '../components/Layout';
 import { ConfirmModal } from '../components/Modal';
 import type { Column, ListQuery, Paginator, PanelProps, RecordData, ResourceProps, TableSchema } from '../types';
@@ -23,6 +24,12 @@ type PendingDelete = { ids: unknown[]; label: string; force?: boolean } | null;
 type RowPermissions = { trashed: boolean; view: boolean; edit: boolean; delete: boolean; restore: boolean; forceDelete: boolean };
 
 export default function ListRecords({ panel, resource, table, records, summaries = {}, query }: Props) {
+    const t = useT();
+    const { locale } = useLanguage();
+    // English labels read better lowercased mid-sentence; other languages keep their case.
+    const lower = (text: string) => (locale === 'en' ? text.toLowerCase() : text);
+    const label = t(resource.label);
+    const pluralLabel = t(resource.pluralLabel);
     const [search, setSearch] = useState(query.search);
     const [selected, setSelected] = useState<unknown[]>([]);
     const [pendingDelete, setPendingDelete] = useState<PendingDelete>(null);
@@ -158,8 +165,8 @@ export default function ListRecords({ panel, resource, table, records, summaries
     return (
         <Layout
             panel={panel}
-            title={resource.pluralLabel}
-            breadcrumbs={[{ label: resource.pluralLabel, url: resource.url }, { label: 'List' }]}
+            title={pluralLabel}
+            breadcrumbs={[{ label: pluralLabel, url: resource.url }, { label: t('List') }]}
             actions={
                 <>
                     {table.headerActions.map((action) => (
@@ -167,12 +174,12 @@ export default function ListRecords({ panel, resource, table, records, summaries
                     ))}
                     {table.exportable && (
                         <ButtonAnchor variant="secondary" icon="arrow-down-tray" href={exportUrl()}>
-                            Export
+                            {t('Export')}
                         </ButtonAnchor>
                     )}
                     {resource.canCreate && (
                         <ButtonLink href={`${resource.url}/create`} icon="plus">
-                            New {resource.label.toLowerCase()}
+                            {t('New :label', { label: lower(label) })}
                         </ButtonLink>
                     )}
                 </>
@@ -194,16 +201,16 @@ export default function ListRecords({ panel, resource, table, records, summaries
                             ))}
                         {table.exportable && selected.length > 0 && (
                             <ButtonAnchor variant="secondary" icon="arrow-down-tray" href={exportUrl(selected)}>
-                                Export selected
+                                {t('Export selected')}
                             </ButtonAnchor>
                         )}
                         {showingTrashed && selected.length > 0 && (
                             <>
                                 <Button variant="secondary" icon="arrow-uturn-left" onClick={() => restore(selected)}>
-                                    Restore selected
+                                    {t('Restore selected')}
                                 </Button>
-                                <Button variant="danger" icon="trash" onClick={() => setPendingDelete({ ids: selected, label: `${selected.length} selected`, force: true })}>
-                                    Force delete selected
+                                <Button variant="danger" icon="trash" onClick={() => setPendingDelete({ ids: selected, label: t(':count selected', { count: selected.length }), force: true })}>
+                                    {t('Force delete selected')}
                                 </Button>
                             </>
                         )}
@@ -211,28 +218,28 @@ export default function ListRecords({ panel, resource, table, records, summaries
                             <Button
                                 variant="danger"
                                 icon="trash"
-                                onClick={() => setPendingDelete({ ids: selected, label: `${selected.length} selected` })}
+                                onClick={() => setPendingDelete({ ids: selected, label: t(':count selected', { count: selected.length }) })}
                             >
-                                Delete selected ({selected.length})
+                                {t('Delete selected (:count)', { count: selected.length })}
                             </Button>
                         )}
                     </div>
                     <div className="relative flex items-center gap-2">
                         {canReorder && (
                             <Button variant={reordering ? 'primary' : 'secondary'} icon="arrows-up-down" onClick={toggleReordering}>
-                                {reordering ? 'Done reordering' : 'Reorder'}
+                                {reordering ? t('Done reordering') : t('Reorder')}
                             </Button>
                         )}
                         {table.searchable && (
                             <label className="relative">
-                                <span className="sr-only">Search</span>
-                                <Icon name="magnifying-glass" className="pointer-events-none absolute top-2.5 left-3 size-4 text-gray-400" />
+                                <span className="sr-only">{t('Search')}</span>
+                                <Icon name="magnifying-glass" className="pointer-events-none absolute top-2.5 start-3 size-4 text-gray-400" />
                                 <input
                                     type="search"
                                     value={search}
                                     onChange={(event) => setSearch(event.target.value)}
-                                    placeholder="Search"
-                                    className="w-64 rounded-lg border-0 py-2 pr-3 pl-9 text-sm ring-1 ring-gray-300 ring-inset focus:ring-2 focus:ring-(--frs-primary-600)"
+                                    placeholder={t('Search')}
+                                    className="w-64 rounded-lg border-0 py-2 pe-3 ps-9 text-sm ring-1 ring-gray-300 ring-inset focus:ring-2 focus:ring-(--frs-primary-600)"
                                 />
                             </label>
                         )}
@@ -242,10 +249,10 @@ export default function ListRecords({ panel, resource, table, records, summaries
                                 onClick={() => setPanelOpen(panelOpen === 'filters' ? null : 'filters')}
                                 className="relative rounded-lg p-2 text-gray-500 hover:bg-gray-100"
                             >
-                                <span className="sr-only">Filters</span>
+                                <span className="sr-only">{t('Filters')}</span>
                                 <Icon name="funnel" />
                                 {activeFilters > 0 && (
-                                    <span className="absolute -top-1 -right-1 grid size-4 place-items-center rounded-full bg-(--frs-primary-600) text-[10px] font-bold text-white">
+                                    <span className="absolute -top-1 -end-1 grid size-4 place-items-center rounded-full bg-(--frs-primary-600) text-[10px] font-bold text-white">
                                         {activeFilters}
                                     </span>
                                 )}
@@ -257,38 +264,38 @@ export default function ListRecords({ panel, resource, table, records, summaries
                                 onClick={() => setPanelOpen(panelOpen === 'columns' ? null : 'columns')}
                                 className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
                             >
-                                <span className="sr-only">Columns</span>
+                                <span className="sr-only">{t('Columns')}</span>
                                 <Icon name="view-columns" />
                             </button>
                         )}
 
                         {panelOpen === 'filters' && (
-                            <div className="absolute top-full right-0 z-20 mt-2 w-72 space-y-4 rounded-xl bg-surface p-4 shadow-lg ring-1 ring-gray-950/5">
+                            <div className="absolute top-full end-0 z-20 mt-2 w-72 space-y-4 rounded-xl bg-surface p-4 shadow-lg ring-1 ring-gray-950/5">
                                 <div className="flex items-center justify-between">
-                                    <p className="text-sm font-semibold">Filters</p>
+                                    <p className="text-sm font-semibold">{t('Filters')}</p>
                                     <button type="button" onClick={() => visit({ filters: {} })} className="text-sm font-medium text-rose-600">
-                                        Reset
+                                        {t('Reset')}
                                     </button>
                                 </div>
                                 {table.filters.map((filter) => (
                                     <label key={filter.name} className="block">
-                                        <span className="text-sm font-medium text-gray-700">{filter.label}</span>
+                                        <span className="text-sm font-medium text-gray-700">{t(filter.label)}</span>
                                         <select
                                             value={query.filters[filter.name] ?? ''}
                                             onChange={(event) => setFilter(filter.name, event.target.value)}
                                             className="mt-1 block w-full rounded-lg border-0 px-3 py-2 text-sm ring-1 ring-gray-300 ring-inset focus:ring-2 focus:ring-(--frs-primary-600)"
                                         >
-                                            <option value="">{filter.type === 'select' ? (filter.placeholder ?? 'All') : 'All'}</option>
+                                            <option value="">{filter.type === 'select' && filter.placeholder ? t(filter.placeholder) : t('All')}</option>
                                             {filter.type === 'select' ? (
                                                 filter.options.map((option) => (
                                                     <option key={option.value} value={option.value}>
-                                                        {option.label}
+                                                        {t(option.label)}
                                                     </option>
                                                 ))
                                             ) : (
                                                 <>
-                                                    <option value="true">Yes</option>
-                                                    <option value="false">No</option>
+                                                    <option value="true">{t('Yes')}</option>
+                                                    <option value="false">{t('No')}</option>
                                                 </>
                                             )}
                                         </select>
@@ -298,7 +305,7 @@ export default function ListRecords({ panel, resource, table, records, summaries
                         )}
 
                         {panelOpen === 'columns' && (
-                            <div className="absolute top-full right-0 z-20 mt-2 w-56 space-y-2 rounded-xl bg-surface p-4 shadow-lg ring-1 ring-gray-950/5">
+                            <div className="absolute top-full end-0 z-20 mt-2 w-56 space-y-2 rounded-xl bg-surface p-4 shadow-lg ring-1 ring-gray-950/5">
                                 {table.columns
                                     .filter((column) => column.toggleable)
                                     .map((column) => (
@@ -315,7 +322,7 @@ export default function ListRecords({ panel, resource, table, records, summaries
                                                 }
                                                 className="rounded border-gray-300 text-(--frs-primary-600)"
                                             />
-                                            {column.label}
+                                            {t(column.label)}
                                         </label>
                                     ))}
                             </div>
@@ -329,14 +336,14 @@ export default function ListRecords({ panel, resource, table, records, summaries
                             <tr>
                                 {reordering && (
                                     <th className="w-10 px-4 py-3">
-                                        <span className="sr-only">Drag to reorder</span>
+                                        <span className="sr-only">{t('Drag to reorder')}</span>
                                     </th>
                                 )}
                                 {selectable && (
                                     <th className="w-10 px-4 py-3">
                                         <input
                                             type="checkbox"
-                                            aria-label="Select all"
+                                            aria-label={t('Select all')}
                                             checked={allSelected}
                                             onChange={() => setSelected(allSelected ? [] : pageIds)}
                                             className="rounded border-gray-300 text-(--frs-primary-600)"
@@ -344,22 +351,22 @@ export default function ListRecords({ panel, resource, table, records, summaries
                                     </th>
                                 )}
                                 {columns.map((column) => (
-                                    <th key={column.name} scope="col" className="px-4 py-3 text-left font-semibold whitespace-nowrap text-gray-950">
+                                    <th key={column.name} scope="col" className="px-4 py-3 text-start font-semibold whitespace-nowrap text-gray-950">
                                         {column.sortable ? (
                                             <button type="button" onClick={() => sortBy(column.name)} className="group inline-flex items-center gap-1">
-                                                {column.label}
+                                                {t(column.label)}
                                                 <Icon
                                                     name={query.sort === column.name ? (query.direction === 'asc' ? 'chevron-up' : 'chevron-down') : 'chevron-up-down'}
                                                     className={`size-4 ${query.sort === column.name ? 'text-gray-900' : 'text-gray-400 group-hover:text-gray-600'}`}
                                                 />
                                             </button>
                                         ) : (
-                                            column.label
+                                            t(column.label)
                                         )}
                                     </th>
                                 ))}
-                                <th className="sticky right-0 bg-gray-50 px-4 py-3">
-                                    <span className="sr-only">Actions</span>
+                                <th className="sticky end-0 bg-gray-50 px-4 py-3">
+                                    <span className="sr-only">{t('Actions')}</span>
                                 </th>
                             </tr>
                         </thead>
@@ -368,9 +375,9 @@ export default function ListRecords({ panel, resource, table, records, summaries
                                 <tr>
                                     <td colSpan={columns.length + 2} className="px-4 py-16 text-center">
                                         <Icon name="x-mark" className="mx-auto size-8 rounded-full bg-gray-100 p-1.5 text-gray-500" />
-                                        <p className="mt-3 font-semibold text-gray-950">No {resource.pluralLabel.toLowerCase()}</p>
+                                        <p className="mt-3 font-semibold text-gray-950">{t('No :label', { label: lower(pluralLabel) })}</p>
                                         {(query.search || activeFilters > 0) && (
-                                            <p className="mt-1 text-gray-500">Try changing your search or filters.</p>
+                                            <p className="mt-1 text-gray-500">{t('Try changing your search or filters.')}</p>
                                         )}
                                     </td>
                                 </tr>
@@ -411,7 +418,7 @@ export default function ListRecords({ panel, resource, table, records, summaries
                                             <td className="px-4 py-3">
                                                 <input
                                                     type="checkbox"
-                                                    aria-label={`Select ${title(record)}`}
+                                                    aria-label={t('Select :title', { title: title(record) })}
                                                     checked={selected.includes(id)}
                                                     onChange={() => toggle(id)}
                                                     className="rounded border-gray-300 text-(--frs-primary-600)"
@@ -428,7 +435,7 @@ export default function ListRecords({ panel, resource, table, records, summaries
                                                 )}
                                             </td>
                                         ))}
-                                        <td className="sticky right-0 bg-surface px-4 py-3 text-right whitespace-nowrap shadow-[-8px_0_8px_-8px_rgb(0_0_0/0.08)] group-hover:bg-gray-50">
+                                        <td className="sticky end-0 bg-surface px-4 py-3 text-end whitespace-nowrap shadow-[-8px_0_8px_-8px_rgb(0_0_0/0.08)] rtl:shadow-[8px_0_8px_-8px_rgb(0_0_0/0.08)] group-hover:bg-gray-50">
                                             <div className="inline-flex items-center gap-3">
                                                 {can.view && (
                                                     <Link
@@ -436,7 +443,7 @@ export default function ListRecords({ panel, resource, table, records, summaries
                                                         className="inline-flex items-center gap-1 font-medium text-gray-500 hover:text-gray-700"
                                                     >
                                                         <Icon name="eye" className="size-4" />
-                                                        View
+                                                        {t('View')}
                                                     </Link>
                                                 )}
                                                 {can.edit && (
@@ -445,7 +452,7 @@ export default function ListRecords({ panel, resource, table, records, summaries
                                                         className="inline-flex items-center gap-1 font-medium text-(--frs-primary-600) hover:text-(--frs-primary-700)"
                                                     >
                                                         <Icon name="pencil-square" className="size-4" />
-                                                        Edit
+                                                        {t('Edit')}
                                                     </Link>
                                                 )}
                                                 {can.delete && (
@@ -455,13 +462,13 @@ export default function ListRecords({ panel, resource, table, records, summaries
                                                         className="inline-flex items-center gap-1 font-medium text-rose-600 hover:text-rose-700"
                                                     >
                                                         <Icon name="trash" className="size-4" />
-                                                        Delete
+                                                        {t('Delete')}
                                                     </button>
                                                 )}
                                                 {can.restore && (
                                                     <button type="button" onClick={() => restore([id])} className="inline-flex items-center gap-1 font-medium text-gray-700 hover:text-gray-950">
                                                         <Icon name="arrow-uturn-left" className="size-4" />
-                                                        Restore
+                                                        {t('Restore')}
                                                     </button>
                                                 )}
                                                 {can.forceDelete && (
@@ -471,7 +478,7 @@ export default function ListRecords({ panel, resource, table, records, summaries
                                                         className="inline-flex items-center gap-1 font-medium text-rose-600 hover:text-rose-700"
                                                     >
                                                         <Icon name="trash" className="size-4" />
-                                                        Force delete
+                                                        {t('Force delete')}
                                                     </button>
                                                 )}
                                                 <ActionGroup
@@ -493,7 +500,7 @@ export default function ListRecords({ panel, resource, table, records, summaries
                                         <td key={column.name} className="px-4 py-3 align-top whitespace-nowrap">
                                             {(summaries[column.name] ?? []).map((summary) => (
                                                 <div key={summary.label} className="text-xs">
-                                                    <span className="text-gray-500">{summary.label}: </span>
+                                                    <span className="text-gray-500">{t(summary.label)}: </span>
                                                     <span className="font-semibold text-gray-950">
                                                         <SummaryValue column={column} label={summary.label} value={summary.value} />
                                                     </span>
@@ -501,7 +508,7 @@ export default function ListRecords({ panel, resource, table, records, summaries
                                             ))}
                                         </td>
                                     ))}
-                                    <td className="sticky right-0 bg-gray-50" />
+                                    <td className="sticky end-0 bg-gray-50" />
                                 </tr>
                             </tfoot>
                         )}
@@ -510,17 +517,15 @@ export default function ListRecords({ panel, resource, table, records, summaries
 
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 px-4 py-3 text-sm text-gray-700">
                     <p>
-                        {records.total > 0
-                            ? `Showing ${records.from} to ${records.to} of ${records.total} results`
-                            : 'No results'}
+                        {records.total > 0 ? t('Showing :from to :to of :total results', { from: records.from ?? 0, to: records.to ?? 0, total: records.total }) : t('No results')}
                     </p>
                     <div className="flex items-center gap-3">
                         <label className="flex items-center gap-2">
-                            <span>Per page</span>
+                            <span>{t('Per page')}</span>
                             <select
                                 value={query.perPage}
                                 onChange={(event) => visit({ perPage: Number(event.target.value), page: 1 })}
-                                className="rounded-lg border-0 py-1.5 pr-8 pl-3 text-sm ring-1 ring-gray-300 ring-inset"
+                                className="rounded-lg border-0 py-1.5 pe-8 ps-3 text-sm ring-1 ring-gray-300 ring-inset"
                             >
                                 {table.perPageOptions.map((option) => (
                                     <option key={option} value={option}>
@@ -537,11 +542,11 @@ export default function ListRecords({ panel, resource, table, records, summaries
                                         type="button"
                                         disabled={!link.url || link.active}
                                         onClick={() => link.page && visit({ page: link.page })}
-                                        className={`px-3 py-1.5 ring-1 ring-gray-300 ring-inset first:rounded-l-lg last:rounded-r-lg disabled:cursor-default ${
+                                        className={`px-3 py-1.5 ring-1 ring-gray-300 ring-inset first:rounded-s-lg last:rounded-e-lg disabled:cursor-default ${
                                             link.active ? 'z-10 bg-(--frs-primary-600) text-white ring-(--frs-primary-600)' : 'bg-surface hover:bg-gray-50 disabled:text-gray-400'
                                         }`}
                                     >
-                                        {link.label.replace('&laquo;', '«').replace('&raquo;', '»')}
+                                        {pageLabel(link.label, t)}
                                     </button>
                                 ))}
                             </nav>
@@ -552,20 +557,16 @@ export default function ListRecords({ panel, resource, table, records, summaries
 
             {pendingDelete && (
                 <ConfirmModal
-                    title={`${pendingDelete.force ? 'Force delete' : 'Delete'} ${pendingDelete.ids.length === 1 ? resource.label.toLowerCase() : resource.pluralLabel.toLowerCase()}`}
-                    confirmLabel={pendingDelete.force ? 'Force delete' : 'Delete'}
+                    title={t(pendingDelete.force ? 'Force delete :label' : 'Delete :label', { label: lower(pendingDelete.ids.length === 1 ? label : pluralLabel) })}
+                    confirmLabel={pendingDelete.force ? t('Force delete') : t('Delete')}
                     processing={deleting}
                     onConfirm={confirmDelete}
                     onCancel={() => setPendingDelete(null)}
                 >
                     {resource.softDeletes && !pendingDelete.force ? (
-                        <>
-                            <strong>{pendingDelete.label}</strong> will move to the trash, where you can restore it.
-                        </>
+                        <Emphasis text={t(':name will move to the trash, where you can restore it.')} name={pendingDelete.label} />
                     ) : (
-                        <>
-                            Are you sure you want to delete <strong>{pendingDelete.label}</strong> for good? This can't be undone.
-                        </>
+                        <Emphasis text={t(resource.softDeletes ? "Are you sure you want to delete :name for good? This can't be undone." : "Are you sure you want to delete :name? This can't be undone.")} name={pendingDelete.label} />
                     )}
                 </ConfirmModal>
             )}
@@ -578,4 +579,11 @@ function SummaryValue({ column, label, value }: { column: Column; label: string;
     const keepsFormat = (column.format.type === 'money' || column.format.type === 'number') && label !== 'Count';
     if (keepsFormat) return <CellValue column={column} value={value} />;
     return <>{value === null ? '—' : new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(Number(value))}</>;
+}
+
+/** A pagination link's label: page numbers as they are, "Previous" and "Next" translated. */
+function pageLabel(label: string, t: Translate): string {
+    const text = label.replace('&laquo;', '').replace('&raquo;', '').trim();
+    if (/^\d+$/.test(text) || text === '...') return text;
+    return label.includes('&laquo;') ? `‹ ${t(text)}` : `${t(text)} ›`;
 }

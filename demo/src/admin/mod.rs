@@ -1,3 +1,4 @@
+mod arabic;
 mod categories;
 mod customers;
 mod products;
@@ -17,6 +18,8 @@ pub fn panel() -> Panel {
         .brand_name("FRS Store")
         .primary_color("amber")
         .login::<crate::models::User>()
+        .locales(["en", "ar"])
+        .translations("ar", arabic::TRANSLATIONS.iter().copied())
         .resource(ProductResource)
         .resource(CategoryResource)
         .resource(CustomerResource)

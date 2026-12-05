@@ -1011,3 +1011,71 @@ async fn custom_pages_and_links_join_the_navigation(app: Application) {
         .equals("panel.navigation.4.external", true)
         .equals("panel.navigation.4.newTab", true);
 }
+
+#[laravel::test]
+async fn the_panel_switches_to_arabic_and_right_to_left(app: Application) {
+    let admin = admin().await;
+    app.get("/admin")
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .equals("panel.language.locale", "en")
+        .equals("panel.language.direction", "ltr")
+        .equals("panel.language.locales.1.code", "ar")
+        .equals("panel.language.locales.1.label", "العربية");
+
+    let switched = app
+        .post("/admin/locale")
+        .acting_as(&admin)
+        .from("/admin/products")
+        .json(json!({ "locale": "ar" }))
+        .await;
+    switched.assert_redirect_to("/admin/products");
+
+    app.get("/admin/products")
+        .acting_as(&admin)
+        .with_cookies_from(&switched)
+        .await
+        .assert_inertia()
+        .equals("panel.language.locale", "ar")
+        .equals("panel.language.direction", "rtl")
+        .equals("panel.language.translations.Products", "المنتجات")
+        .equals(
+            "panel.language.translations.Delete selected (:count)",
+            "حذف المحدد (:count)",
+        );
+
+    // Messages from Rust come in Arabic too.
+    let page = app
+        .get("/admin/categories")
+        .acting_as(&admin)
+        .with_cookies_from(&switched)
+        .await;
+    let id = page.assert_inertia().prop("records.data.0.id").cloned().unwrap();
+    let saved = app
+        .put(format!("/admin/categories/{id}"))
+        .acting_as(&admin)
+        .with_cookies_from(&switched)
+        .json(json!({ "name": "Keyboards", "slug": "keyboards", "is_visible": true }))
+        .await;
+    saved.assert_redirect();
+    app.get("/admin/categories")
+        .acting_as(&admin)
+        .with_cookies_from(&saved)
+        .await
+        .assert_inertia()
+        .flash("frs.message", "تم حفظ التصنيف.");
+
+    // Languages the panel doesn't offer are ignored.
+    let ignored = app
+        .post("/admin/locale")
+        .acting_as(&admin)
+        .json(json!({ "locale": "xx" }))
+        .await;
+    app.get("/admin")
+        .acting_as(&admin)
+        .with_cookies_from(&ignored)
+        .await
+        .assert_inertia()
+        .equals("panel.language.locale", "en");
+}

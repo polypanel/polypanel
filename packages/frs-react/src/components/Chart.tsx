@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { ChartWidget, Color } from '../types';
+import { useT } from './i18n';
 import { isColor } from './theme';
 
 // Categorical slots, in fixed order, for pie and doughnut slices. A ninth group folds into "Other".
@@ -33,18 +34,19 @@ function niceMax(max: number): number {
 }
 
 export function Chart({ widget }: { widget: ChartWidget }) {
-    const labels = widget.labels.map((label) => periodLabel(label, widget.period));
+    const t = useT();
+    const labels = widget.labels.map((label) => (widget.period ? periodLabel(label, widget.period) : t(label)));
     const empty = widget.data.every((value) => value === 0);
 
     return (
         <section className="flex h-full flex-col rounded-xl bg-surface p-6 shadow-sm ring-1 ring-gray-950/5">
-            <h2 className="text-base font-semibold text-gray-950">{widget.heading}</h2>
-            {widget.description && <p className="mt-1 text-sm text-gray-500">{widget.description}</p>}
+            <h2 className="text-base font-semibold text-gray-950">{t(widget.heading)}</h2>
+            {widget.description && <p className="mt-1 text-sm text-gray-500">{t(widget.description)}</p>}
             <div className="mt-6 flex-1">
                 {empty ? (
-                    <p className="grid h-56 place-items-center text-sm text-gray-400">No data yet.</p>
+                    <p className="grid h-56 place-items-center text-sm text-gray-400">{t('No data yet.')}</p>
                 ) : widget.chartType === 'pie' || widget.chartType === 'doughnut' ? (
-                    <Pie labels={labels} data={widget.data} hole={widget.chartType === 'doughnut'} />
+                    <Pie labels={labels} data={widget.data} hole={widget.chartType === 'doughnut'} other={t('Other')} />
                 ) : (
                     <Cartesian labels={labels} data={widget.data} line={widget.chartType === 'line'} color={series[isColor(widget.color) ? widget.color : 'primary']} />
                 )}
@@ -87,7 +89,7 @@ function Cartesian({ labels, data, line, color }: { labels: string[]; data: numb
     const barWidth = Math.min(40, slot * 0.6);
 
     return (
-        <div ref={ref} className="relative">
+        <div ref={ref} dir="ltr" className="relative">
             <svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} className="block" role="img" aria-label={labels.map((label, index) => `${label}: ${number.format(data[index])}`).join(', ')} onMouseLeave={() => setHover(null)}>
                 {ticks.map((tick) => (
                     <g key={tick}>
@@ -151,7 +153,7 @@ function Tooltip({ left, top, children }: { left: number; top: number; children:
     );
 }
 
-function Pie({ labels, data, hole }: { labels: string[]; data: number[]; hole: boolean }) {
+function Pie({ labels, data, hole, other: otherLabel }: { labels: string[]; data: number[]; hole: boolean; other: string }) {
     const [hover, setHover] = useState<number | null>(null);
 
     // Keep the first seven groups and fold the rest into "Other", so no slice repeats a color.
@@ -159,7 +161,7 @@ function Pie({ labels, data, hole }: { labels: string[]; data: number[]; hole: b
     if (slices.length > categorical.length) {
         const kept = slices.slice(0, categorical.length - 1);
         const other = slices.slice(categorical.length - 1).reduce((total, slice) => total + slice.value, 0);
-        slices = [...kept, { label: 'Other', value: other }];
+        slices = [...kept, { label: otherLabel, value: other }];
     }
     const total = slices.reduce((sum, slice) => sum + slice.value, 0);
     const radius = 90;
@@ -216,7 +218,7 @@ function Pie({ labels, data, hole }: { labels: string[]; data: number[]; hole: b
                         <span className="size-2.5 shrink-0 rounded-full" style={{ background: categorical[arc.index] }} />
                         <span className="flex-1 truncate text-gray-600">{arc.label}</span>
                         <span className="font-medium text-gray-950 tabular-nums">{number.format(arc.value)}</span>
-                        <span className="w-12 text-right text-gray-400 tabular-nums">{total ? Math.round((arc.value / total) * 100) : 0}%</span>
+                        <span className="w-12 text-end text-gray-400 tabular-nums">{total ? Math.round((arc.value / total) * 100) : 0}%</span>
                     </li>
                 ))}
             </ul>

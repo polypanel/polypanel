@@ -3,6 +3,7 @@ import { Link } from '@inertiajs/react';
 import { Chart } from '../components/Chart';
 import { CellValue } from '../components/format';
 import { Icon } from '../components/Icon';
+import { useT } from '../components/i18n';
 import { Layout } from '../components/Layout';
 import { iconClasses, isColor } from '../components/theme';
 import type { PanelProps, Stat, TableWidget, Widget } from '../types';
@@ -23,8 +24,9 @@ function rows(widgets: Widget[]): (Stat[] | Exclude<Widget, { type: 'stat' }>)[]
 }
 
 export default function Dashboard({ panel, widgets }: { panel: PanelProps; widgets: Widget[] }) {
+    const t = useT();
     return (
-        <Layout panel={panel} title="Dashboard">
+        <Layout panel={panel} title={t('Dashboard')}>
             {widgets.length === 0 ? (
                 <p className="rounded-xl bg-surface p-6 text-sm text-gray-500 shadow-sm ring-1 ring-gray-950/5">
                     Welcome to {panel.brandName}. Add widgets to your panel with <code>.widgets([...])</code>.
@@ -51,6 +53,7 @@ export default function Dashboard({ panel, widgets }: { panel: PanelProps; widge
 }
 
 function StatCard({ stat }: { stat: Stat }) {
+    const t = useT();
     return (
         <div className="rounded-xl bg-surface p-6 shadow-sm ring-1 ring-gray-950/5">
             <div className="flex items-center gap-3">
@@ -59,24 +62,25 @@ function StatCard({ stat }: { stat: Stat }) {
                         <Icon name={stat.icon} className="size-5" />
                     </span>
                 )}
-                <p className="text-sm font-medium text-gray-500">{stat.label}</p>
+                <p className="text-sm font-medium text-gray-500">{t(stat.label)}</p>
             </div>
             <p className="mt-4 text-3xl font-semibold tracking-tight text-gray-950">
                 {stat.prefix}
                 {new Intl.NumberFormat().format(stat.value)}
             </p>
-            {stat.description && <p className="mt-1 text-sm text-gray-500">{stat.description}</p>}
+            {stat.description && <p className="mt-1 text-sm text-gray-500">{t(stat.description)}</p>}
         </div>
     );
 }
 
 function TableCard({ widget }: { widget: TableWidget }) {
+    const t = useT();
     return (
         <section className="h-full overflow-hidden rounded-xl bg-surface shadow-sm ring-1 ring-gray-950/5">
             <div className="flex items-center justify-between px-6 py-4">
-                <h2 className="text-base font-semibold text-gray-950">{widget.heading}</h2>
+                <h2 className="text-base font-semibold text-gray-950">{t(widget.heading)}</h2>
                 <Link href={widget.url} className="text-sm font-medium text-(--frs-primary-600) hover:text-(--frs-primary-700)">
-                    View all
+                    {t('View all')}
                 </Link>
             </div>
             <div className="overflow-x-auto">
@@ -84,8 +88,8 @@ function TableCard({ widget }: { widget: TableWidget }) {
                     <thead className="bg-gray-50">
                         <tr>
                             {widget.columns.map((column) => (
-                                <th key={column.name} scope="col" className="px-6 py-3 text-left font-semibold whitespace-nowrap text-gray-950">
-                                    {column.label}
+                                <th key={column.name} scope="col" className="px-6 py-3 text-start font-semibold whitespace-nowrap text-gray-950">
+                                    {t(column.label)}
                                 </th>
                             ))}
                         </tr>
@@ -94,7 +98,7 @@ function TableCard({ widget }: { widget: TableWidget }) {
                         {widget.records.length === 0 && (
                             <tr>
                                 <td colSpan={widget.columns.length} className="px-6 py-8 text-center text-gray-400">
-                                    No records yet.
+                                    {t('No records yet.')}
                                 </td>
                             </tr>
                         )}

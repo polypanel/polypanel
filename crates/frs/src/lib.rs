@@ -18,6 +18,7 @@ pub mod actions;
 pub mod auth;
 pub mod forms;
 pub mod handlers;
+pub mod i18n;
 pub mod infolists;
 mod login;
 pub mod pages;
@@ -74,6 +75,9 @@ impl ServiceProvider for FrsServiceProvider {
         let panel = self.panel.clone();
         app.routing().web(move |route| {
             let path = panel.path().to_owned();
+            route.prefix(&path).group(|anyone| {
+                anyone.post("/locale", handlers::switch_locale);
+            });
             match panel.login_routes().copied() {
                 Some(login_routes) => {
                     let guard = login::PanelAuthenticate {

@@ -2,6 +2,7 @@ import { router } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { Button, ButtonLink } from '../components/Button';
+import { Emphasis, useLanguage, useT } from '../components/i18n';
 import { Layout } from '../components/Layout';
 import { ConfirmModal } from '../components/Modal';
 import { RecordForm } from '../components/RecordForm';
@@ -19,34 +20,37 @@ type Props = {
 export default function EditRecord({ panel, resource, form, record, recordTitle, recordUrl }: Props) {
     const [confirming, setConfirming] = useState(false);
     const [deleting, setDeleting] = useState(false);
-    const name = recordTitle ?? `${resource.label} #${String(record[resource.primaryKey])}`;
+    const t = useT();
+    const { locale } = useLanguage();
+    const label = t(resource.label);
+    const name = recordTitle ?? `${label} #${String(record[resource.primaryKey])}`;
 
     return (
         <Layout
             panel={panel}
-            title={`Edit ${name}`}
-            breadcrumbs={[{ label: resource.pluralLabel, url: resource.url }, { label: name }, { label: 'Edit' }]}
+            title={t('Edit :label', { label: name })}
+            breadcrumbs={[{ label: t(resource.pluralLabel), url: resource.url }, { label: name }, { label: t('Edit') }]}
             actions={
                 <>
                     {resource.canView && (
                         <ButtonLink href={recordUrl} variant="secondary" icon="eye">
-                            View
+                            {t('View')}
                         </ButtonLink>
                     )}
                     {resource.canDelete && (
                         <Button variant="danger" icon="trash" onClick={() => setConfirming(true)}>
-                            Delete
+                            {t('Delete')}
                         </Button>
                     )}
                 </>
             }
         >
-            <RecordForm schema={form} record={record} action={recordUrl} method="put" submitLabel="Save changes" cancelUrl={resource.url} />
+            <RecordForm schema={form} record={record} action={recordUrl} method="put" submitLabel={t('Save changes')} cancelUrl={resource.url} />
 
             {confirming && (
                 <ConfirmModal
-                    title={`Delete ${resource.label.toLowerCase()}`}
-                    confirmLabel="Delete"
+                    title={t('Delete :label', { label: locale === 'en' ? label.toLowerCase() : label })}
+                    confirmLabel={t('Delete')}
                     processing={deleting}
                     onCancel={() => setConfirming(false)}
                     onConfirm={() => {
@@ -54,7 +58,7 @@ export default function EditRecord({ panel, resource, form, record, recordTitle,
                         router.delete(recordUrl, { onFinish: () => setDeleting(false) });
                     }}
                 >
-                    Are you sure you want to delete <strong>{name}</strong>? This can't be undone.
+                    <Emphasis text={t(resource.softDeletes ? ':name will move to the trash, where you can restore it.' : "Are you sure you want to delete :name? This can't be undone.")} name={name} />
                 </ConfirmModal>
             )}
         </Layout>

@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import type { ActionSchema, Color } from '../types';
 import { Button } from './Button';
 import { emptyValue, FieldInput } from './fields';
+import { useT } from './i18n';
 import { Icon } from './Icon';
 import { Components } from './Schema';
 import { isColor } from './theme';
@@ -61,6 +62,7 @@ function colorOf(action: ActionSchema): Color {
 
 /** A custom action's button, which runs it straight away or after a confirmation or form modal. */
 export function ActionButton({ action, url, scope, payload = {}, style = 'button', onDone }: Props) {
+    const t = useT();
     const [open, setOpen] = useState(false);
     const [processing, setProcessing] = useState(false);
     const color = colorOf(action);
@@ -79,14 +81,14 @@ export function ActionButton({ action, url, scope, payload = {}, style = 'button
         });
     }
 
-    const icon = action.icon && <Icon name={action.icon} className={style === 'link' ? 'size-4' : '-ml-0.5 size-4'} />;
+    const icon = action.icon && <Icon name={action.icon} className={style === 'link' ? 'size-4' : '-ms-0.5 size-4'} />;
 
     return (
         <>
             {style === 'link' ? (
                 <button type="button" disabled={processing} onClick={run} className={`inline-flex items-center gap-1 font-medium disabled:opacity-60 ${link[color]}`}>
                     {icon}
-                    {action.label}
+                    {t(action.label)}
                 </button>
             ) : (
                 <button
@@ -96,7 +98,7 @@ export function ActionButton({ action, url, scope, payload = {}, style = 'button
                     className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold shadow-sm disabled:opacity-60 ${solid[color]}`}
                 >
                     {icon}
-                    {action.label}
+                    {t(action.label)}
                 </button>
             )}
             {open &&
@@ -120,6 +122,7 @@ export function ActionButton({ action, url, scope, payload = {}, style = 'button
 
 /** Record actions behind a "more" menu, to keep table rows narrow. */
 export function ActionGroup({ actions, url, payload }: { actions: ActionSchema[]; url: string; payload: Record<string, unknown> }) {
+    const t = useT();
     const [menu, setMenu] = useState<{ top: number; right: number } | null>(null);
     const [active, setActive] = useState<ActionSchema | null>(null);
     const button = useRef<HTMLButtonElement>(null);
@@ -151,14 +154,14 @@ export function ActionGroup({ actions, url, payload }: { actions: ActionSchema[]
     return (
         <>
             <button ref={button} type="button" onClick={() => (menu ? setMenu(null) : open())} aria-haspopup="menu" aria-expanded={menu !== null} className="rounded-lg p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600">
-                <span className="sr-only">More actions</span>
+                <span className="sr-only">{t('More actions')}</span>
                 <Icon name="ellipsis-vertical" className="size-5" />
             </button>
             {menu &&
                 createPortal(
                     <>
                         <div className="fixed inset-0 z-40" onClick={() => setMenu(null)} />
-                        <div role="menu" className="fixed z-50 min-w-44 rounded-lg bg-surface p-1 text-left shadow-lg ring-1 ring-gray-950/10" style={{ top: menu.top, right: menu.right }}>
+                        <div role="menu" className="fixed z-50 min-w-44 rounded-lg bg-surface p-1 text-start shadow-lg ring-1 ring-gray-950/10" style={{ top: menu.top, right: menu.right }}>
                             {actions.map((action) => (
                                 <button
                                     key={action.name}
@@ -168,7 +171,7 @@ export function ActionGroup({ actions, url, payload }: { actions: ActionSchema[]
                                     className={`flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm font-medium hover:bg-gray-50 ${link[colorOf(action)]}`}
                                 >
                                     {action.icon && <Icon name={action.icon} className="size-4" />}
-                                    {action.label}
+                                    {t(action.label)}
                                 </button>
                             ))}
                         </div>
@@ -196,6 +199,7 @@ type ModalProps = {
 type FormValue = string | number | boolean | null | string[] | number[] | Record<string, string>[] | Record<string, string>;
 
 function ActionModal({ action, color, endpoint, payload, onClose, onDone }: ModalProps) {
+    const t = useT();
     const fields = action.form?.fields ?? [];
     const initial: Record<string, FormValue> = {};
     const collect = (list: typeof fields) => {
@@ -225,9 +229,9 @@ function ActionModal({ action, color, endpoint, payload, onClose, onDone }: Moda
                         </div>
                     )}
                     <h3 id="frs-action-heading" className={`text-base font-semibold text-gray-950 ${fields.length ? '' : 'mt-4'}`}>
-                        {action.modalHeading}
+                        {t(action.modalHeading)}
                     </h3>
-                    <p className="mt-2 text-sm text-gray-500">{action.modalDescription ?? (fields.length ? '' : 'Are you sure you would like to do this?')}</p>
+                    <p className="mt-2 text-sm text-gray-500">{action.modalDescription ? t(action.modalDescription) : fields.length ? '' : t('Are you sure you would like to do this?')}</p>
                 </div>
                 {fields.length > 0 && (
                     <div className="mt-5">
@@ -243,14 +247,14 @@ function ActionModal({ action, color, endpoint, payload, onClose, onDone }: Moda
                 )}
                 <div className="mt-6 grid grid-cols-2 gap-3">
                     <Button variant="secondary" onClick={onClose}>
-                        Cancel
+                        {t('Cancel')}
                     </Button>
                     <button
                         type="submit"
                         disabled={form.processing}
                         className={`inline-flex items-center justify-center rounded-lg px-3 py-2 text-sm font-semibold shadow-sm disabled:opacity-60 ${solid[color === 'gray' ? 'primary' : color]}`}
                     >
-                        {action.modalSubmitLabel}
+                        {t(action.modalSubmitLabel)}
                     </button>
                 </div>
             </form>

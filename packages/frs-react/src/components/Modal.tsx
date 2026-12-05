@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { Button } from './Button';
+import { useT } from './i18n';
 import { Icon } from './Icon';
 
 type Props = {
@@ -13,6 +14,7 @@ type Props = {
 };
 
 export function ConfirmModal({ title, children, confirmLabel, processing, onConfirm, onCancel }: Props) {
+    const t = useT();
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
             <div className="absolute inset-0 bg-black/50" onClick={onCancel} />
@@ -24,7 +26,7 @@ export function ConfirmModal({ title, children, confirmLabel, processing, onConf
                 <div className="mt-2 text-sm text-gray-500">{children}</div>
                 <div className="mt-6 grid grid-cols-2 gap-3">
                     <Button variant="secondary" onClick={onCancel}>
-                        Cancel
+                        {t('Cancel')}
                     </Button>
                     <Button variant="danger" onClick={onConfirm} disabled={processing}>
                         {confirmLabel}
