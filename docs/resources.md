@@ -41,6 +41,32 @@ Register it with `Panel::make().resource(ProductResource)`, or generate one with
 | `navigation_group` | none | The sidebar group |
 | `navigation_sort` | `0` | The order in the sidebar |
 
+## Simple resources
+
+A small table, such as coupons or tags, doesn't need pages of its own. Return `true` from
+`simple` and the list page does everything: New opens the create form in a modal, and Edit (or a
+click on a row that has no view page) opens the edit form in one.
+
+```rust
+impl Resource for CouponResource {
+    fn simple(&self) -> bool {
+        true
+    }
+    // ...
+}
+```
+
+- Saving closes the modal and keeps the list as it was: its search, filters, sort, and page.
+  Validation errors show in the modal.
+- The create and edit URLs still work, from global search or a bookmark: `/admin/coupons/create`
+  goes to `/admin/coupons?create=1`, and `/admin/coupons/3/edit` to `/admin/coupons?edit=3`,
+  which open the modal and then drop the parameter from the address.
+- The view page stays, unless `can_view` returns `false`. Relation managers show on the view page
+  only, since the edit form is a modal.
+- Policies and lifecycle hooks work as on any resource.
+
+`make:tram-resource Coupon --simple` writes a simple resource.
+
 ## Relationships
 
 `relations` lists the `belongs to` relationships that columns and entries may read through with a

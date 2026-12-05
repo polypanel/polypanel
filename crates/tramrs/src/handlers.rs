@@ -87,6 +87,7 @@ fn resource_props(
         "canForceDelete": can["forceDelete"],
         "trashed": can["trashed"],
         "softDeletes": resource.soft_deletes(),
+        "simple": resource.simple(),
     })
 }
 
@@ -275,6 +276,14 @@ pub async fn index(
         &|text, params| panel.translate(&locale, text, params),
     );
 
+    // A simple resource creates records in a modal on this page.
+    let create_form = if resource.simple() && resource.can_create(&viewer) {
+        let form = resource.form(Form::make());
+        json!({ "form": form.to_json(false).await?, "record": create_defaults(&form) })
+    } else {
+        Value::Null
+    };
+
     Ok(inertia::render(
         "Tram/ListRecords",
         props! {
@@ -284,6 +293,7 @@ pub async fn index(
             indicators,
             records,
             summaries,
+            createForm => create_form,
             query => json!({
                 "search": query.search,
                 "sort": sort,
@@ -297,17 +307,24 @@ pub async fn index(
     ))
 }
 
-/// `GET /{panel}/{resource}/create`
-pub async fn create(panel: Inject<Panel>, Params(slug): Params<String>, request: Request) -> laravel::Result<Page> {
+/// What a create form starts with: each visible field's empty value.
+fn create_defaults(form: &Form) -> Map<String, Value> {
+    form.visible(false)
+        .map(|field| (field.name.clone(), field.empty_value()))
+        .collect()
+}
+
+/// `GET /{panel}/{resource}/create`: the create page, or for a simple resource, the list page
+/// with the create modal open.
+pub async fn create(panel: Inject<Panel>, Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let resource = find(&panel, &slug)?;
     let viewer = panel.viewer(&request).await?;
     deny(resource.can_create(&viewer))?;
-    let form = resource.form(Form::make());
-
-    let mut defaults = Map::new();
-    for field in form.visible(false) {
-        defaults.insert(field.name.clone(), field.empty_value());
+    if resource.simple() {
+        let list = Redirect::to(panel.url(&[&slug])).with_query([("create", "1")]);
+        return Ok(list.into_response());
     }
+    let form = resource.form(Form::make());
 
     Ok(inertia::render(
         "Tram/CreateRecord",
@@ -315,10 +332,24 @@ pub async fn create(panel: Inject<Panel>, Params(slug): Params<String>, request:
             panel => panel.shell(Some(&slug), &viewer),
             resource => resource_props(&panel, resource.as_ref(), &viewer, None),
             form => form.to_json(false).await?,
-            record => defaults,
+            record => create_defaults(&form),
         },
-    ))
+    )
+    .into_response())
 }
+
+/// Where a saved form goes: back where it was opened when that was a modal (the list page, with
+/// its search and filters), else the list page.
+fn after_saving(panel: &Panel, slug: &str, request: &Request) -> Response {
+    if request.header(MODAL_HEADER).is_some() {
+        Redirect::back().into_response()
+    } else {
+        Redirect::to(panel.url(&[slug])).into_response()
+    }
+}
+
+/// Sent by forms in a modal, such as a simple resource's create and edit forms.
+const MODAL_HEADER: &str = "x-tram-modal";
 
 /// `POST /{panel}/{resource}`
 pub async fn store(panel: Inject<Panel>, Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
@@ -376,7 +407,7 @@ pub async fn store(panel: Inject<Panel>, Params(slug): Params<String>, request: 
     }
 
     notify(say(&panel, &viewer, ":label created.", &resource.model_label(), None))?;
-    Ok(Redirect::to(panel.url(&[&slug])).into_response())
+    Ok(after_saving(&panel, &slug, &request))
 }
 
 /// `POST /{panel}/{resource}/form-state`: run a live field's `after_state_updated` hook on the
@@ -549,26 +580,28 @@ async fn db_first(table: &str, key: &str, value: DbValue<'static>) -> laravel::R
     record::table(table).filter(col(key).eq(value)).first::<Record>().await
 }
 
-/// `GET /{panel}/{resource}/{record}/edit`
+/// `GET /{panel}/{resource}/{record}/edit`: the edit page, or for a simple resource, the list
+/// page with the edit modal open.
 pub async fn edit(
     panel: Inject<Panel>,
     Params((slug, id)): Params<(String, String)>,
     request: Request,
-) -> laravel::Result<Page> {
+) -> laravel::Result<Response> {
     let resource = find(&panel, &slug)?;
     let viewer = panel.viewer(&request).await?;
     let form = resource.form(Form::make());
-    let key = resource.primary_key();
 
     let mut record = find_record(resource.as_ref(), &id).await?;
     deny(permissions(resource.as_ref(), &viewer, Some(&record.0))["edit"] == true)?;
+    if resource.simple() {
+        let list = Redirect::to(panel.url(&[&slug])).with_query([("edit", id.as_str())]);
+        return Ok(list.into_response());
+    }
     let props = resource_props(&panel, resource.as_ref(), &viewer, Some(&record.0));
 
     let title = record_title(resource.as_ref(), &record);
     let managers = relation_managers::props(&panel, resource.as_ref(), &viewer, &record, &id, true).await?;
-    pivots::load(&form, resource.model_table(), record::key_from_str(&id), &mut record.0).await?;
-    let mut values = form_values(&form, &mut record, key);
-    uploads::attach_urls(&uploads::form_files(&form), &mut values).await;
+    let values = edit_values(resource.as_ref(), &form, &mut record, &id).await?;
 
     Ok(inertia::render(
         "Tram/EditRecord",
@@ -581,7 +614,42 @@ pub async fn edit(
             recordUrl => panel.url(&[&slug, &id]),
             relationManagers => managers,
         },
-    ))
+    )
+    .into_response())
+}
+
+/// What the edit form of `record` starts with, its many-to-many choices and files' URLs included.
+async fn edit_values(
+    resource: &dyn Resource,
+    form: &Form,
+    record: &mut Record,
+    id: &str,
+) -> laravel::Result<Map<String, Value>> {
+    pivots::load(form, resource.model_table(), record::key_from_str(id), &mut record.0).await?;
+    let mut values = form_values(form, record, resource.primary_key());
+    uploads::attach_urls(&uploads::form_files(form), &mut values).await;
+    Ok(values)
+}
+
+/// `GET /{panel}/{resource}/{record}/form`: the edit form and its values, for a modal.
+pub async fn edit_form(
+    panel: Inject<Panel>,
+    Params((slug, id)): Params<(String, String)>,
+    request: Request,
+) -> laravel::Result<Json<Value>> {
+    let resource = find(&panel, &slug)?;
+    let viewer = panel.viewer(&request).await?;
+    let form = resource.form(Form::make());
+    let mut record = find_record(resource.as_ref(), &id).await?;
+    deny(permissions(resource.as_ref(), &viewer, Some(&record.0))["edit"] == true)?;
+    let title = record_title(resource.as_ref(), &record);
+    let values = edit_values(resource.as_ref(), &form, &mut record, &id).await?;
+    Ok(Json(json!({
+        "form": form.to_json(true).await?,
+        "record": values,
+        "recordTitle": title,
+        "recordUrl": panel.url(&[&slug, &id]),
+    })))
 }
 
 /// The table's image columns as (name, disk) pairs, for their files' URLs.
@@ -673,7 +741,7 @@ pub async fn update(
     resource.after_save(&saved.0, &viewer).await?;
 
     notify(say(&panel, &viewer, ":label saved.", &resource.model_label(), None))?;
-    Ok(Redirect::to(panel.url(&[&slug])).into_response())
+    Ok(after_saving(&panel, &slug, &request))
 }
 
 /// What a delete-like route does to records.
@@ -943,6 +1011,26 @@ pub async fn run_action(
     form.clear_hidden(false, &mut data);
     let names: Vec<&str> = form.visible(false).map(|field| field.name()).collect();
     data.retain(|key, _| names.contains(&key.as_str()));
+
+    if let Some(replica) = &action.replica {
+        deny(scope == ActionScope::Record && resource.can_create(&viewer))?;
+        let id = ids.first().cloned().unwrap_or(Value::Null);
+        let copy = crate::replicate::run(resource.as_ref(), replica, &id, data).await?;
+        notify(panel.translate(&locale, &action.success_message(), &[]))?;
+        let copy = match copy {
+            Value::String(text) => text,
+            other => other.to_string(),
+        };
+        let found = find_record(resource.as_ref(), &copy).await?;
+        // On to the copy's edit form, where the user changes what sets it apart.
+        return Ok(
+            if permissions(resource.as_ref(), &viewer, Some(&found.0))["edit"] == true {
+                Redirect::to(panel.url(&[&slug, &copy, "edit"])).into_response()
+            } else {
+                Redirect::back().into_response()
+            },
+        );
+    }
 
     action
         .run(

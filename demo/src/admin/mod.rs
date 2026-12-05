@@ -1,6 +1,7 @@
 mod arabic;
 pub(crate) mod categories;
 mod collections;
+mod coupons;
 mod customers;
 mod products;
 mod reports;
@@ -12,6 +13,7 @@ use crate::plugins::store_tools::StoreToolsPlugin;
 
 pub use categories::CategoryResource;
 pub use collections::CollectionResource;
+pub use coupons::CouponResource;
 pub use customers::CustomerResource;
 pub use products::ProductResource;
 pub use reports::ReportsPage;
@@ -30,6 +32,7 @@ pub fn panel() -> Panel {
         .resource(ProductResource)
         .resource(CategoryResource)
         .resource(CollectionResource)
+        .resource(CouponResource)
         .resource(CustomerResource)
         .page(ReportsPage)
         .navigation_item(

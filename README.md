@@ -201,8 +201,12 @@ you pass `--force`. Without the service provider, add the commands with
   `max`, `count`) computed over every filtered row.
   `.reorderable("sort_order")` lets users drag rows into order (guarded by `can_reorder`), and
   new records go to the end.
+- **Simple resources**: `fn simple() -> bool { true }` manages a small table from its list page,
+  creating and editing records in modals.
 - **Actions**: custom record actions (in each row's menu and on the view page), bulk actions, and
-  header actions, each running an async Rust closure. An action can ask for confirmation, collect
+  header actions, each running an async Rust closure. `Action::replicate()` copies a record with
+  its files and relations, and `key_bindings(["mod+shift+a"])` runs an action from the keyboard
+  (Ctrl/⌘+S saves any form, and Escape closes modals). An action can ask for confirmation, collect
   validated input in a modal form, and hide itself per record:
 
     ```rust

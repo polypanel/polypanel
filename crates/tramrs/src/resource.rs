@@ -87,6 +87,13 @@ pub trait Resource: Send + Sync + 'static {
         "id"
     }
 
+    /// Whether the resource is managed from its list page alone: creating and editing open the
+    /// form in a modal, and the create and edit pages lead back to the list with that modal open.
+    /// Suits small tables, such as categories or tags.
+    fn simple(&self) -> bool {
+        false
+    }
+
     /// The columns global search looks in; the record title attribute by default. Return none to
     /// leave the resource out of global search. Dotted names search a relationship's column.
     fn globally_searchable_attributes(&self) -> Vec<&str> {

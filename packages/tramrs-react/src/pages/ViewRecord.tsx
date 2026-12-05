@@ -42,9 +42,10 @@ export default function ViewRecord({ panel, resource, infolist, record, recordTi
             actions={
                 <>
                     {actions
-                        .filter((action) => !hiddenActions.includes(action.name))
+                        // A copy needs permission to create.
+                        .filter((action) => !hiddenActions.includes(action.name) && (!action.replicate || resource.canCreate))
                         .map((action) => (
-                            <ActionButton key={action.name} action={action} url={resource.url} scope="record" payload={{ _record: record[resource.primaryKey] }} />
+                            <ActionButton key={action.name} action={action} url={resource.url} scope="record" payload={{ _record: record[resource.primaryKey] }} record={record} bindKeys />
                         ))}
                     {resource.canRestore && (
                         <Button variant="secondary" icon="arrow-uturn-left" onClick={() => router.post(`${recordUrl}/restore`, {}, { preserveScroll: true })}>

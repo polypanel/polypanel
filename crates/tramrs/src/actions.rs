@@ -30,6 +30,17 @@ use crate::record;
 
 type Handler = Arc<dyn Fn(ActionContext) -> Pin<Box<dyn Future<Output = laravel::Result<()>> + Send>> + Send + Sync>;
 type Visibility = Arc<dyn Fn(&Map<String, Value>) -> bool + Send + Sync>;
+type ReplicaHook = Arc<dyn Fn(&mut Map<String, Value>, &Map<String, Value>) + Send + Sync>;
+
+/// What a [replicate action](Action::replicate) copies, and how it changes the copy.
+#[derive(Clone, Default)]
+pub(crate) struct Replica {
+    /// Columns the copy leaves out, so they get their database defaults, and related fields it
+    /// doesn't copy.
+    pub(crate) excluded: Vec<String>,
+    /// Changes the copy's columns, given the original's.
+    pub(crate) mutate: Option<ReplicaHook>,
+}
 
 /// Where an action's button is shown, which decides what it acts on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -109,6 +120,8 @@ pub struct Action {
     pub(crate) form: Vec<Field>,
     handler: Option<Handler>,
     visible: Option<Visibility>,
+    key_bindings: Vec<String>,
+    pub(crate) replica: Option<Replica>,
 }
 
 impl fmt::Debug for Action {
@@ -137,7 +150,87 @@ impl Action {
             form: Vec::new(),
             handler: None,
             visible: None,
+            key_bindings: Vec::new(),
+            replica: None,
         }
+    }
+
+    /// A record action that copies the record into a new one and opens the copy's edit form.
+    ///
+    /// The copy takes every column except the primary key and those named in
+    /// [`excluding`](Self::excluding), fresh timestamps, its own copies of uploaded files, and the
+    /// original's many-to-many choices and has one record. Values filled in the action's
+    /// [`form`](Self::form) replace the copied ones, which suits unique columns:
+    ///
+    /// ```ignore
+    /// Action::replicate()
+    ///     .excluding(["published_at"])
+    ///     .form([TextInput::make("sku").required().unique()])
+    ///     .mutate_replica(|replica, _original| {
+    ///         replica.insert("status".into(), "draft".into());
+    ///     })
+    /// ```
+    ///
+    /// The resource's create hooks don't run. Add it with
+    /// [`Table::actions`](crate::tables::Table::actions); it shows to users who may create records.
+    pub fn replicate() -> Self {
+        Self::make("replicate")
+            .icon("square-2-stack")
+            .color("gray")
+            .requires_confirmation()
+            .modal_description("A copy of this record will be created.")
+            .modal_submit_label("Replicate")
+            .success_notification("Replicated.")
+            .with_replica()
+    }
+
+    fn with_replica(mut self) -> Self {
+        self.replica = Some(Replica::default());
+        self
+    }
+
+    /// Columns a [replicate action](Self::replicate) leaves out of the copy, and fields of its has
+    /// one layouts and many-to-many selects, such as a unique column of a has one record.
+    #[must_use]
+    pub fn excluding<I, S>(mut self, columns: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        if let Some(replica) = &mut self.replica {
+            replica.excluded = columns.into_iter().map(Into::into).collect();
+        }
+        self
+    }
+
+    /// Change a [replicate action](Self::replicate)'s copy before it is saved. The closure gets the
+    /// copy's columns, with the form's values in them, and the original's columns as stored.
+    #[must_use]
+    pub fn mutate_replica(
+        mut self,
+        mutate: impl Fn(&mut Map<String, Value>, &Map<String, Value>) + Send + Sync + 'static,
+    ) -> Self {
+        if let Some(replica) = &mut self.replica {
+            replica.mutate = Some(Arc::new(mutate));
+        }
+        self
+    }
+
+    /// Keyboard shortcuts that run the action, such as `mod+shift+p`. `mod` is Ctrl, or ⌘ on a
+    /// Mac; `ctrl`, `meta`, `alt`, and `shift` combine with one key. Header actions and the view
+    /// page's actions listen for them; a shortcut without a modifier doesn't fire while the user
+    /// is typing.
+    #[must_use]
+    pub fn key_bindings<I, S>(mut self, bindings: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.key_bindings = bindings
+            .into_iter()
+            .map(|binding| binding.into().to_lowercase())
+            .collect();
+        self
     }
 
     #[must_use]
@@ -258,6 +351,8 @@ impl Action {
             "modalDescription": self.modal_description,
             "modalSubmitLabel": self.modal_submit_label.clone().unwrap_or_else(|| "Confirm".to_owned()),
             "deselect": self.deselect,
+            "keyBindings": self.key_bindings,
+            "replicate": self.replica.is_some(),
             "form": if self.form.is_empty() { Value::Null } else { self.form_schema().to_json_preloaded().await? },
         }))
     }

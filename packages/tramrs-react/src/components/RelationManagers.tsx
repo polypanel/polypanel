@@ -10,7 +10,8 @@ import { CellValue, get, pageLabel } from './format';
 import { FieldInput } from './fields';
 import { Emphasis, useLanguage, useT } from './i18n';
 import { Icon } from './Icon';
-import { ConfirmModal } from './Modal';
+import { useKeys } from './keys';
+import { ConfirmModal, useModal } from './Modal';
 import { Components } from './Schema';
 import { useWizard, WizardContext } from './wizard';
 import { type FormEndpoint, FormContext, withoutFiles } from './endpoint';
@@ -378,6 +379,9 @@ type FormProps = {
 /** The modal form that creates or edits a related record. */
 function RelatedForm({ schema, values, heading, submitLabel, action, method, endpoint, onClose, onSaved }: FormProps) {
     const t = useT();
+    const layer = useModal(onClose);
+    const element = useRef<HTMLFormElement>(null);
+    useKeys(['mod+s'], () => element.current?.requestSubmit(), layer);
     const [initial, files] = withoutFiles(values);
     const form = useForm<Record<string, FormValue>>(initial as Record<string, FormValue>);
     const errors = form.errors as Record<string, string | undefined>;
@@ -403,7 +407,7 @@ function RelatedForm({ schema, values, heading, submitLabel, action, method, end
     return (
         <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="tram-relation-heading">
             <div className="fixed inset-0 bg-black/50" onClick={onClose} />
-            <form onSubmit={submit} noValidate className="relative w-full max-w-2xl rounded-2xl bg-surface p-6 shadow-xl">
+            <form ref={element} onSubmit={submit} noValidate className="relative w-full max-w-2xl rounded-2xl bg-surface p-6 shadow-xl">
                 <h3 id="tram-relation-heading" className="text-base font-semibold text-gray-950">
                     {heading}
                 </h3>
@@ -449,6 +453,7 @@ type AttachProps = { url: string; heading: string; label: string; onClose: () =>
 /** A modal that searches the records not attached yet, and attaches the chosen ones. */
 function AttachModal({ url, heading, label, onClose, onAttached }: AttachProps) {
     const t = useT();
+    useModal(onClose);
     const [chosen, setChosen] = useState<string[]>([]);
     const [error, setError] = useState<string | undefined>();
     const [processing, setProcessing] = useState(false);

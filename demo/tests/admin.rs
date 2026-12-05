@@ -20,7 +20,7 @@ async fn the_dashboard_shows_stats_and_navigation(app: Application) {
         .assert_inertia()
         .component("Tram/Dashboard")
         .equals("panel.brandName", "Tram Store")
-        .has_count("panel.navigation", 6)
+        .has_count("panel.navigation", 7)
         .equals("widgets.0.label", "Products")
         .equals("widgets.0.value", 5)
         .equals("widgets.1.value", 3)
@@ -1040,14 +1040,15 @@ async fn custom_pages_and_links_join_the_navigation(app: Application) {
             "Products",
             "Categories",
             "Collections",
+            "Coupons",
             "Reports",
             "Storefront"
         ]
     );
     inertia
-        .equals("panel.navigation.4.active", true)
-        .equals("panel.navigation.5.external", true)
-        .equals("panel.navigation.5.newTab", true);
+        .equals("panel.navigation.5.active", true)
+        .equals("panel.navigation.6.external", true)
+        .equals("panel.navigation.6.newTab", true);
 }
 
 #[laravel::test]

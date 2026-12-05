@@ -76,6 +76,9 @@ struct MakeResource {
     /// Build the form and table from the table's columns in the database.
     #[arg(long)]
     generate: bool,
+    /// Manage the records from the list page alone, creating and editing them in modals.
+    #[arg(long)]
+    simple: bool,
     /// Overwrite the resource if it exists.
     #[arg(long)]
     force: bool,
@@ -119,7 +122,7 @@ impl MakeResource {
         if write(
             &base,
             &path,
-            &resource_stub(&name, &table, columns.as_deref()),
+            &resource_stub(&name, &table, columns.as_deref(), self.simple),
             self.force,
             console,
         )? {
@@ -393,7 +396,7 @@ impl ColumnInfo {
     }
 }
 
-fn resource_stub(name: &str, table: &str, columns: Option<&[ColumnInfo]>) -> String {
+fn resource_stub(name: &str, table: &str, columns: Option<&[ColumnInfo]>, simple: bool) -> String {
     let timestamps = columns.is_none_or(|all| all.iter().any(|column| column.name == "updated_at"));
     let columns: Vec<&ColumnInfo> = columns.unwrap_or_default().iter().filter(|c| !c.is_managed()).collect();
     let list = |items: Vec<String>, fallback: &str| {
@@ -440,6 +443,12 @@ fn resource_stub(name: &str, table: &str, columns: Option<&[ColumnInfo]>) -> Str
         format!("\n    fn record_title_attribute(&self) -> Option<&str> {{\n        Some(\"{title}\")\n    }}\n")
     });
 
+    let simple = if simple {
+        "\n    fn simple(&self) -> bool {\n        true\n    }\n"
+    } else {
+        ""
+    };
+
     format!(
         r#"use tram::prelude::*;
 
@@ -449,7 +458,7 @@ impl Resource for {name} {{
     fn model_table(&self) -> &str {{
         "{table}"
     }}
-{title}{relations}
+{title}{simple}{relations}
     fn form(&self, form: Form) -> Form {{
         form.schema([
 {fields}        ])
@@ -555,7 +564,7 @@ mod tests {
             column("published_at", "datetime", true),
             column("created_at", "datetime", true),
         ];
-        let stub = resource_stub("ProductResource", "products", Some(&columns));
+        let stub = resource_stub("ProductResource", "products", Some(&columns), false);
 
         assert!(stub.contains("TextInput::make(\"name\").max_length(120).required(),"));
         assert!(stub.contains("TextInput::make(\"email\").email(),"));
@@ -569,6 +578,14 @@ mod tests {
         assert!(!stub.contains("make(\"id\")"));
         assert!(!stub.contains("make(\"created_at\")"));
         assert!(!stub.contains("updated_at"), "the table has no updated_at column");
+        assert!(!stub.contains("fn simple"));
+    }
+
+    #[test]
+    fn simple_resources_say_so() {
+        let stub = resource_stub("TagResource", "tags", None, true);
+        assert!(stub.contains("    fn simple(&self) -> bool {\n        true\n    }\n"));
+        assert!(stub.contains("fn form(&self, form: Form) -> Form"));
     }
 
     #[test]

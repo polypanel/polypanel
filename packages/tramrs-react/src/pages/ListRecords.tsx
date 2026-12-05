@@ -1,4 +1,4 @@
-import { Link, router } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 import { ActionButton, ActionGroup } from '../components/actions';
@@ -10,7 +10,8 @@ import { Icon } from '../components/Icon';
 import { Emphasis, useLanguage, useT } from '../components/i18n';
 import { Layout } from '../components/Layout';
 import { ConfirmModal } from '../components/Modal';
-import type { Column, FilterIndicator, ListQuery, Paginator, PanelProps, RecordData, ResourceProps, TableSchema } from '../types';
+import { RecordModal, type RecordModalState } from '../components/RecordModal';
+import type { ActionSchema, Column, FilterIndicator, FormSchema, ListQuery, Paginator, PanelProps, RecordData, ResourceProps, TableSchema } from '../types';
 
 type Props = {
     panel: PanelProps;
@@ -20,6 +21,8 @@ type Props = {
     summaries?: Record<string, { label: string; value: number | string | null }[]>;
     indicators?: FilterIndicator[];
     query: ListQuery;
+    /** A simple resource's create form, for its modal. */
+    createForm?: { form: FormSchema; record: RecordData } | null;
 };
 
 /** Elements in a row whose clicks are their own, not the row's. */
@@ -47,7 +50,7 @@ type PendingDelete = { ids: unknown[]; label: string; force?: boolean } | null;
 
 type RowPermissions = { trashed: boolean; view: boolean; edit: boolean; delete: boolean; restore: boolean; forceDelete: boolean };
 
-export default function ListRecords({ panel, resource, table, records, summaries = {}, indicators = [], query }: Props) {
+export default function ListRecords({ panel, resource, table, records, summaries = {}, indicators = [], query, createForm }: Props) {
     const t = useT();
     const { locale } = useLanguage();
     // English labels read better lowercased mid-sentence; other languages keep their case.
@@ -75,6 +78,29 @@ export default function ListRecords({ panel, resource, table, records, summaries
     const group = groups.find((candidate) => candidate.column === query.group);
     const storageKey = `tram-table:${resource.url}`;
     const toolbar = useRef<HTMLDivElement>(null);
+    const simple = resource.simple === true;
+    const [modal, setModal] = useState<RecordModalState>(null);
+
+    // A simple resource's create and edit pages lead here, with `?create=1` or `?edit={key}`, as
+    // does copying a record: open that modal, and take the parameter out of the address so a
+    // reload doesn't reopen it.
+    const pageUrl = usePage().url;
+    useEffect(() => {
+        if (!simple) return;
+        const params = new URLSearchParams(pageUrl.split('?')[1] ?? '');
+        const edit = params.get('edit');
+        if (params.has('create') && createForm) setModal({ mode: 'create' });
+        else if (edit !== null) setModal({ mode: 'edit', id: edit });
+        else return;
+        params.delete('create');
+        params.delete('edit');
+        const search = params.toString();
+        router.replace({ url: `${window.location.pathname}${search ? `?${search}` : ''}`, preserveState: true, preserveScroll: true, preserveFlash: true });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [pageUrl]);
+
+    /** Actions this viewer can run: a copy needs permission to create. */
+    const runnable = (actions: ActionSchema[]) => actions.filter((action) => !action.replicate || resource.canCreate);
 
     // The filter and column dropdowns close on a click outside them, or Escape.
     useEffect(() => {
@@ -225,6 +251,22 @@ export default function ListRecords({ panel, resource, table, records, summaries
 
     const showingTrashed = resource.softDeletes && Boolean(query.filters.trashed);
 
+    function createButton() {
+        const text = t('New :label', { label: lower(label) });
+        if (simple && createForm) {
+            return (
+                <Button icon="plus" onClick={() => setModal({ mode: 'create' })}>
+                    {text}
+                </Button>
+            );
+        }
+        return (
+            <ButtonLink href={`${resource.url}/create`} icon="plus">
+                {text}
+            </ButtonLink>
+        );
+    }
+
     function title(record: RecordData): string {
         return String(get(record, table.columns[0]?.name ?? key) ?? record[key]);
     }
@@ -237,18 +279,14 @@ export default function ListRecords({ panel, resource, table, records, summaries
             actions={
                 <>
                     {table.headerActions.map((action) => (
-                        <ActionButton key={action.name} action={action} url={resource.url} scope="header" />
+                        <ActionButton key={action.name} action={action} url={resource.url} scope="header" bindKeys />
                     ))}
                     {table.exportable && (
                         <ButtonAnchor variant="secondary" icon="arrow-down-tray" href={exportUrl()}>
                             {t('Export')}
                         </ButtonAnchor>
                     )}
-                    {resource.canCreate && (
-                        <ButtonLink href={`${resource.url}/create`} icon="plus">
-                            {t('New :label', { label: lower(label) })}
-                        </ButtonLink>
-                    )}
+                    {resource.canCreate && createButton()}
                 </>
             }
         >
@@ -453,11 +491,7 @@ export default function ListRecords({ panel, resource, table, records, summaries
                                         >
                                             {(table.emptyState?.actions.length ?? 0) > 0
                                                 ? table.emptyState?.actions.map((action) => <ActionButton key={action.name} action={action} url={resource.url} scope="header" />)
-                                                : resource.canCreate && (
-                                                      <ButtonLink href={`${resource.url}/create`} icon="plus">
-                                                          {t('New :label', { label: lower(label) })}
-                                                      </ButtonLink>
-                                                  )}
+                                                : resource.canCreate && createButton()}
                                         </EmptyState>
                                     </td>
                                 </tr>
@@ -506,6 +540,7 @@ export default function ListRecords({ panel, resource, table, records, summaries
                                         onClick={(event) => {
                                             if (!url || (event.target as Element).closest(interactive) || window.getSelection()?.toString()) return;
                                             if (event.metaKey || event.ctrlKey) window.open(url, '_blank');
+                                            else if (simple && url === `${resource.url}/${String(id)}/edit`) setModal({ mode: 'edit', id });
                                             else router.visit(url);
                                         }}
                                         draggable={reordering}
@@ -568,15 +603,25 @@ export default function ListRecords({ panel, resource, table, records, summaries
                                                         {t('View')}
                                                     </Link>
                                                 )}
-                                                {can.edit && (
-                                                    <Link
-                                                        href={`${resource.url}/${String(id)}/edit`}
-                                                        className="inline-flex items-center gap-1 font-medium text-(--tram-primary-600) hover:text-(--tram-primary-700)"
-                                                    >
-                                                        <Icon name="pencil-square" className="size-4" />
-                                                        {t('Edit')}
-                                                    </Link>
-                                                )}
+                                                {can.edit &&
+                                                    (simple ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setModal({ mode: 'edit', id })}
+                                                            className="inline-flex items-center gap-1 font-medium text-(--tram-primary-600) hover:text-(--tram-primary-700)"
+                                                        >
+                                                            <Icon name="pencil-square" className="size-4" />
+                                                            {t('Edit')}
+                                                        </button>
+                                                    ) : (
+                                                        <Link
+                                                            href={`${resource.url}/${String(id)}/edit`}
+                                                            className="inline-flex items-center gap-1 font-medium text-(--tram-primary-600) hover:text-(--tram-primary-700)"
+                                                        >
+                                                            <Icon name="pencil-square" className="size-4" />
+                                                            {t('Edit')}
+                                                        </Link>
+                                                    ))}
                                                 {can.delete && (
                                                     <button
                                                         type="button"
@@ -604,9 +649,10 @@ export default function ListRecords({ panel, resource, table, records, summaries
                                                     </button>
                                                 )}
                                                 <ActionGroup
-                                                    actions={table.actions.filter((action) => !((record._hiddenActions as string[] | undefined) ?? []).includes(action.name))}
+                                                    actions={runnable(table.actions).filter((action) => !((record._hiddenActions as string[] | undefined) ?? []).includes(action.name))}
                                                     url={resource.url}
                                                     payload={{ _record: id }}
+                                                    record={record}
                                                 />
                                             </div>
                                         </td>
@@ -676,6 +722,8 @@ export default function ListRecords({ panel, resource, table, records, summaries
                     </div>
                 </div>
             </div>
+
+            {modal && <RecordModal resource={resource} state={modal} createForm={createForm} onClose={() => setModal(null)} />}
 
             {pendingDelete && (
                 <ConfirmModal

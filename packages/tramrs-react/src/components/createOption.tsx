@@ -8,6 +8,7 @@ import { FormContext, xsrfToken } from './endpoint';
 import { emptyValue, FieldInput, type FieldValue } from './fields';
 import { useT } from './i18n';
 import { Icon } from './Icon';
+import { useModal } from './Modal';
 import { Components } from './Schema';
 
 type Props = {
@@ -63,6 +64,7 @@ type ModalProps = {
 
 function CreateOptionModal({ field, url, query, onClose, onCreated }: ModalProps) {
     const t = useT();
+    useModal(onClose);
     const schema = field.createOptionForm!;
     const [values, setValues] = useState<Record<string, FieldValue>>(() => Object.fromEntries(leaves(schema.fields).map((child) => [child.name, emptyValue(child)])));
     const [errors, setErrors] = useState<Record<string, string | undefined>>({});

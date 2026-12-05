@@ -327,6 +327,24 @@ impl Resource for ProductResource {
                             .await?;
                         Ok(())
                     }),
+                // A copy for a variant: a new name and SKU, unpublished, with the same details,
+                // images, and collections.
+                Action::replicate()
+                    .modal_description("The copy starts as a draft, with the same details, images, and collections.")
+                    .form([
+                        TextInput::make("name").label("New name").required().max_length(255),
+                        TextInput::make("sku")
+                            .label("New SKU")
+                            .required()
+                            .max_length(64)
+                            .unique(),
+                    ])
+                    // The SEO handle is unique, so the copy starts without one.
+                    .excluding(["published_at", "rating", "url_handle"])
+                    .mutate_replica(|replica, _original| {
+                        replica.insert("status".into(), "draft".into());
+                        replica.insert("is_featured".into(), false.into());
+                    }),
             ])
             .bulk_actions([
                 Action::make("feature")
@@ -356,6 +374,7 @@ impl Resource for ProductResource {
                     .label("Quick add")
                     .icon("plus")
                     .color("gray")
+                    .key_bindings(["mod+shift+a"])
                     .modal_description("Add a draft product in two steps.")
                     .modal_submit_label("Add product")
                     .form([Wizard::make().steps([

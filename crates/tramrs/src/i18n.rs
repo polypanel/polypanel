@@ -238,6 +238,12 @@ const ARABIC: &[(&str, &str)] = &[
     ("Groups in descending order", "المجموعات بترتيب تنازلي"),
     ("Groups in ascending order", "المجموعات بترتيب تصاعدي"),
     ("Clear search and filters", "مسح البحث والفلاتر"),
+    // Simple resources, replicating, and keyboard shortcuts
+    ("Replicate", "نسخ"),
+    ("Replicated.", "تم النسخ."),
+    ("A copy of this record will be created.", "ستُنشأ نسخة من هذا السجل."),
+    ("Keyboard shortcut: :keys", "اختصار لوحة المفاتيح: :keys"),
+    ("Loading…", "جارٍ التحميل…"),
     // Rich editor and builder
     ("Formatting", "التنسيق"),
     ("Bold", "عريض"),

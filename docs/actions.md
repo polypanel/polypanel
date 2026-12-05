@@ -33,6 +33,68 @@ Action::make("publish")
 | `visible(fn)` | Show a record action only on the records for which it returns `true` |
 | `success_notification(text)` | The toast after it ran ("Done." by default) |
 | `keep_selection()` | Keep a bulk action's selection after it ran |
+| `key_bindings([..])` | [Keyboard shortcuts](#keyboard-shortcuts) that run it |
+
+## Replicating a record
+
+`Action::replicate()` is a ready-made record action that copies a record into a new one and opens
+the copy's edit form (or its edit modal, for a [simple resource](resources.md#simple-resources)).
+It shows only to users who may create records.
+
+```rust
+.actions([Action::replicate()
+    .form([
+        TextInput::make("name").label("New name").required(),
+        TextInput::make("sku").label("New SKU").required().unique(),
+    ])
+    .excluding(["published_at", "url_handle"])
+    .mutate_replica(|replica, _original| {
+        replica.insert("status".into(), "draft".into());
+    })])
+```
+
+The copy takes every column but the primary key, with fresh timestamps, and at the end of a
+[reorderable](tables.md#reordering) table. It gets:
+
+- **Its own files.** Each uploaded file is copied under a new name, so deleting or replacing one
+  record's file leaves the other's in place.
+- **The original's relations.** Many-to-many choices and [has one](forms.md#has-one) records
+  are copied too, when the form has fields for them.
+- **The form's values.** Fields of the action's form replace the copied columns: ask for anything
+  unique, such as a SKU or a slug. The form starts with the original's values, so the user changes
+  only what must differ, and `unique()` checks against the resource's table.
+
+`excluding([..])` leaves columns out, so they get their database default, and also fields of has
+one layouts and many-to-many selects, such as a has one record's unique column.
+`mutate_replica(|replica, original| ..)` changes the copy before it's saved. The resource's
+`mutate_before_create` and `after_create` hooks don't run.
+
+The usual methods still apply: `label("Duplicate")`, `modal_heading`, `success_notification`, and
+so on.
+
+## Keyboard shortcuts
+
+`key_bindings([..])` runs a header action, or an action on the view page, from the keyboard:
+
+```rust
+Action::make("quick_add").key_bindings(["mod+shift+a"])
+```
+
+`mod` is ⌘ on a Mac and Ctrl elsewhere; `ctrl`, `meta`, `alt`, and `shift` combine with one key,
+such as `mod+k`, `alt+n`, or `shift+?`. The button's tooltip shows the shortcut. Shortcuts follow
+the key's position, so they work on other keyboard layouts too, such as Arabic. A shortcut without
+Ctrl, ⌘, or Alt waits until the user isn't typing in a field.
+
+Tram's own shortcuts:
+
+| Keys | |
+| --- | --- |
+| Ctrl/⌘+S | Save the form in front: the create or edit page, or a modal's form |
+| Escape | Close the modal on top |
+| `/` or Ctrl/⌘+K | Search everything |
+
+A shortcut reaches only the modal on top, or the page when no modal is open. Custom pages can use
+the same helpers: `useKeys(['mod+s'], save)` from `@tramrs/react`.
 
 ## The context
 

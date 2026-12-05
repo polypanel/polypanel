@@ -127,6 +127,16 @@ pub async fn database() -> laravel::Result<()> {
         })
         .await?;
 
+    for (code, discount, expires_on, is_active) in [
+        ("WELCOME10", 10, None, true),
+        ("WINTER25", 25, Some("2026-12-31"), true),
+        ("SUMMER15", 15, Some("2026-08-31"), false),
+    ] {
+        db::table("coupons")
+            .insert(values! { code: code, discount: discount, expires_on: expires_on, is_active: is_active, created_at: &now, updated_at: &now })
+            .await?;
+    }
+
     // Customers who signed up over the last two weeks, for the dashboard's trend chart.
     for (name, email, country, days_ago) in [
         ("Ahmed Hassan", "ahmed@example.com", "EG", 12),

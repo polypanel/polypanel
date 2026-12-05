@@ -49,6 +49,8 @@ export type ResourceProps = {
     softDeletes: boolean;
     canEdit: boolean;
     canDelete: boolean;
+    /** Whether records are created and edited in modals on the list page. */
+    simple?: boolean;
 };
 
 export type ColumnFormat =
@@ -110,6 +112,10 @@ export type ActionSchema = {
     modalSubmitLabel: string;
     deselect: boolean;
     form: FormSchema | null;
+    /** Shortcuts that run the action, such as `mod+shift+p`. */
+    keyBindings?: string[];
+    /** Whether the action copies the record, so its form starts with the record's values. */
+    replicate?: boolean;
 };
 
 export type TableSchema = {

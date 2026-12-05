@@ -35,6 +35,7 @@ pub mod record;
 pub mod relation_managers;
 pub mod relationships;
 pub mod render_hooks;
+mod replicate;
 pub mod resource;
 pub mod tables;
 pub mod uploads;
@@ -198,6 +199,7 @@ fn routes(route: &mut Router) {
     route.post("/{resource}/actions/{scope}/{action}", handlers::run_action);
     route.get("/{resource}/{record}", handlers::view);
     route.get("/{resource}/{record}/edit", handlers::edit);
+    route.get("/{resource}/{record}/form", handlers::edit_form);
     route.put("/{resource}/{record}", handlers::update);
     route.delete("/{resource}/{record}", handlers::destroy);
 }

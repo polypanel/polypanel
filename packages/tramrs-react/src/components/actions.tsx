@@ -2,11 +2,13 @@ import { router, useForm } from '@inertiajs/react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-import type { ActionSchema, Color } from '../types';
+import type { ActionSchema, Color, RecordData } from '../types';
 import { Button } from './Button';
 import { emptyValue, FieldInput } from './fields';
 import { useT } from './i18n';
 import { Icon } from './Icon';
+import { ariaKeys, formatBinding, useKeys } from './keys';
+import { useModal } from './Modal';
 import { shows } from './conditions';
 import { Components, isLayout } from './Schema';
 import { useWizard, WizardContext } from './wizard';
@@ -48,6 +50,10 @@ type Props = {
     payload?: Record<string, unknown>;
     style?: 'button' | 'link';
     onDone?: () => void;
+    /** Run the action with its keyboard shortcuts: for header actions and the view page's actions. */
+    bindKeys?: boolean;
+    /** The record a record action runs on, whose values a replicate action's form starts with. */
+    record?: RecordData;
 };
 
 function endpointFor(url: string, scope: Props['scope'], action: ActionSchema): string {
@@ -63,12 +69,20 @@ function colorOf(action: ActionSchema): Color {
 }
 
 /** A custom action's button, which runs it straight away or after a confirmation or form modal. */
-export function ActionButton({ action, url, scope, payload = {}, style = 'button', onDone }: Props) {
+/** A tooltip and `aria-keyshortcuts` for an action's shortcuts. */
+function shortcutProps(bindings: string[] | undefined, t: ReturnType<typeof useT>) {
+    if (!bindings?.length) return {};
+    return { title: t('Keyboard shortcut: :keys', { keys: bindings.map(formatBinding).join(', ') }), 'aria-keyshortcuts': ariaKeys(bindings) };
+}
+
+export function ActionButton({ action, url, scope, payload = {}, style = 'button', onDone, bindKeys = false, record }: Props) {
     const t = useT();
     const [open, setOpen] = useState(false);
     const [processing, setProcessing] = useState(false);
     const color = colorOf(action);
     const endpoint = endpointFor(url, scope, action);
+    useKeys(bindKeys ? action.keyBindings : undefined, () => !open && !processing && run());
+    const shortcut = bindKeys ? shortcutProps(action.keyBindings, t) : {};
 
     function run() {
         if (needsModal(action)) {
@@ -88,7 +102,7 @@ export function ActionButton({ action, url, scope, payload = {}, style = 'button
     return (
         <>
             {style === 'link' ? (
-                <button type="button" disabled={processing} onClick={run} className={`inline-flex items-center gap-1 font-medium disabled:opacity-60 ${link[color]}`}>
+                <button type="button" disabled={processing} onClick={run} {...shortcut} className={`inline-flex items-center gap-1 font-medium disabled:opacity-60 ${link[color]}`}>
                     {icon}
                     {t(action.label)}
                 </button>
@@ -97,6 +111,7 @@ export function ActionButton({ action, url, scope, payload = {}, style = 'button
                     type="button"
                     disabled={processing}
                     onClick={run}
+                    {...shortcut}
                     className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold shadow-sm disabled:opacity-60 ${solid[color]}`}
                 >
                     {icon}
@@ -110,6 +125,7 @@ export function ActionButton({ action, url, scope, payload = {}, style = 'button
                     color={color}
                     endpoint={endpoint}
                     payload={payload}
+                    record={record}
                     onClose={() => setOpen(false)}
                     onDone={() => {
                         setOpen(false);
@@ -123,7 +139,7 @@ export function ActionButton({ action, url, scope, payload = {}, style = 'button
 }
 
 /** Record actions behind a "more" menu, to keep table rows narrow. */
-export function ActionGroup({ actions, url, payload }: { actions: ActionSchema[]; url: string; payload: Record<string, unknown> }) {
+export function ActionGroup({ actions, url, payload, record }: { actions: ActionSchema[]; url: string; payload: Record<string, unknown>; record?: RecordData }) {
     const t = useT();
     const [menu, setMenu] = useState<{ top: number; right: number } | null>(null);
     const [active, setActive] = useState<ActionSchema | null>(null);
@@ -182,7 +198,7 @@ export function ActionGroup({ actions, url, payload }: { actions: ActionSchema[]
                 )}
             {active &&
                 createPortal(
-                    <ActionModal action={active} color={colorOf(active)} endpoint={endpointFor(url, 'record', active)} payload={payload} onClose={() => setActive(null)} onDone={() => setActive(null)} />,
+                    <ActionModal action={active} color={colorOf(active)} endpoint={endpointFor(url, 'record', active)} payload={payload} record={record} onClose={() => setActive(null)} onDone={() => setActive(null)} />,
                     document.body,
                 )}
         </>
@@ -194,19 +210,23 @@ type ModalProps = {
     color: Color;
     endpoint: string;
     payload: Record<string, unknown>;
+    record?: RecordData;
     onClose: () => void;
     onDone: () => void;
 };
 
 type FormValue = string | number | boolean | null | string[] | number[] | Record<string, string>[] | Record<string, string>;
 
-function ActionModal({ action, color, endpoint, payload, onClose, onDone }: ModalProps) {
+function ActionModal({ action, color, endpoint, payload, record, onClose, onDone }: ModalProps) {
     const t = useT();
+    useModal(onClose);
     const fields = action.form?.fields ?? [];
     const initial: Record<string, FormValue> = {};
     const collect = (list: typeof fields) => {
         for (const field of list) {
             if (isLayout(field)) collect(field.schema ?? []);
+            // A copy's form starts with the original's values, to change what must differ.
+            else if (action.replicate && record && record[field.name] !== undefined && record[field.name] !== null) initial[field.name] = record[field.name] as FormValue;
             else initial[field.name] = emptyValue(field) as FormValue;
         }
     };

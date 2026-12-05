@@ -6,6 +6,7 @@ import { Button, ButtonLink } from './Button';
 import { shows, withDependentsCleared, withOptionsFor } from './conditions';
 import { FieldInput } from './fields';
 import { useT } from './i18n';
+import { ariaKeys, formatBinding, useKeys } from './keys';
 import { Components } from './Schema';
 import { FormContext, withoutFiles, xsrfToken } from './endpoint';
 import { useWizard, WizardContext } from './wizard';
@@ -20,7 +21,14 @@ type Props = {
     action: string;
     method: 'post' | 'put';
     submitLabel: string;
-    cancelUrl: string;
+    /** Where Cancel goes on a page. */
+    cancelUrl?: string;
+    /** What Cancel does in a modal, instead of going to `cancelUrl`. */
+    onCancel?: () => void;
+    /** Set in a modal: the server sends the user back where they were, and this runs once saved. */
+    onSaved?: () => void;
+    /** The modal's layer, so Ctrl/⌘+S saves this form and not one beneath it. */
+    layer?: symbol | null;
     extraActions?: ReactNode;
     /** Where live fields send the form's state: the resource's `form-state` URL. */
     liveUrl?: string;
@@ -33,8 +41,13 @@ type Props = {
 /** Text-like fields wait until the user stops typing before a live update. */
 const typed = ['text', 'email', 'number', 'textarea', 'markdown_editor', 'color_picker'];
 
-export function RecordForm({ schema, record, action, method, submitLabel, cancelUrl, extraActions, liveUrl, recordKey, endpoint }: Props) {
+const save = ['mod+s'];
+
+export function RecordForm({ schema, record, action, method, submitLabel, cancelUrl, onCancel, onSaved, layer = null, extraActions, liveUrl, recordKey, endpoint }: Props) {
     const t = useT();
+    const element = useRef<HTMLFormElement>(null);
+    // Ctrl/⌘+S saves, from any field, the way it saves a document.
+    useKeys(save, () => element.current?.requestSubmit(), layer);
     const [initial, files] = withoutFiles(record);
     const form = useForm<Record<string, FormValue>>(initial as Record<string, FormValue>);
     const latest = useRef(form.data);
@@ -91,17 +104,20 @@ export function RecordForm({ schema, record, action, method, submitLabel, cancel
     function submit(event: FormEvent) {
         if (wizard.advance(event)) return;
         event.preventDefault();
-        form.submit(method, action, { preserveScroll: true });
+        form.submit(method, action, {
+            preserveScroll: true,
+            ...(onSaved ? { headers: { 'X-Tram-Modal': '1' }, onSuccess: onSaved } : {}),
+        });
     }
 
     return (
         <FormContext.Provider value={endpoint ? { url: endpoint, record: recordKey, files } : null}>
             <WizardContext.Provider value={wizard.control}>
-                <form onSubmit={submit} className="space-y-6">
+                <form ref={element} onSubmit={submit} className="space-y-6">
                     <Components
                         fields={schema.fields}
                         columns={schema.columns}
-                        card
+                        card={onSaved === undefined}
                         visible={(field) => shows(field, form.data)}
                         render={(field) => (
                             <div
@@ -119,14 +135,20 @@ export function RecordForm({ schema, record, action, method, submitLabel, cancel
                     />
                     <div className="flex flex-wrap items-center gap-3">
                         {wizard.showSubmit && (
-                            <Button type="submit" disabled={form.processing}>
+                            <Button type="submit" disabled={form.processing} title={t('Keyboard shortcut: :keys', { keys: formatBinding(save[0]) })} aria-keyshortcuts={ariaKeys(save)}>
                                 {form.processing ? t('Saving…') : submitLabel}
                             </Button>
                         )}
                         {extraActions}
-                        <ButtonLink href={cancelUrl} variant="secondary">
-                            {t('Cancel')}
-                        </ButtonLink>
+                        {onCancel ? (
+                            <Button variant="secondary" onClick={onCancel}>
+                                {t('Cancel')}
+                            </Button>
+                        ) : (
+                            <ButtonLink href={cancelUrl ?? '..'} variant="secondary">
+                                {t('Cancel')}
+                            </ButtonLink>
+                        )}
                     </div>
                 </form>
             </WizardContext.Provider>

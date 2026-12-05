@@ -154,4 +154,31 @@ pub const TRANSLATIONS: &[(&str, &str)] = &[
         "Free shipping on every order this week.",
         "شحن مجاني على كل الطلبات هذا الأسبوع.",
     ),
+    // Coupons and replicating
+    ("Coupon", "قسيمة"),
+    ("Coupons", "القسائم"),
+    ("Code", "الرمز"),
+    ("Discount (%)", "الخصم (%)"),
+    ("Expires on", "تنتهي في"),
+    ("Duplicate", "تكرار"),
+    ("Duplicate coupon", "تكرار القسيمة"),
+    (
+        "The copy starts inactive, with the code you give it.",
+        "تبدأ النسخة غير فعّالة، بالرمز الذي تعطيه لها.",
+    ),
+    ("New code", "الرمز الجديد"),
+    (
+        "What customers type at checkout, such as WINTER25.",
+        "ما يكتبه العملاء عند الدفع، مثل WINTER25.",
+    ),
+    (
+        "Create a code to give customers a discount at checkout.",
+        "أنشئ رمزاً يمنح العملاء خصماً عند الدفع.",
+    ),
+    ("New name", "الاسم الجديد"),
+    ("New SKU", "رمز المنتج الجديد"),
+    (
+        "The copy starts as a draft, with the same details, images, and collections.",
+        "تبدأ النسخة مسودةً، بالتفاصيل والصور والمجموعات نفسها.",
+    ),
 ];
