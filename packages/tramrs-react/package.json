@@ -4,6 +4,14 @@
     "private": true,
     "type": "module",
     "description": "React + Inertia pages for Tram, Filament-style admin panels for Laravel for Rust.",
+    "license": "MIT",
+    "homepage": "https://github.com/tramrs/tramrs",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/tramrs/tramrs.git",
+        "directory": "packages/tramrs-react"
+    },
+    "bugs": "https://github.com/tramrs/tramrs/issues",
     "exports": {
         ".": "./src/index.ts",
         "./pages/*": "./src/pages/*.tsx",
