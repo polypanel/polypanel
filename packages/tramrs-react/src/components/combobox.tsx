@@ -12,13 +12,15 @@ type Props = {
     describedBy?: string;
     invalid: boolean;
     onChange: (value: string | number | null | (string | number)[]) => void;
+    /** Where a remote select searches, instead of its form's options route. */
+    url?: string;
 };
 
 /** The options of `field` the server matches to `search`, or labels `values`. */
-async function fetchOptions(url: string, field: Field, params: Record<string, string | undefined>): Promise<SelectOption[]> {
+async function fetchOptions(url: string, params: Record<string, string | undefined>): Promise<SelectOption[]> {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(params)) if (value !== undefined && value !== '') query.set(key, value);
-    const response = await fetch(`${url}/options/${encodeURIComponent(field.name)}?${query.toString()}`, {
+    const response = await fetch(`${url}?${query.toString()}`, {
         headers: { Accept: 'application/json' },
         credentials: 'same-origin',
     });
@@ -31,11 +33,13 @@ async function fetchOptions(url: string, field: Field, params: Record<string, st
  * A select with a search box: filters its options in the browser, or asks the server as the user
  * types when the field is `remote`. With `multiple`, the chosen options show as removable chips.
  */
-export function Combobox({ id, field, value, describedBy, invalid, onChange }: Props) {
+export function Combobox({ id, field, value, describedBy, invalid, onChange, url }: Props) {
     const t = useT();
     const endpoint = useContext(FormContext);
     const multiple = Boolean(field.multiple);
-    const remote = Boolean(field.remote) && endpoint !== null;
+    const source = url ?? (endpoint ? `${endpoint.url}/options/${encodeURIComponent(field.name)}` : null);
+    const record = endpoint?.record === undefined || endpoint.record === null ? undefined : String(endpoint.record);
+    const remote = Boolean(field.remote) && source !== null;
     const selected = multiple ? (Array.isArray(value) ? value.map(String) : []) : value === null || value === undefined || value === '' ? [] : [String(value)];
 
     const [labels, setLabels] = useState<Record<string, string>>({});
@@ -57,11 +61,11 @@ export function Combobox({ id, field, value, describedBy, invalid, onChange }: P
 
     // Ask the server for what the user typed, a moment after they stop.
     useEffect(() => {
-        if (!remote || !open || !endpoint) return;
+        if (!remote || !open || !source) return;
         let current = true;
         setLoading(true);
         const timer = setTimeout(() => {
-            fetchOptions(endpoint.url, field, { search: query, parent: field.parentValue, record: endpoint.record === undefined || endpoint.record === null ? undefined : String(endpoint.record) })
+            fetchOptions(source, { search: query, parent: field.parentValue, record })
                 .then((options) => {
                     if (!current) return;
                     setResults(options);
@@ -79,8 +83,8 @@ export function Combobox({ id, field, value, describedBy, invalid, onChange }: P
     const unlabeled = remote ? selected.filter((key) => !(key in known)) : [];
     const missing = unlabeled.join(',');
     useEffect(() => {
-        if (!missing || !endpoint) return;
-        fetchOptions(endpoint.url, field, { values: missing, record: endpoint.record === undefined || endpoint.record === null ? undefined : String(endpoint.record) }).then((options) =>
+        if (!missing || !source) return;
+        fetchOptions(source, { values: missing, record }).then((options) =>
             setLabels((current) => ({ ...current, ...Object.fromEntries(options.map((option) => [option.value, option.label])) })),
         );
     }, [missing]); // eslint-disable-line react-hooks/exhaustive-deps

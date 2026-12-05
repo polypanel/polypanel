@@ -1,8 +1,9 @@
 import { router, useForm } from '@inertiajs/react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 
-import type { FormSchema, ListQuery, Paginator, RecordData, RelationManagerSchema } from '../types';
+import type { Field, FormSchema, ListQuery, Paginator, RecordData, RelationManagerSchema } from '../types';
 import { Button } from './Button';
+import { Combobox } from './combobox';
 import { shows, withDependentsCleared, withOptionsFor } from './conditions';
 import { CellValue, get, pageLabel } from './format';
 import { FieldInput } from './fields';
@@ -65,6 +66,8 @@ function RelationManager({ manager, readOnly }: { manager: RelationManagerSchema
     const [editing, setEditing] = useState<Editing | null>(null);
     const [pendingDelete, setPendingDelete] = useState<RecordData | null>(null);
     const [deleting, setDeleting] = useState(false);
+    const [attaching, setAttaching] = useState(false);
+    const [pendingDetach, setPendingDetach] = useState<RecordData | null>(null);
     const firstRender = useRef(true);
 
     const reload = () => setVersion((current) => current + 1);
@@ -138,6 +141,24 @@ function RelationManager({ manager, readOnly }: { manager: RelationManagerSchema
         });
     }
 
+    function confirmDetach() {
+        if (!pendingDetach) return;
+        setDeleting(true);
+        router.post(
+            `${manager.url}/detach`,
+            { records: [pendingDetach[key]] as never[] },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onSuccess: reload,
+                onFinish: () => {
+                    setDeleting(false);
+                    setPendingDetach(null);
+                },
+            },
+        );
+    }
+
     const recordTitle = (record: RecordData) => String(get(record, table.columns[0]?.name ?? key) ?? record[key]);
 
     return (
@@ -166,6 +187,11 @@ function RelationManager({ manager, readOnly }: { manager: RelationManagerSchema
                                 <span className="absolute -top-1 -end-1 grid size-4 place-items-center rounded-full bg-(--tram-primary-600) text-[10px] font-bold text-white">{activeFilters}</span>
                             )}
                         </button>
+                    )}
+                    {manager.canAttach && !readOnly && (
+                        <Button variant="secondary" icon="link" onClick={() => setAttaching(true)}>
+                            {t('Attach')}
+                        </Button>
                     )}
                     {manager.canCreate && !readOnly && (
                         <Button icon="plus" onClick={() => setEditing('new')}>
@@ -253,7 +279,7 @@ function RelationManager({ manager, readOnly }: { manager: RelationManagerSchema
                             </tr>
                         )}
                         {records?.data.map((record) => {
-                            const can = (record._can as { edit: boolean; delete: boolean } | undefined) ?? { edit: false, delete: false };
+                            const can = (record._can as { edit: boolean; delete: boolean; detach?: boolean } | undefined) ?? { edit: false, delete: false };
                             return (
                                 <tr key={String(record[key])} className="hover:bg-gray-50">
                                     {table.columns.map((column) => (
@@ -271,6 +297,13 @@ function RelationManager({ manager, readOnly }: { manager: RelationManagerSchema
                                                     <button type="button" onClick={() => edit(record)} className="inline-flex items-center gap-1 font-medium text-(--tram-primary-600) hover:text-(--tram-primary-500)">
                                                         <Icon name="pencil-square" className="size-4" />
                                                         {t('Edit')}
+                                                        <span className="sr-only">{recordTitle(record)}</span>
+                                                    </button>
+                                                )}
+                                                {can.detach && (
+                                                    <button type="button" onClick={() => setPendingDetach(record)} className="inline-flex items-center gap-1 font-medium text-gray-600 hover:text-gray-900">
+                                                        <Icon name="x-mark" className="size-4" />
+                                                        {t('Detach')}
                                                         <span className="sr-only">{recordTitle(record)}</span>
                                                     </button>
                                                 )}
@@ -329,6 +362,25 @@ function RelationManager({ manager, readOnly }: { manager: RelationManagerSchema
                         reload();
                     }}
                 />
+            )}
+
+            {attaching && (
+                <AttachModal
+                    url={manager.url}
+                    heading={t('Attach :label', { label: lower(title) })}
+                    label={title}
+                    onClose={() => setAttaching(false)}
+                    onAttached={() => {
+                        setAttaching(false);
+                        reload();
+                    }}
+                />
+            )}
+
+            {pendingDetach && (
+                <ConfirmModal title={t('Detach :label', { label: lower(label) })} confirmLabel={t('Detach')} processing={deleting} onConfirm={confirmDetach} onCancel={() => setPendingDetach(null)}>
+                    <Emphasis text={t('Detach :name? The record itself is kept.')} name={recordTitle(pendingDetach)} />
+                </ConfirmModal>
             )}
 
             {pendingDelete && (
@@ -398,6 +450,82 @@ function RelatedForm({ schema, values, heading, submitLabel, action, method, end
                     </Button>
                     <Button type="submit" disabled={form.processing}>
                         {form.processing ? t('Saving…') : submitLabel}
+                    </Button>
+                </div>
+            </form>
+        </div>
+    );
+}
+
+type AttachProps = { url: string; heading: string; label: string; onClose: () => void; onAttached: () => void };
+
+/** A modal that searches the records not attached yet, and attaches the chosen ones. */
+function AttachModal({ url, heading, label, onClose, onAttached }: AttachProps) {
+    const t = useT();
+    const [chosen, setChosen] = useState<string[]>([]);
+    const [error, setError] = useState<string | undefined>();
+    const [processing, setProcessing] = useState(false);
+    const field: Field = {
+        name: 'records',
+        kind: 'select',
+        label,
+        required: true,
+        numericOptions: false,
+        columnSpan: 1,
+        disabled: false,
+        collapsible: false,
+        collapsed: false,
+        inline: false,
+        searchable: true,
+        multiple: true,
+        remote: true,
+        placeholder: 'Search…',
+    };
+
+    function submit(event: FormEvent) {
+        event.preventDefault();
+        setProcessing(true);
+        router.post(`${url}/attach`, { records: chosen } as never, {
+            preserveScroll: true,
+            preserveState: true,
+            onSuccess: onAttached,
+            onError: (errors) => setError(errors.records),
+            onFinish: () => setProcessing(false),
+        });
+    }
+
+    return (
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="tram-attach-heading">
+            <div className="fixed inset-0 bg-black/50" onClick={onClose} />
+            <form onSubmit={submit} noValidate className="relative w-full max-w-lg rounded-2xl bg-surface p-6 shadow-xl">
+                <h3 id="tram-attach-heading" className="text-base font-semibold text-gray-950">
+                    {heading}
+                </h3>
+                <div className="mt-5">
+                    <label htmlFor="attach-records" className="mb-2 block text-sm font-medium text-gray-950">
+                        {label}
+                    </label>
+                    <Combobox
+                        id="attach-records"
+                        field={field}
+                        value={chosen}
+                        url={`${url}/attachable`}
+                        invalid={Boolean(error)}
+                        describedBy={error ? 'attach-records-error' : undefined}
+                        onChange={(value) => setChosen(Array.isArray(value) ? value.map(String) : [])}
+                    />
+                    {error && (
+                        <p id="attach-records-error" className="mt-2 text-sm text-rose-600">
+                            {error}
+                        </p>
+                    )}
+                </div>
+                <div className="mt-6 flex justify-end gap-3">
+                    <Button variant="secondary" onClick={onClose}>
+                        {t('Cancel')}
+                    </Button>
+                    <Button type="submit" disabled={processing || chosen.length === 0}>
+                        {t('Attach')}
                     </Button>
                 </div>
             </form>

@@ -220,6 +220,10 @@ export type RelationManagerSchema = {
     /** Lists the related records as JSON; creates one on POST, and `{url}/{key}` edits or deletes one. */
     url: string;
     canCreate: boolean;
+    /** A many-to-many relationship, through a pivot table. */
+    pivot: boolean;
+    /** Whether the viewer may attach existing records: `{url}/attachable` searches them, `{url}/attach` and `{url}/detach` link and unlink them. */
+    canAttach: boolean;
     form: FormSchema;
     editForm: FormSchema;
     defaults: RecordData;
