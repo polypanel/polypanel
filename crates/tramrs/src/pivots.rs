@@ -46,7 +46,8 @@ fn pivots<'a>(fields: impl Iterator<Item = &'a Field>, owner_table: &str) -> Vec
         .collect()
 }
 
-/// Put each pivot field's related keys in `record`, keyed by the field's name.
+/// Put each pivot field's related keys in `record`, keyed by the field's name, and the values of
+/// the form's [has one](crate::has_one) layouts.
 pub(crate) async fn load(
     form: &Form,
     owner_table: &str,
@@ -71,11 +72,11 @@ pub(crate) async fn load(
             .collect();
         record.insert(pivot.field.name().to_owned(), Value::Array(keys));
     }
-    Ok(())
+    crate::has_one::load(form, owner_table, key, record).await
 }
 
 /// Replace each submitted pivot field's rows for the record keyed `key` with the submitted keys.
-/// A field the form didn't submit keeps its rows.
+/// A field the form didn't submit keeps its rows. Saves the form's has one layouts too.
 pub(crate) async fn sync(
     form: &Form,
     editing: bool,
@@ -107,10 +108,10 @@ pub(crate) async fn sync(
             record::table(pivot.table).insert(rows).await?;
         }
     }
-    Ok(())
+    crate::has_one::save(form, editing, owner_table, key, input).await
 }
 
-/// Delete the pivot rows of records that are deleted for good.
+/// Delete the pivot rows and has one rows of records that are deleted for good.
 pub(crate) async fn detach_all(form: &Form, owner_table: &str, keys: &[DbValue<'static>]) -> laravel::Result<()> {
     if keys.is_empty() {
         return Ok(());
@@ -121,5 +122,5 @@ pub(crate) async fn detach_all(form: &Form, owner_table: &str, keys: &[DbValue<'
             .delete()
             .await?;
     }
-    Ok(())
+    crate::has_one::delete_all(form, owner_table, keys).await
 }

@@ -270,6 +270,10 @@ pub struct Field {
     /// A many-to-many select's pivot table.
     #[serde(skip)]
     pub(crate) pivot: Option<crate::pivots::PivotSpec>,
+    /// The related row a [`has_one`](Self::has_one) layout's fields are saved to: set on the
+    /// layout and on each field inside it.
+    #[serde(skip)]
+    pub(crate) has_one: Option<crate::has_one::HasOneSpec>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) default: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -353,6 +357,7 @@ impl Field {
             preload: false,
             create_option_form: Vec::new(),
             pivot: None,
+            has_one: None,
             default: None,
             min_length: None,
             max_length: None,
@@ -833,7 +838,46 @@ impl Field {
     #[must_use]
     pub fn schema(mut self, components: impl IntoIterator<Item = impl Into<Field>>) -> Self {
         self.children = components.into_iter().map(Into::into).collect();
+        if let Some(spec) = self.has_one.clone() {
+            self.mark_has_one(&spec);
+        }
         self
+    }
+
+    /// Save a layout's fields to a related row instead of the record's own columns, for a
+    /// one-to-one relationship: `Section::make("SEO").has_one("product_seo")` keeps
+    /// `meta_title` and the section's other fields in the `product_seo` row whose `product_id` is
+    /// the record's key, and creates that row when it's missing. Name another key column with
+    /// [`has_one_key`](Self::has_one_key).
+    ///
+    /// The fields keep their names in the form, so they must not share one with the record's
+    /// own fields.
+    #[must_use]
+    pub fn has_one(mut self, table: impl Into<String>) -> Self {
+        let spec = crate::has_one::HasOneSpec {
+            table: table.into(),
+            foreign_key: None,
+        };
+        self.mark_has_one(&spec);
+        self
+    }
+
+    /// The related table's column that points to the record. By default, the record table's
+    /// singular name and `_id`.
+    #[must_use]
+    pub fn has_one_key(mut self, foreign_key: impl Into<String>) -> Self {
+        if let Some(mut spec) = self.has_one.clone() {
+            spec.foreign_key = Some(foreign_key.into());
+            self.mark_has_one(&spec);
+        }
+        self
+    }
+
+    fn mark_has_one(&mut self, spec: &crate::has_one::HasOneSpec) {
+        self.has_one = Some(spec.clone());
+        for child in &mut self.children {
+            child.mark_has_one(spec);
+        }
     }
 
     /// The tabs of [`Tabs`], each made with [`Tab::make`].
@@ -1085,7 +1129,17 @@ impl Field {
         if let Some(max) = self.max {
             rules.push(Rule::max_value(max));
         }
-        if self.unique {
+        if self.unique
+            && let Some(spec) = &self.has_one
+        {
+            // The related row is found by its key column, so the record's own row is skipped.
+            let unique =
+                Rule::unique_in::<String>(spec.table.clone(), self.name.clone()).ignore_column(spec.foreign_key(table));
+            rules.push(match ignore_id.and_then(crate::record::key_value) {
+                Some(id) => unique.ignore(id).into(),
+                None => unique.into(),
+            });
+        } else if self.unique {
             let unique = Rule::unique_in::<String>(table.to_owned(), self.name.clone());
             rules.push(match ignore_id.and_then(crate::record::key_value) {
                 Some(id) => unique.ignore(id).into(),

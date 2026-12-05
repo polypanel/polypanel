@@ -19,6 +19,7 @@ pub mod auth;
 pub mod commands;
 pub mod forms;
 pub mod handlers;
+pub mod has_one;
 pub mod i18n;
 pub mod infolists;
 mod login;

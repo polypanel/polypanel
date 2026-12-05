@@ -81,9 +81,24 @@ pub(crate) async fn values(
     input: &Map<String, Value>,
     editing: bool,
 ) -> laravel::Result<Values> {
+    // A many-to-many select's choices live in its pivot table, and a has one layout's fields in
+    // the related row.
+    cast_values(
+        fields.filter(|field| field.pivot.is_none() && field.has_one.is_none()),
+        input,
+        editing,
+    )
+    .await
+}
+
+/// [`values`] for exactly `fields`, wherever their values are written.
+pub(crate) async fn cast_values(
+    fields: impl Iterator<Item = &Field>,
+    input: &Map<String, Value>,
+    editing: bool,
+) -> laravel::Result<Values> {
     let mut values = Values::new();
-    // A many-to-many select's choices live in its pivot table.
-    for field in fields.filter(|field| field.dehydrated && field.pivot.is_none()) {
+    for field in fields.filter(|field| field.dehydrated) {
         // A field left out of the request keeps its stored value on edit, and gets its default on create.
         let submitted = match input.get(field.name()) {
             Some(value) => value.clone(),
