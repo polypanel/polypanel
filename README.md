@@ -171,6 +171,9 @@ you pass `--force`. Without the service provider, add the commands with
   value, in the browser and on the server, where hidden fields are neither validated nor saved.
   `after_state_updated` runs a Rust hook when a live field changes, to fill or work out other
   fields, and `depends_on("country")` limits a select's options to those of another field.
+- **Relation managers**: a `RelationManager` lists an owner record's has-many records below its
+  edit form and on its view page, with search, filters, sorting, and pages, and creates, edits,
+  and deletes them in a modal form that keeps the foreign key pointing at the owner.
 - **View pages and infolists**: a read-only page for each record, with `TextEntry` (text, badge,
   date, money, number, list, markdown, copyable), `IconEntry`, `ColorEntry`, `KeyValueEntry`, and
   `RepeatableEntry`, laid out with the same sections, grids and tabs as forms. Entries read related
@@ -330,12 +333,13 @@ npm run types:check --workspace demo
 
 The demo's HTTP tests (`demo/tests/admin.rs`) cover the dashboard, searching, sorting, filtering,
 validation, creating, editing, deleting, bulk deleting, view pages, actions, policies, hooks,
-login, soft deletes, dashboard widgets, global search, table extras, custom pages, and Arabic localization.
+login, soft deletes, dashboard widgets, global search, table extras, custom pages, reactive fields,
+relation managers, and Arabic localization.
 
 ## Roadmap
 
 - File uploads and rich text editing.
-- Has-many relation managers on edit pages.
+- Many-to-many relation managers: attach and detach through a pivot table.
 - Notifications beyond toasts: a database-backed notifications panel.
 - Live fields inside repeaters and action modals.
 - More languages, and a published npm package for `@tramrs/react`.

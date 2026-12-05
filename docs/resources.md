@@ -61,6 +61,79 @@ Use `.foreign_key("parent_id")` and `.owner_key("uuid")` when the columns aren't
 form field picks the related record with
 `Select::make("category_id").relationship("categories", "name")`.
 
+## Relation managers
+
+A relation manager lists an owner record's related records (a has-many relationship) below its
+edit form, with search, filters, sorting, and pages, and a modal form to create, edit, and delete
+them. Implement `RelationManager` and return it from `relation_managers`:
+
+```rust
+use std::sync::Arc;
+
+use tram::prelude::*;
+
+pub struct ProductsRelationManager;
+
+impl RelationManager for ProductsRelationManager {
+    fn relationship(&self) -> &str {
+        "products"
+    }
+
+    fn related_table(&self) -> &str {
+        "products"
+    }
+
+    /// The column of `products` that holds the category's key.
+    fn foreign_key(&self) -> &str {
+        "category_id"
+    }
+
+    fn form(&self, form: Form) -> Form {
+        form.columns(2).schema([
+            TextInput::make("name").required(),
+            TextInput::make("sku").label("SKU").required().unique(),
+        ])
+    }
+
+    fn table(&self, table: Table) -> Table {
+        table.columns([
+            TextColumn::make("name").searchable().sortable(),
+            TextColumn::make("sku").label("SKU"),
+        ])
+    }
+}
+
+impl Resource for CategoryResource {
+    // ...
+
+    fn relation_managers(&self) -> Vec<Arc<dyn RelationManager>> {
+        vec![Arc::new(ProductsRelationManager)]
+    }
+}
+```
+
+Leave the foreign key out of the form: Tram sets it to the owner's key on create, and a related
+record is only reachable through its own owner. The title ("Products") and the record label
+("Product") come from `relationship`; override `title` and `model_label` to change them. A
+resource with more than one relation manager shows them as tabs.
+
+The table and form work as on a resource, with validation, `unique` rules, conditional and
+dependent fields, and related columns through `relations`. Table actions, bulk deletion, export,
+and reordering stay on resource pages. Override `primary_key`, `timestamps` (default `true`), or
+`soft_deletes` (default `false`) to match the related table.
+
+Who may change related records:
+
+- the owner's own `can_edit` decides whether the table is editable at all. On the view page the
+  table is always read-only.
+- `can_create(viewer, owner)`, `can_edit(viewer, owner, record)`, and
+  `can_delete(viewer, owner, record)` decide per owner and per related record. They allow
+  everything by default.
+
+The table loads from `GET /{panel}/{resource}/{record}/relations/{relationship}` as JSON, with the
+list page's `search`, `sort`, `direction`, `per_page`, `page`, and `filters[...]` parameters, so
+the owner's unsaved edits stay in place while the table changes.
+
 ## Authorization
 
 Each check gets the `Viewer`: the signed-in user, if the panel knows your user type (see
