@@ -1,11 +1,14 @@
 //! Table columns and filters for a resource's list page.
 
+use std::sync::Arc;
+
+use laravel::db::{Condition, Expr, col};
 use laravel::validation::Rule;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use crate::actions::{self, Action, ActionScope};
-use crate::forms::{SelectOption, options};
+use crate::forms::{DatePicker, Field, Form, SelectOption, options};
 use crate::relationships::OptionsSource;
 
 /// How the React table formats a column's value.
@@ -480,11 +483,91 @@ impl IconColumn {
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum FilterKind {
-    Select { options: Vec<SelectOption> },
+    Select {
+        options: Vec<SelectOption>,
+    },
     Ternary,
+    /// Fields of its own, such as a date range; the browser sends each as `filters[{filter}.{field}]`.
+    Form,
 }
 
-/// A table filter. Build one with [`SelectFilter::make`] or [`TernaryFilter::make`].
+/// The values of a filter's form fields, as the [`query`](Filter::query) closure gets them.
+pub struct FilterData {
+    pub(crate) values: Map<String, Value>,
+    pub(crate) table: String,
+}
+
+impl FilterData {
+    /// A field's value; empty text counts as no value.
+    pub fn get(&self, field: &str) -> Option<&Value> {
+        self.values
+            .get(field)
+            .filter(|value| !matches!(value, Value::Null) && value.as_str() != Some(""))
+    }
+
+    /// A field's value as text, when it has one.
+    pub fn str(&self, field: &str) -> Option<&str> {
+        self.get(field).and_then(Value::as_str)
+    }
+
+    /// A field's value as a number, when it is one.
+    pub fn number(&self, field: &str) -> Option<f64> {
+        match self.get(field)? {
+            Value::Number(number) => number.as_f64(),
+            Value::String(text) => text.trim().parse().ok(),
+            _ => None,
+        }
+    }
+
+    /// A column of the resource's table, qualified with its name, for conditions.
+    pub fn column(&self, name: &str) -> Expr {
+        col(format!("{}.{name}", self.table))
+    }
+
+    /// Whether any field has a value.
+    pub fn is_empty(&self) -> bool {
+        self.values.keys().all(|field| self.get(field).is_none())
+    }
+}
+
+type FilterQueryFn = dyn Fn(&FilterData) -> Vec<Condition> + Send + Sync;
+type FilterIndicateFn = dyn Fn(&FilterData) -> Vec<String> + Send + Sync;
+
+/// What a form filter does with its fields' values.
+#[derive(Clone)]
+pub(crate) enum FilterQuery {
+    /// A [`DateFilter`]: `from` and `until` bound the filter's column.
+    DateRange,
+    Custom(Arc<FilterQueryFn>),
+}
+
+impl std::fmt::Debug for FilterQuery {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::DateRange => "DateRange",
+            Self::Custom(_) => "Custom",
+        })
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct FilterIndicate(Arc<FilterIndicateFn>);
+
+impl FilterIndicate {
+    pub(crate) fn call(&self, data: &FilterData) -> Vec<String> {
+        (self.0)(data)
+    }
+}
+
+impl std::fmt::Debug for FilterIndicate {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("FilterIndicate")
+    }
+}
+
+/// A table filter. Build one with [`SelectFilter::make`], [`TernaryFilter::make`],
+/// [`DateFilter::make`], or [`Filter::make`] with a [`form`](Filter::form) and a
+/// [`query`](Filter::query).
 #[derive(Clone, Debug, Serialize)]
 pub struct Filter {
     pub(crate) name: String,
@@ -494,6 +577,12 @@ pub struct Filter {
     pub(crate) kind: FilterKind,
     #[serde(skip)]
     relationship: Option<OptionsSource>,
+    #[serde(skip)]
+    pub(crate) form: Vec<Field>,
+    #[serde(skip)]
+    pub(crate) query: Option<FilterQuery>,
+    #[serde(skip)]
+    pub(crate) indicate: Option<FilterIndicate>,
 }
 
 impl Filter {
@@ -505,6 +594,71 @@ impl Filter {
             label: None,
             kind,
             relationship: None,
+            form: Vec::new(),
+            query: None,
+            indicate: None,
+        }
+    }
+
+    /// A filter with fields of its own: give them with [`form`](Self::form), and turn their
+    /// values into conditions with [`query`](Self::query).
+    ///
+    /// ```ignore
+    /// Filter::make("price_range")
+    ///     .form([TextInput::make("min").numeric(), TextInput::make("max").numeric()])
+    ///     .query(|data| {
+    ///         let mut conditions = Vec::new();
+    ///         if let Some(min) = data.number("min") {
+    ///             conditions.push(data.column("price").ge(min));
+    ///         }
+    ///         if let Some(max) = data.number("max") {
+    ///             conditions.push(data.column("price").le(max));
+    ///         }
+    ///         conditions
+    ///     })
+    /// ```
+    pub fn make(name: impl Into<String>) -> Self {
+        Self::new(name, FilterKind::Form)
+    }
+
+    /// The fields of a form filter, shown in the filter panel under its label.
+    #[must_use]
+    pub fn form(mut self, fields: impl IntoIterator<Item = impl Into<Field>>) -> Self {
+        self.form = fields.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// The conditions a form filter adds, from its fields' values. It runs only when a field has
+    /// a value; [`FilterData::column`] names the resource's own columns.
+    #[must_use]
+    pub fn query(mut self, query: impl Fn(&FilterData) -> Vec<Condition> + Send + Sync + 'static) -> Self {
+        self.query = Some(FilterQuery::Custom(Arc::new(query)));
+        self
+    }
+
+    /// The labels shown over the table while a form filter is active, one per removable chip,
+    /// in place of one per filled field.
+    #[must_use]
+    pub fn indicate(mut self, indicate: impl Fn(&FilterData) -> Vec<String> + Send + Sync + 'static) -> Self {
+        self.indicate = Some(FilterIndicate(Arc::new(indicate)));
+        self
+    }
+
+    /// A form filter's values in a list request's `filters`, keyed by field name.
+    pub(crate) fn data(&self, filters: &std::collections::HashMap<String, String>, table: &str) -> FilterData {
+        let mut values = Map::new();
+        for field in Form::make().schema(self.form.clone()).visible(false) {
+            let key = format!("{}.{}", self.name, field.name());
+            values.insert(
+                field.name().to_owned(),
+                filters
+                    .get(&key)
+                    .map_or(Value::Null, |value| Value::String(value.clone())),
+            );
+        }
+        FilterData {
+            values,
+            table: table.to_owned(),
         }
     }
 
@@ -561,6 +715,133 @@ impl TernaryFilter {
     }
 }
 
+/// A date range on a date or date-time column: rows on or after `from`, and on or before
+/// `until`, either of them optional.
+pub struct DateFilter;
+
+impl DateFilter {
+    pub fn make(name: impl Into<String>) -> Filter {
+        let mut filter = Filter::new(name, FilterKind::Form);
+        filter.form = vec![DatePicker::make("from"), DatePicker::make("until")];
+        filter.query = Some(FilterQuery::DateRange);
+        filter
+    }
+}
+
+/// Whether `text` is a date as `2026-12-31`.
+pub(crate) fn is_date(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    bytes.len() == 10
+        && bytes.iter().enumerate().all(|(index, byte)| match index {
+            4 | 7 => *byte == b'-',
+            _ => byte.is_ascii_digit(),
+        })
+}
+
+/// A way to group a table's rows: by a column's value, with a heading row over each group.
+/// Pass groups to [`Table::groups`].
+#[derive(Clone, Debug, Serialize)]
+pub struct Group {
+    pub(crate) column: String,
+    label: Option<String>,
+    /// Group date-times by their day.
+    pub(crate) date: bool,
+    collapsible: bool,
+    /// Labels for the stored values, as `("draft", "Draft")`.
+    #[serde(skip)]
+    pub(crate) options: Vec<SelectOption>,
+}
+
+impl Group {
+    /// Group by `column`, the resource's own or a related one such as `category.name`.
+    pub fn make(column: impl Into<String>) -> Self {
+        Self {
+            column: column.into(),
+            label: None,
+            date: false,
+            collapsible: false,
+            options: Vec::new(),
+        }
+    }
+
+    #[must_use]
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    /// Group by the day of a date or date-time column.
+    #[must_use]
+    pub fn date(mut self) -> Self {
+        self.date = true;
+        self
+    }
+
+    /// Let users fold a group's rows away under its heading.
+    #[must_use]
+    pub fn collapsible(mut self) -> Self {
+        self.collapsible = true;
+        self
+    }
+
+    /// Show each stored value's label in the group's heading.
+    #[must_use]
+    pub fn options<V: Into<String>, L: Into<String>>(mut self, list: impl IntoIterator<Item = (V, L)>) -> Self {
+        self.options = options(list);
+        self
+    }
+
+    pub(crate) fn resolved_label(&self) -> String {
+        self.label
+            .clone()
+            .unwrap_or_else(|| crate::headline(self.column.split('.').next().unwrap_or(&self.column)))
+    }
+
+    /// The heading of the group a row with `value` belongs to, before translation, and the key
+    /// that tells groups apart.
+    pub(crate) fn title(&self, value: &Value) -> (String, String) {
+        let text = match value {
+            Value::Null => return (String::new(), String::new()),
+            Value::String(text) => text.clone(),
+            Value::Bool(flag) => flag.to_string(),
+            other => other.to_string(),
+        };
+        let key = if self.date {
+            text.chars().take(10).collect()
+        } else {
+            text
+        };
+        let title = self
+            .options
+            .iter()
+            .find(|option| option.value == key)
+            .map_or_else(|| key.clone(), |option| option.label.clone());
+        (key, title)
+    }
+}
+
+type RecordUrlFn = dyn Fn(&Map<String, Value>) -> Option<String> + Send + Sync;
+
+/// Where clicking a row goes.
+#[derive(Clone, Default)]
+pub(crate) enum RecordUrl {
+    /// The view page, or the edit page when the viewer can't view the row.
+    #[default]
+    Default,
+    None,
+    Custom(Arc<RecordUrlFn>),
+}
+
+impl std::fmt::Debug for RecordUrl {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::Default => "Default",
+            Self::None => "None",
+            Self::Custom(_) => "Custom",
+        })
+    }
+}
+
 /// A resource's list table: columns, filters, default sort, and page size.
 #[derive(Clone, Debug)]
 pub struct Table {
@@ -576,6 +857,14 @@ pub struct Table {
     pub(crate) actions: Vec<Action>,
     pub(crate) bulk_actions: Vec<Action>,
     pub(crate) header_actions: Vec<Action>,
+    pub(crate) groups: Vec<Group>,
+    pub(crate) default_group: Option<String>,
+    pub(crate) record_url: RecordUrl,
+    empty_state_heading: Option<String>,
+    empty_state_description: Option<String>,
+    empty_state_icon: Option<String>,
+    pub(crate) empty_state_actions: Vec<Action>,
+    persist_state: bool,
 }
 
 impl Table {
@@ -593,7 +882,85 @@ impl Table {
             actions: Vec::new(),
             bulk_actions: Vec::new(),
             header_actions: Vec::new(),
+            groups: Vec::new(),
+            default_group: None,
+            record_url: RecordUrl::Default,
+            empty_state_heading: None,
+            empty_state_description: None,
+            empty_state_icon: None,
+            empty_state_actions: Vec::new(),
+            persist_state: false,
         }
+    }
+
+    /// Ways users may group the rows, picked from a menu over the table.
+    #[must_use]
+    pub fn groups(mut self, groups: impl IntoIterator<Item = Group>) -> Self {
+        self.groups = groups.into_iter().collect();
+        self
+    }
+
+    /// The group the table starts with: one of [`groups`](Self::groups), by column.
+    #[must_use]
+    pub fn default_group(mut self, column: impl Into<String>) -> Self {
+        self.default_group = Some(column.into());
+        self
+    }
+
+    /// Where clicking a row goes, from the row's values; `None` leaves that row unlinked. By
+    /// default rows go to their view page, or their edit page when the viewer can't view them.
+    #[must_use]
+    pub fn record_url(mut self, url: impl Fn(&Map<String, Value>) -> Option<String> + Send + Sync + 'static) -> Self {
+        self.record_url = RecordUrl::Custom(Arc::new(url));
+        self
+    }
+
+    /// Rows that clicking doesn't open.
+    #[must_use]
+    pub fn without_record_urls(mut self) -> Self {
+        self.record_url = RecordUrl::None;
+        self
+    }
+
+    /// The heading when the table has no rows, in place of "No products".
+    #[must_use]
+    pub fn empty_state_heading(mut self, heading: impl Into<String>) -> Self {
+        self.empty_state_heading = Some(heading.into());
+        self
+    }
+
+    /// Text under the empty state's heading.
+    #[must_use]
+    pub fn empty_state_description(mut self, description: impl Into<String>) -> Self {
+        self.empty_state_description = Some(description.into());
+        self
+    }
+
+    /// The empty state's icon, a Heroicons outline name.
+    #[must_use]
+    pub fn empty_state_icon(mut self, icon: impl Into<String>) -> Self {
+        self.empty_state_icon = Some(icon.into());
+        self
+    }
+
+    /// Actions under the empty state, run as header actions; in place of the create button.
+    #[must_use]
+    pub fn empty_state_actions(mut self, actions: impl IntoIterator<Item = Action>) -> Self {
+        self.empty_state_actions = actions.into_iter().collect();
+        self
+    }
+
+    /// Keep the search, sort, filters, grouping, and page size when users leave the list and come
+    /// back, for as long as the browser tab is open.
+    #[must_use]
+    pub fn persist_state(mut self) -> Self {
+        self.persist_state = true;
+        self
+    }
+
+    /// The group called `column`, if the table has it.
+    pub(crate) fn group(&self, column: &str) -> Option<&Group> {
+        self.groups.iter().find(|group| group.column == column)
     }
 
     #[must_use]
@@ -679,7 +1046,13 @@ impl Table {
         let list = match scope {
             ActionScope::Record => &self.actions,
             ActionScope::Bulk => &self.bulk_actions,
-            ActionScope::Header => &self.header_actions,
+            ActionScope::Header => {
+                return self
+                    .header_actions
+                    .iter()
+                    .chain(&self.empty_state_actions)
+                    .find(|action| action.name == name);
+            }
         };
         list.iter().find(|action| action.name == name)
     }
@@ -703,6 +1076,9 @@ impl Table {
             if let Some(source) = &filter.relationship {
                 value["options"] = serde_json::to_value(source.load().await?)?;
             }
+            if matches!(filter.kind, FilterKind::Form) {
+                value["form"] = Form::make().schema(filter.form.clone()).to_json_preloaded().await?;
+            }
             filters.push(value);
         }
         Ok(json!({
@@ -717,6 +1093,62 @@ impl Table {
             "actions": actions::to_json(&self.actions).await?,
             "bulkActions": actions::to_json(&self.bulk_actions).await?,
             "headerActions": actions::to_json(&self.header_actions).await?,
+            "groups": self
+                .groups
+                .iter()
+                .map(|group| {
+                    let mut value = serde_json::to_value(group).unwrap_or_default();
+                    value["label"] = json!(group.resolved_label());
+                    value
+                })
+                .collect::<Vec<_>>(),
+            "defaultGroup": self.default_group,
+            "recordUrls": match self.record_url {
+                RecordUrl::Default => "default",
+                RecordUrl::None => "none",
+                RecordUrl::Custom(_) => "custom",
+            },
+            "emptyState": {
+                "heading": self.empty_state_heading,
+                "description": self.empty_state_description,
+                "icon": self.empty_state_icon,
+                "actions": actions::to_json(&self.empty_state_actions).await?,
+            },
+            "persistState": self.persist_state,
         }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_state_actions_run_as_header_actions() {
+        let table = Table::make()
+            .header_actions([Action::make("archive")])
+            .empty_state_actions([Action::make("import")]);
+        assert!(table.action(ActionScope::Header, "archive").is_some());
+        assert!(table.action(ActionScope::Header, "import").is_some());
+        assert!(table.action(ActionScope::Record, "import").is_none());
+    }
+
+    #[test]
+    fn groups_title_rows_by_value_label_or_day() {
+        let status = Group::make("status").options([("draft", "Draft")]);
+        assert_eq!(status.title(&json!("draft")), ("draft".to_owned(), "Draft".to_owned()));
+        assert_eq!(status.title(&json!("other")), ("other".to_owned(), "other".to_owned()));
+        assert_eq!(status.title(&Value::Null), (String::new(), String::new()));
+        let day = Group::make("created_at").date();
+        assert_eq!(day.title(&json!("2026-12-05 10:30:00")).0, "2026-12-05");
+        assert_eq!(Group::make("category.name").resolved_label(), "Category");
+    }
+
+    #[test]
+    fn dates_are_checked_before_they_reach_a_query() {
+        assert!(is_date("2026-12-31"));
+        assert!(!is_date("2026-12-1"));
+        assert!(!is_date("31-12-2026"));
+        assert!(!is_date("2026-12-31' or 1=1"));
     }
 }

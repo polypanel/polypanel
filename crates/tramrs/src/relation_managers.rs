@@ -376,6 +376,8 @@ pub async fn index(
             .clone()
             .map(|sort| (sort, query.direction.as_deref() == Some("desc"))),
         filters: &query.filters,
+        // Relation manager tables aren't grouped.
+        group: None,
     };
     let (builder, (sort, descending)) = query::build(&related, &table, &list);
     let builder = owned(manager.as_ref(), builder, true, owner_key).await?;

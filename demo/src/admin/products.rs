@@ -267,7 +267,31 @@ impl Resource for ProductResource {
                     .label("Category")
                     .relationship("categories", "name"),
                 TernaryFilter::make("is_featured").label("Featured"),
+                DateFilter::make("published_at").label("Published"),
+                Filter::make("price")
+                    .form([
+                        TextInput::make("min").label("Minimum price").numeric().prefix("$"),
+                        TextInput::make("max").label("Maximum price").numeric().prefix("$"),
+                    ])
+                    .query(|data| {
+                        let mut conditions = Vec::new();
+                        if let Some(min) = data.number("min") {
+                            conditions.push(data.column("price").ge(min));
+                        }
+                        if let Some(max) = data.number("max") {
+                            conditions.push(data.column("price").le(max));
+                        }
+                        conditions
+                    }),
             ])
+            .groups([
+                Group::make("category.name").label("Category").collapsible(),
+                Group::make("status").options(STATUSES),
+                Group::make("published_at").label("Publish date").date(),
+            ])
+            .empty_state_description("Products you add show here, ready to sell.")
+            .empty_state_icon("shopping-bag")
+            .persist_state()
             .default_sort("name", false)
             .actions([
                 Action::make("publish")

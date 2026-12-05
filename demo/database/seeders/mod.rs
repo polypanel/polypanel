@@ -59,6 +59,17 @@ pub async fn database() -> laravel::Result<()> {
             .await?;
     }
 
+    for (sku, published_at) in [
+        ("KB-001", "2026-10-03"),
+        ("MS-002", "2026-11-14"),
+        ("MS-005", "2026-12-01"),
+    ] {
+        db::table("products")
+            .filter(db::col("sku").eq(sku))
+            .update(values! { published_at: published_at })
+            .await?;
+    }
+
     for (sku, rating) in [("KB-001", 5), ("MS-002", 4), ("MN-003", 4), ("MS-005", 3)] {
         db::table("products")
             .filter(db::col("sku").eq(sku))

@@ -4,6 +4,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import type { Field, FormSchema, ListQuery, Paginator, RecordData, RelationManagerSchema } from '../types';
 import { Button } from './Button';
 import { Combobox } from './combobox';
+import { countActive, FilterPanel } from './filters';
 import { shows, withDependentsCleared, withOptionsFor } from './conditions';
 import { CellValue, get, pageLabel } from './format';
 import { FieldInput } from './fields';
@@ -108,17 +109,12 @@ function RelationManager({ manager, readOnly }: { manager: RelationManagerSchema
 
     const shown = listing?.query ?? query;
     const records = listing?.records;
-    const activeFilters = Object.values(query.filters).filter(Boolean).length;
+    const activeFilters = countActive(table.filters, query.filters);
     const key = manager.primaryKey;
 
     function sortBy(name: string) {
         const direction = shown.sort === name && shown.direction === 'asc' ? 'desc' : 'asc';
         setQuery((current) => ({ ...current, sort: name, direction }));
-    }
-
-    function setFilter(name: string, value: string) {
-        setPage(1);
-        setQuery((current) => ({ ...current, filters: { ...current.filters, [name]: value } }));
     }
 
     function edit(record: RecordData) {
@@ -200,45 +196,18 @@ function RelationManager({ manager, readOnly }: { manager: RelationManagerSchema
                         </Button>
                     )}
                     {filtersOpen && (
-                        <div className="absolute top-full end-0 z-20 mt-2 w-72 space-y-4 rounded-xl bg-surface p-4 shadow-lg ring-1 ring-gray-950/5">
-                            <div className="flex items-center justify-between">
-                                <p className="text-sm font-semibold">{t('Filters')}</p>
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setPage(1);
-                                        setQuery((current) => ({ ...current, filters: {} }));
-                                    }}
-                                    className="text-sm font-medium text-rose-600"
-                                >
-                                    {t('Reset')}
-                                </button>
-                            </div>
-                            {table.filters.map((filter) => (
-                                <label key={filter.name} className="block">
-                                    <span className="text-sm font-medium text-gray-700">{t(filter.label)}</span>
-                                    <select
-                                        value={query.filters[filter.name] ?? ''}
-                                        onChange={(event) => setFilter(filter.name, event.target.value)}
-                                        className="mt-1 block w-full rounded-lg border-0 px-3 py-2 text-sm ring-1 ring-gray-300 ring-inset focus:ring-2 focus:ring-(--tram-primary-600)"
-                                    >
-                                        <option value="">{filter.type === 'select' && filter.placeholder ? t(filter.placeholder) : t('All')}</option>
-                                        {filter.type === 'select' ? (
-                                            filter.options.map((option) => (
-                                                <option key={option.value} value={option.value}>
-                                                    {t(option.label)}
-                                                </option>
-                                            ))
-                                        ) : (
-                                            <>
-                                                <option value="true">{t('Yes')}</option>
-                                                <option value="false">{t('No')}</option>
-                                            </>
-                                        )}
-                                    </select>
-                                </label>
-                            ))}
-                        </div>
+                        <FilterPanel
+                            filters={table.filters}
+                            values={query.filters}
+                            onChange={(filters) => {
+                                setPage(1);
+                                setQuery((current) => ({ ...current, filters }));
+                            }}
+                            onReset={() => {
+                                setPage(1);
+                                setQuery((current) => ({ ...current, filters: {} }));
+                            }}
+                        />
                     )}
                 </div>
             </div>

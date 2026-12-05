@@ -8,7 +8,7 @@ use serde_json::Value;
 use crate::record::{self, Record};
 use crate::relationships::BelongsTo;
 use crate::resource::Resource;
-use crate::tables::{FilterKind, Table};
+use crate::tables::{FilterKind, FilterQuery, Table, is_date};
 
 /// A table column as the query sees it: either the resource's own column, or one read through a
 /// relationship, as `category.name`.
@@ -111,6 +111,8 @@ pub(crate) struct ListRequest<'a> {
     pub search: &'a str,
     pub sort: Option<(String, bool)>,
     pub filters: &'a HashMap<String, String>,
+    /// The column the rows are grouped by, one of the table's groups, and whether descending.
+    pub group: Option<(String, bool)>,
 }
 
 /// A list query's parts before they become a [`Builder`].
@@ -131,9 +133,17 @@ pub(crate) fn build(resource: &dyn Resource, table: &Table, request: &ListReques
         sort,
     } = prepare(resource, table, request);
     let order = columns.expr(&sort.0);
+    // Rows of a group stay together: order by the group first.
+    let group = request
+        .group
+        .as_ref()
+        .map(|(name, descending)| (columns.expr(name), *descending));
     let mut builder = columns.from().select(selections);
     for condition in conditions {
         builder = builder.filter(condition);
+    }
+    if let Some((expr, descending)) = group {
+        builder = builder.order_by(if descending { expr.desc() } else { expr.asc() });
     }
     builder = builder.order_by(if sort.1 { order.desc() } else { order.asc() });
     (builder, sort)
@@ -208,6 +218,13 @@ fn prepare(resource: &dyn Resource, table: &Table, request: &ListRequest<'_>) ->
         }
     }
 
+    if let Some((name, _)) = &request.group
+        && !seen.iter().any(|existing| existing == name)
+    {
+        seen.push(name.clone());
+        selections.push(columns.selection(name));
+    }
+
     if resource.soft_deletes() && !seen.iter().any(|name| name == "deleted_at") {
         selections.push(columns.selection("deleted_at"));
     }
@@ -230,6 +247,27 @@ fn prepare(resource: &dyn Resource, table: &Table, request: &ListRequest<'_>) ->
     }
 
     for filter in &table.filters {
+        if matches!(filter.kind, FilterKind::Form) {
+            let data = filter.data(request.filters, resource.model_table());
+            if data.is_empty() {
+                continue;
+            }
+            match &filter.query {
+                Some(FilterQuery::DateRange) => {
+                    let column = columns.expr(&filter.column);
+                    if let Some(from) = data.str("from").filter(|text| is_date(text)) {
+                        conditions.push(column.clone().ge(from.to_owned()));
+                    }
+                    // The whole last day, for date-time columns too.
+                    if let Some(until) = data.str("until").filter(|text| is_date(text)) {
+                        conditions.push(column.le(format!("{until} 23:59:59")));
+                    }
+                }
+                Some(FilterQuery::Custom(query)) => conditions.extend(query(&data)),
+                None => {}
+            }
+            continue;
+        }
         let Some(value) = request.filters.get(&filter.name).filter(|value| !value.is_empty()) else {
             continue;
         };
@@ -240,6 +278,7 @@ fn prepare(resource: &dyn Resource, table: &Table, request: &ListRequest<'_>) ->
                 _ => column.eq(value.clone()),
             },
             FilterKind::Ternary => column.eq(value == "true" || value == "1"),
+            FilterKind::Form => unreachable!("form filters are applied above"),
         });
     }
 
@@ -270,4 +309,95 @@ fn prepare(resource: &dyn Resource, table: &Table, request: &ListRequest<'_>) ->
         conditions,
         sort,
     }
+}
+
+/// One chip over the table for an active filter: its text, and the `filters` keys that removing
+/// it clears.
+#[derive(serde::Serialize)]
+pub(crate) struct Indicator {
+    pub label: String,
+    pub remove: Vec<String>,
+}
+
+/// Turns text and its `:placeholder` replacements into the viewer's language.
+pub(crate) type Translate<'a> = &'a dyn Fn(&str, &[(&str, &str)]) -> String;
+
+/// The chips of the active filters, from the table's filter schema (`schema`, with options
+/// loaded and the trashed filter added) and the request's `filters`. `translate` turns Tram's
+/// and the app's text into the viewer's language.
+pub(crate) fn indicators(
+    table: &Table,
+    schema: &[Value],
+    filters: &HashMap<String, String>,
+    model_table: &str,
+    translate: Translate,
+) -> Vec<Indicator> {
+    let mut chips = Vec::new();
+    for filter in schema {
+        let name = filter["name"].as_str().unwrap_or_default();
+        let label = translate(filter["label"].as_str().unwrap_or_default(), &[]);
+        match filter["type"].as_str() {
+            Some("select") | Some("ternary") => {
+                let Some(value) = filters.get(name).filter(|value| !value.is_empty()) else {
+                    continue;
+                };
+                let shown = if filter["type"] == "ternary" {
+                    translate(if value == "true" || value == "1" { "Yes" } else { "No" }, &[])
+                } else {
+                    filter["options"]
+                        .as_array()
+                        .and_then(|options| options.iter().find(|option| option["value"].as_str() == Some(value)))
+                        .and_then(|option| option["label"].as_str())
+                        .map_or_else(|| value.clone(), |text| translate(text, &[]))
+                };
+                chips.push(Indicator {
+                    label: translate(":label: :value", &[("label", &label), ("value", &shown)]),
+                    remove: vec![name.to_owned()],
+                });
+            }
+            Some("form") => {
+                let Some(definition) = table.filters.iter().find(|candidate| candidate.name == name) else {
+                    continue;
+                };
+                let data = definition.data(filters, model_table);
+                if data.is_empty() {
+                    continue;
+                }
+                let keys: Vec<String> = data.values.keys().map(|field| format!("{name}.{field}")).collect();
+                if let Some(indicate) = &definition.indicate {
+                    for text in indicate.call(&data) {
+                        chips.push(Indicator {
+                            label: text,
+                            remove: keys.clone(),
+                        });
+                    }
+                    continue;
+                }
+                let fields = crate::forms::Form::make().schema(definition.form.clone());
+                for field in fields.visible(false) {
+                    let Some(value) = data.str(field.name()) else {
+                        continue;
+                    };
+                    let text = match (&definition.query, field.name()) {
+                        (Some(FilterQuery::DateRange), "from") => {
+                            translate(":label from :date", &[("label", &label), ("date", value)])
+                        }
+                        (Some(FilterQuery::DateRange), "until") => {
+                            translate(":label until :date", &[("label", &label), ("date", value)])
+                        }
+                        _ => translate(
+                            ":label: :value",
+                            &[("label", &translate(&field.resolved_label(), &[])), ("value", value)],
+                        ),
+                    };
+                    chips.push(Indicator {
+                        label: text,
+                        remove: vec![format!("{name}.{}", field.name())],
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+    chips
 }

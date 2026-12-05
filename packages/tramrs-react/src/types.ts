@@ -88,7 +88,16 @@ export type SelectOption = { value: string; label: string; parent?: string };
 
 export type Filter =
     | { name: string; column: string; label: string; type: 'select'; options: SelectOption[]; placeholder?: string }
-    | { name: string; column: string; label: string; type: 'ternary' };
+    | { name: string; column: string; label: string; type: 'ternary' }
+    /** Fields of its own, sent as `filters[{name}.{field}]`. */
+    | { name: string; column: string; label: string; type: 'form'; form: FormSchema };
+
+/** A chip over the table for an active filter, and the `filters` keys removing it clears. */
+export type FilterIndicator = { label: string; remove: string[] };
+
+export type TableGroup = { column: string; label: string; date: boolean; collapsible: boolean };
+
+export type EmptyState = { heading: string | null; description: string | null; icon: string | null; actions: ActionSchema[] };
 
 export type ActionSchema = {
     name: string;
@@ -115,6 +124,13 @@ export type TableSchema = {
     actions: ActionSchema[];
     bulkActions: ActionSchema[];
     headerActions: ActionSchema[];
+    groups?: TableGroup[];
+    defaultGroup?: string | null;
+    /** Where clicking a row goes: its view or edit page, the row's own `_url`, or nowhere. */
+    recordUrls?: 'default' | 'custom' | 'none';
+    emptyState?: EmptyState;
+    /** Keep the table's search, sort, filters, and grouping between visits, in the tab's session storage. */
+    persistState?: boolean;
 };
 
 export type LayoutKind = 'section' | 'grid' | 'fieldset' | 'tabs' | 'tab' | 'wizard' | 'step';
@@ -274,6 +290,9 @@ export type ListQuery = {
     direction: 'asc' | 'desc';
     perPage: number;
     filters: Record<string, string>;
+    /** The column rows are grouped by, if any. */
+    group?: string | null;
+    groupDirection?: 'asc' | 'desc';
 };
 
 export type ChartWidget = {

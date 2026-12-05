@@ -192,7 +192,10 @@ you pass `--force`. Without the service provider, add the commands with
 - **Tables**: searchable and sortable columns (against an allowlist), text, badge, boolean, date,
   money and number formats, descriptions under a value, toggleable columns, editable columns
   (`ToggleColumn`, `SelectColumn`, `TextInputColumn`, with rules and the edit policy), select and ternary
-  filters, per-page options, and pagination. `.exportable()` adds a CSV download of the filtered
+  filters, date range filters and filters with forms of their own (`Filter::make("price").form([..])`)
+  shown as removable chips, row groups (`Group::make("status")`, by day, collapsible), rows that open
+  their record, empty states with actions, state kept between visits (`.persist_state()`),
+  per-page options, and pagination. `.exportable()` adds a CSV download of the filtered
   rows or the selected ones (fields that look like spreadsheet formulas are defused).
   Columns can show summaries under the table (`.summarize(Summary::sum())`, `average`, `min`,
   `max`, `count`) computed over every filtered row.

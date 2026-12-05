@@ -84,6 +84,11 @@ impl Resource for CategoryResource {
                     .sortable(),
             ])
             .filters([TernaryFilter::make("is_visible").label("Visibility")])
+            // A category's row lists its products.
+            .record_url(|record| {
+                let id = record.get("id")?;
+                Some(format!("/admin/products?filters[category_id]={id}"))
+            })
             .reorderable("sort_order")
             .default_sort("sort_order", false)
     }

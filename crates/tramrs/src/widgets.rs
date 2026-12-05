@@ -601,6 +601,7 @@ impl TableWidget {
             search: "",
             sort: None,
             filters: &filters,
+            group: None,
         };
         let (mut builder, _) = query::build(resource.as_ref(), &table, &request);
         if let Some(condition) = &self.condition {

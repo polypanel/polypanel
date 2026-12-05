@@ -1,15 +1,16 @@
 import { Link, router } from '@inertiajs/react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 import { ActionButton, ActionGroup } from '../components/actions';
 import { Button, ButtonAnchor, ButtonLink } from '../components/Button';
 import { EditableCell, isEditable } from '../components/EditableCell';
+import { countActive, FilterIndicators, FilterPanel } from '../components/filters';
 import { CellValue, get, pageLabel } from '../components/format';
 import { Icon } from '../components/Icon';
 import { Emphasis, useLanguage, useT } from '../components/i18n';
 import { Layout } from '../components/Layout';
 import { ConfirmModal } from '../components/Modal';
-import type { Column, ListQuery, Paginator, PanelProps, RecordData, ResourceProps, TableSchema } from '../types';
+import type { Column, FilterIndicator, ListQuery, Paginator, PanelProps, RecordData, ResourceProps, TableSchema } from '../types';
 
 type Props = {
     panel: PanelProps;
@@ -17,14 +18,36 @@ type Props = {
     table: TableSchema;
     records: Paginator;
     summaries?: Record<string, { label: string; value: number | string | null }[]>;
+    indicators?: FilterIndicator[];
     query: ListQuery;
 };
+
+/** Elements in a row whose clicks are their own, not the row's. */
+const interactive = 'a, button, input, select, textarea, label, [role="switch"], [contenteditable="true"]';
+
+/** The query string of a list query, as the list page and its export read it. */
+function listParams(query: ListQuery, table: TableSchema, page?: number): Record<string, string | number | undefined> {
+    const params: Record<string, string | number | undefined> = {
+        search: query.search || undefined,
+        sort: query.sort,
+        direction: query.direction,
+        per_page: query.perPage,
+        // `none` only matters when the table starts grouped.
+        group: query.group ?? (table.defaultGroup ? 'none' : undefined),
+        group_direction: query.group ? query.groupDirection : undefined,
+        page,
+    };
+    for (const [name, value] of Object.entries(query.filters)) {
+        if (value) params[`filters[${name}]`] = value;
+    }
+    return params;
+}
 
 type PendingDelete = { ids: unknown[]; label: string; force?: boolean } | null;
 
 type RowPermissions = { trashed: boolean; view: boolean; edit: boolean; delete: boolean; restore: boolean; forceDelete: boolean };
 
-export default function ListRecords({ panel, resource, table, records, summaries = {}, query }: Props) {
+export default function ListRecords({ panel, resource, table, records, summaries = {}, indicators = [], query }: Props) {
     const t = useT();
     const { locale } = useLanguage();
     // English labels read better lowercased mid-sentence; other languages keep their case.
@@ -46,7 +69,26 @@ export default function ListRecords({ panel, resource, table, records, summaries
 
     const key = resource.primaryKey;
     const columns = table.columns.filter((column) => !hidden.includes(column.name));
-    const activeFilters = Object.values(query.filters).filter(Boolean).length;
+    const activeFilters = countActive(table.filters, query.filters);
+    const [collapsed, setCollapsed] = useState<string[]>([]);
+    const groups = table.groups ?? [];
+    const group = groups.find((candidate) => candidate.column === query.group);
+    const storageKey = `tram-table:${resource.url}`;
+    const toolbar = useRef<HTMLDivElement>(null);
+
+    // The filter and column dropdowns close on a click outside them, or Escape.
+    useEffect(() => {
+        if (!panelOpen) return;
+        const close = (event: Event) => {
+            if (event instanceof KeyboardEvent ? event.key === 'Escape' : !toolbar.current?.contains(event.target as Node)) setPanelOpen(null);
+        };
+        document.addEventListener('mousedown', close);
+        document.addEventListener('keydown', close);
+        return () => {
+            document.removeEventListener('mousedown', close);
+            document.removeEventListener('keydown', close);
+        };
+    }, [panelOpen]);
     const canBulkDelete = table.bulkDelete && resource.canDelete;
     const selectable = !reordering && (canBulkDelete || table.bulkActions.length > 0 || resource.softDeletes || table.exportable);
     const rows = reordering ? order : records.data;
@@ -79,29 +121,56 @@ export default function ListRecords({ panel, resource, table, records, summaries
 
     function visit(changes: Partial<ListQuery> & { page?: number }) {
         const next = { ...query, ...changes };
-        const params: Record<string, unknown> = {
-            search: next.search || undefined,
-            sort: next.sort,
-            direction: next.direction,
-            per_page: next.perPage,
-            page: changes.page,
-        };
-        for (const [name, value] of Object.entries(next.filters)) {
-            if (value) params[`filters[${name}]`] = value;
-        }
-        router.get(resource.url, params as never, { preserveState: true, preserveScroll: true, replace: true });
+        router.get(resource.url, listParams(next, table, changes.page) as never, { preserveState: true, preserveScroll: true, replace: true });
     }
+
+    // Keep the table as the user left it, for the rest of the tab's session: opened without a
+    // query string, as from the sidebar, the list goes back to the saved one.
+    const opened = useRef(false);
+    useEffect(() => {
+        if (!table.persistState) return;
+        const current = listParams(query, table);
+        try {
+            if (!opened.current) {
+                opened.current = true;
+                const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null') as Record<string, unknown> | null;
+                if (window.location.search === '' && saved && JSON.stringify(saved) !== JSON.stringify(current)) {
+                    router.get(resource.url, saved as never, { replace: true });
+                    return;
+                }
+            }
+            sessionStorage.setItem(storageKey, JSON.stringify(current));
+        } catch {
+            // Storage may be full or turned off; the table works without it.
+        }
+    }, [query, table, storageKey, resource.url]);
 
     /** The CSV export of what the table shows (search, filters, sort), or of the selected rows. */
     function exportUrl(ids?: unknown[]): string {
         const params = new URLSearchParams();
-        if (query.search) params.set('search', query.search);
-        if (query.sort) params.set('sort', query.sort);
-        if (query.direction) params.set('direction', query.direction);
-        for (const [name, value] of Object.entries(query.filters)) if (value) params.set(`filters[${name}]`, value);
+        for (const [name, value] of Object.entries(listParams(query, table))) {
+            if (value !== undefined && value !== '') params.set(name, String(value));
+        }
         if (ids) params.set('ids', ids.map(String).join(','));
         const search = params.toString();
         return `${resource.url}/export${search ? `?${search}` : ''}`;
+    }
+
+    /** Where clicking a row goes, if anywhere. */
+    function rowUrl(record: RecordData, can: RowPermissions): string | null {
+        if (reordering || table.recordUrls === 'none') return null;
+        if (table.recordUrls === 'custom') return typeof record._url === 'string' ? record._url : null;
+        const id = String(record[key]);
+        if (can.trashed) return null;
+        if (can.view) return `${resource.url}/${id}`;
+        if (can.edit) return `${resource.url}/${id}/edit`;
+        return null;
+    }
+
+    function removeFilters(keys: string[]) {
+        const filters = { ...query.filters };
+        for (const name of keys) delete filters[name];
+        visit({ filters, page: 1 });
     }
 
     useEffect(() => {
@@ -121,9 +190,6 @@ export default function ListRecords({ panel, resource, table, records, summaries
         visit({ sort: name, direction });
     }
 
-    function setFilter(name: string, value: string) {
-        visit({ filters: { ...query.filters, [name]: value } });
-    }
 
     function toggle(id: unknown) {
         setSelected((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
@@ -186,7 +252,7 @@ export default function ListRecords({ panel, resource, table, records, summaries
                 </>
             }
         >
-            <div className="overflow-hidden rounded-xl bg-surface shadow-sm ring-1 ring-gray-950/5">
+            <div className="rounded-xl bg-surface shadow-sm ring-1 ring-gray-950/5">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-4 py-3">
                     <div className="flex items-center gap-3">
                         {selected.length > 0 &&
@@ -225,11 +291,40 @@ export default function ListRecords({ panel, resource, table, records, summaries
                             </Button>
                         )}
                     </div>
-                    <div className="relative flex items-center gap-2">
+                    <div ref={toolbar} className="relative flex items-center gap-2">
                         {canReorder && (
                             <Button variant={reordering ? 'primary' : 'secondary'} icon="arrows-up-down" onClick={toggleReordering}>
                                 {reordering ? t('Done reordering') : t('Reorder')}
                             </Button>
+                        )}
+                        {groups.length > 0 && (
+                            <div className="flex items-center">
+                                <label>
+                                    <span className="sr-only">{t('Group by')}</span>
+                                    <select
+                                        value={query.group ?? ''}
+                                        onChange={(event) => visit({ group: event.target.value || null, groupDirection: 'asc', page: 1 })}
+                                        className={`rounded-lg border-0 py-2 ps-3 pe-8 text-sm ring-1 ring-gray-300 ring-inset focus:ring-2 focus:ring-(--tram-primary-600) ${group ? 'rounded-e-none' : ''}`}
+                                    >
+                                        <option value="">{t('No grouping')}</option>
+                                        {groups.map((option) => (
+                                            <option key={option.column} value={option.column}>
+                                                {t('Group by :label', { label: t(option.label) })}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                                {group && (
+                                    <button
+                                        type="button"
+                                        onClick={() => visit({ groupDirection: query.groupDirection === 'desc' ? 'asc' : 'desc', page: 1 })}
+                                        className="-ms-px rounded-e-lg p-2 text-gray-500 ring-1 ring-gray-300 ring-inset hover:bg-gray-50"
+                                    >
+                                        <span className="sr-only">{query.groupDirection === 'desc' ? t('Groups in descending order') : t('Groups in ascending order')}</span>
+                                        <Icon name={query.groupDirection === 'desc' ? 'chevron-down' : 'chevron-up'} className="size-5" />
+                                    </button>
+                                )}
+                            </div>
                         )}
                         {table.searchable && (
                             <label className="relative">
@@ -271,38 +366,7 @@ export default function ListRecords({ panel, resource, table, records, summaries
                         )}
 
                         {panelOpen === 'filters' && (
-                            <div className="absolute top-full end-0 z-20 mt-2 w-72 space-y-4 rounded-xl bg-surface p-4 shadow-lg ring-1 ring-gray-950/5">
-                                <div className="flex items-center justify-between">
-                                    <p className="text-sm font-semibold">{t('Filters')}</p>
-                                    <button type="button" onClick={() => visit({ filters: {} })} className="text-sm font-medium text-rose-600">
-                                        {t('Reset')}
-                                    </button>
-                                </div>
-                                {table.filters.map((filter) => (
-                                    <label key={filter.name} className="block">
-                                        <span className="text-sm font-medium text-gray-700">{t(filter.label)}</span>
-                                        <select
-                                            value={query.filters[filter.name] ?? ''}
-                                            onChange={(event) => setFilter(filter.name, event.target.value)}
-                                            className="mt-1 block w-full rounded-lg border-0 px-3 py-2 text-sm ring-1 ring-gray-300 ring-inset focus:ring-2 focus:ring-(--tram-primary-600)"
-                                        >
-                                            <option value="">{filter.type === 'select' && filter.placeholder ? t(filter.placeholder) : t('All')}</option>
-                                            {filter.type === 'select' ? (
-                                                filter.options.map((option) => (
-                                                    <option key={option.value} value={option.value}>
-                                                        {t(option.label)}
-                                                    </option>
-                                                ))
-                                            ) : (
-                                                <>
-                                                    <option value="true">{t('Yes')}</option>
-                                                    <option value="false">{t('No')}</option>
-                                                </>
-                                            )}
-                                        </select>
-                                    </label>
-                                ))}
-                            </div>
+                            <FilterPanel filters={table.filters} values={query.filters} onChange={(filters) => visit({ filters, page: 1 })} onReset={() => visit({ filters: {}, page: 1 })} />
                         )}
 
                         {panelOpen === 'columns' && (
@@ -330,6 +394,8 @@ export default function ListRecords({ panel, resource, table, records, summaries
                         )}
                     </div>
                 </div>
+
+                <FilterIndicators indicators={indicators} onRemove={removeFilters} onClear={() => visit({ filters: {}, page: 1 })} />
 
                 <div className="overflow-x-auto">
                     <table className="min-w-full divide-y divide-gray-200 text-sm">
@@ -374,17 +440,34 @@ export default function ListRecords({ panel, resource, table, records, summaries
                         <tbody className="divide-y divide-gray-200">
                             {records.data.length === 0 && (
                                 <tr>
-                                    <td colSpan={columns.length + 2} className="px-4 py-16 text-center">
-                                        <Icon name="x-mark" className="mx-auto size-8 rounded-full bg-gray-100 p-1.5 text-gray-500" />
-                                        <p className="mt-3 font-semibold text-gray-950">{t('No :label', { label: lower(pluralLabel) })}</p>
-                                        {(query.search || activeFilters > 0) && (
-                                            <p className="mt-1 text-gray-500">{t('Try changing your search or filters.')}</p>
-                                        )}
+                                    <td colSpan={columns.length + 3} className="px-4 py-16 text-center">
+                                        <EmptyState
+                                            heading={table.emptyState?.heading ? t(table.emptyState.heading) : t('No :label', { label: lower(pluralLabel) })}
+                                            description={table.emptyState?.description ? t(table.emptyState.description) : null}
+                                            icon={table.emptyState?.icon ?? 'x-mark'}
+                                            filtered={Boolean(query.search) || activeFilters > 0}
+                                            onClear={() => {
+                                                setSearch('');
+                                                visit({ search: '', filters: {}, page: 1 });
+                                            }}
+                                        >
+                                            {(table.emptyState?.actions.length ?? 0) > 0
+                                                ? table.emptyState?.actions.map((action) => <ActionButton key={action.name} action={action} url={resource.url} scope="header" />)
+                                                : resource.canCreate && (
+                                                      <ButtonLink href={`${resource.url}/create`} icon="plus">
+                                                          {t('New :label', { label: lower(label) })}
+                                                      </ButtonLink>
+                                                  )}
+                                        </EmptyState>
                                     </td>
                                 </tr>
                             )}
                             {rows.map((record, index) => {
                                 const id = record[key];
+                                const recordGroup = group ? (record._group as { key: string; title: string } | undefined) : undefined;
+                                const previousGroup = index > 0 ? (rows[index - 1]._group as { key: string } | undefined) : undefined;
+                                const startsGroup = recordGroup && (index === 0 || previousGroup?.key !== recordGroup.key);
+                                const folded = recordGroup !== undefined && collapsed.includes(recordGroup.key);
                                 const can = (record._can as RowPermissions | undefined) ?? {
                                     trashed: false,
                                     view: resource.canView,
@@ -393,9 +476,38 @@ export default function ListRecords({ panel, resource, table, records, summaries
                                     restore: false,
                                     forceDelete: false,
                                 };
-                                return (
+                                const url = rowUrl(record, can);
+                                const header = startsGroup && recordGroup && group && (
+                                    <tr key={`group-${recordGroup.key}`} className="bg-gray-50">
+                                        <th colSpan={columns.length + 3} scope="colgroup" className="px-4 py-2 text-start text-sm font-semibold text-gray-950">
+                                            {group.collapsible ? (
+                                                <button
+                                                    type="button"
+                                                    aria-expanded={!folded}
+                                                    onClick={() => setCollapsed((current) => (folded ? current.filter((name) => name !== recordGroup.key) : [...current, recordGroup.key]))}
+                                                    className="inline-flex items-center gap-2"
+                                                >
+                                                    <Icon name={folded ? 'chevron-down' : 'chevron-up'} className="size-4 text-gray-400" />
+                                                    {t(group.label)}: {recordGroup.title}
+                                                </button>
+                                            ) : (
+                                                <>
+                                                    {t(group.label)}: {recordGroup.title}
+                                                </>
+                                            )}
+                                        </th>
+                                    </tr>
+                                );
+                                if (folded) return header || null;
+                                return [
+                                    header,
                                     <tr
                                         key={String(id)}
+                                        onClick={(event) => {
+                                            if (!url || (event.target as Element).closest(interactive) || window.getSelection()?.toString()) return;
+                                            if (event.metaKey || event.ctrlKey) window.open(url, '_blank');
+                                            else router.visit(url);
+                                        }}
                                         draggable={reordering}
                                         onDragStart={(event) => {
                                             event.dataTransfer.effectAllowed = 'move';
@@ -408,7 +520,7 @@ export default function ListRecords({ panel, resource, table, records, summaries
                                         }}
                                         onDrop={(event) => event.preventDefault()}
                                         onDragEnd={() => reordering && saveOrder()}
-                                        className={`group hover:bg-gray-50 ${dragging === index ? 'opacity-50' : ''} ${reordering ? 'cursor-grab' : ''} ${can.trashed ? 'text-gray-500' : ''} ${table.striped && index % 2 === 1 ? 'bg-gray-50/60' : ''} ${selected.includes(id) ? 'bg-(--tram-primary-50)' : ''}`}
+                                        className={`group hover:bg-gray-50 ${url ? 'cursor-pointer' : ''} ${dragging === index ? 'opacity-50' : ''} ${reordering ? 'cursor-grab' : ''} ${can.trashed ? 'text-gray-500' : ''} ${table.striped && index % 2 === 1 ? 'bg-gray-50/60' : ''} ${selected.includes(id) ? 'bg-(--tram-primary-50)' : ''}`}
                                     >
                                         {reordering && (
                                             <td className="w-10 px-4 py-3 text-gray-400">
@@ -498,8 +610,8 @@ export default function ListRecords({ panel, resource, table, records, summaries
                                                 />
                                             </div>
                                         </td>
-                                    </tr>
-                                );
+                                    </tr>,
+                                ];
                             })}
                         </tbody>
                         {records.data.length > 0 && columns.some((column) => summaries[column.name]?.length) && (
@@ -589,4 +701,40 @@ function SummaryValue({ column, label, value }: { column: Column; label: string;
     const keepsFormat = (column.format.type === 'money' || column.format.type === 'number') && label !== 'Count';
     if (keepsFormat) return <CellValue column={column} value={value} />;
     return <>{value === null ? '—' : new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(Number(value))}</>;
+}
+
+type EmptyStateProps = {
+    heading: string;
+    description: string | null;
+    icon: string;
+    /** Whether a search or filters hid every row. */
+    filtered: boolean;
+    onClear: () => void;
+    children: ReactNode;
+};
+
+/** What the table shows without rows: why, and what to do next. */
+function EmptyState({ heading, description, icon, filtered, onClear, children }: EmptyStateProps) {
+    const t = useT();
+    return (
+        <div className="mx-auto max-w-sm">
+            <Icon name={filtered ? 'funnel' : icon} className="mx-auto size-10 rounded-full bg-gray-100 p-2 text-gray-500" />
+            <p className="mt-3 font-semibold text-gray-950">{heading}</p>
+            {filtered ? (
+                <>
+                    <p className="mt-1 text-gray-500">{t('Try changing your search or filters.')}</p>
+                    <div className="mt-4">
+                        <Button variant="secondary" onClick={onClear}>
+                            {t('Clear search and filters')}
+                        </Button>
+                    </div>
+                </>
+            ) : (
+                <>
+                    {description && <p className="mt-1 text-gray-500">{description}</p>}
+                    <div className="mt-4 flex flex-wrap justify-center gap-3">{children}</div>
+                </>
+            )}
+        </div>
+    );
 }

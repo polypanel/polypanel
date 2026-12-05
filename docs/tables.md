@@ -100,6 +100,81 @@ Editable columns can't use dotted names, and relation managers show their values
 - `SelectFilter::make(column)` with `.options([..])` or `.relationship(table, title_column)`.
 - `TernaryFilter::make(column)` for booleans: all, yes, or no.
 - A resource with [soft deletes](resources.md#soft-deletes) gets a "Trashed" filter.
+- `DateFilter::make(column)` adds "From" and "Until" date fields. It keeps rows from the start of
+  the first day to the end of the last one, and ignores anything that isn't a date.
+- `Filter::make(name)` takes a form of its own and turns its values into conditions:
+
+```rust
+Filter::make("price")
+    .form([
+        TextInput::make("min").label("Minimum price").numeric().prefix("$"),
+        TextInput::make("max").label("Maximum price").numeric().prefix("$"),
+    ])
+    .query(|data| {
+        let mut conditions = Vec::new();
+        if let Some(min) = data.number("min") {
+            conditions.push(data.column("price").ge(min));
+        }
+        if let Some(max) = data.number("max") {
+            conditions.push(data.column("price").le(max));
+        }
+        conditions
+    }),
+```
+
+`FilterData` has `get(field)`, `str(field)`, `number(field)`, `is_empty()`, and `column(name)`,
+which names a column of the resource's table. A form filter's values arrive in the URL as
+`filters[price.min]=60`. Text and number fields wait for a pause in typing before the table
+reloads.
+
+### Active filters
+
+The filters in use show as chips over the table, each with a button that removes it, and a "Clear
+all" button. Select and yes/no filters read `Status: Published`. A form filter gets a chip per
+filled field (`Published from 2026-11-01`, `Maximum price: 100`), unless `.indicate(|data| ..)`
+returns its own labels, which then remove the whole filter.
+
+Relation manager tables take form filters too, but don't show chips or group rows.
+
+## Grouping
+
+```rust
+.groups([
+    Group::make("category.name").label("Category").collapsible(),
+    Group::make("status").options(STATUSES),
+    Group::make("published_at").label("Publish date").date(),
+])
+```
+
+A "Group by" menu over the table lists the groups, with a button that flips their order. Rows are
+sorted by the group first, then by the table's sort, and a header row starts each group: `Status:
+Published`. `options` labels the values, `date()` groups by day, `collapsible()` lets users fold a
+group, and rows without a value share a "None" group. `default_group(column)` groups the table
+before the user picks; the menu can still turn it off.
+
+## Clickable rows
+
+A row opens the record's view page, or its edit page when it has none, as the user is allowed.
+Clicks on buttons, links, and inputs inside the row keep doing their own thing, and Ctrl or ⌘
+opens a new tab. Send rows elsewhere with `record_url`, or turn the links off with
+`without_record_urls()`:
+
+```rust
+table.record_url(|record| Some(format!("/admin/products?filters[category_id]={}", record["id"])))
+```
+
+## Empty state
+
+An empty table shows a heading, a description, an icon, and a create button. Change them with
+`empty_state_heading`, `empty_state_description`, `empty_state_icon`, and
+`empty_state_actions([..])`, which run like [header actions](actions.md). When a search or filter
+empties the table, it offers to clear them instead.
+
+## Keeping state between visits
+
+`persist_state()` keeps the table's search, filters, sort, grouping, and page for the browser
+session: coming back to the list through the sidebar picks up where the user left off. A link with
+its own query string still wins.
 
 ## Sorting and pagination
 

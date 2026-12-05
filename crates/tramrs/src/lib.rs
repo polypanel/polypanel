@@ -72,8 +72,8 @@ pub mod prelude {
     pub use crate::render_hooks::{HookComponent, RenderHook};
     pub use crate::resource::Resource;
     pub use crate::tables::{
-        Column, CustomColumn, Filter, IconColumn, ImageColumn, SelectColumn, SelectFilter, Summary, Table,
-        TernaryFilter, TextColumn, TextInputColumn, ToggleColumn,
+        Column, CustomColumn, DateFilter, Filter, FilterData, Group, IconColumn, ImageColumn, SelectColumn,
+        SelectFilter, Summary, Table, TernaryFilter, TextColumn, TextInputColumn, ToggleColumn,
     };
     pub use crate::widgets::{Chart, ChartType, Stat, TableWidget, Widget};
 }

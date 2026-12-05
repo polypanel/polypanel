@@ -31,6 +31,13 @@ pub const TRANSLATIONS: &[(&str, &str)] = &[
     ("SKU", "رمز المنتج"),
     ("Slug", "المعرّف في الرابط"),
     ("Description", "الوصف"),
+    // Product table
+    ("Minimum price", "أقل سعر"),
+    ("Maximum price", "أعلى سعر"),
+    (
+        "Products you add show here, ready to sell.",
+        "تظهر هنا المنتجات التي تضيفها، جاهزة للبيع.",
+    ),
     // Customer wizard and quick add
     ("Address", "العنوان"),
     ("Who the customer is", "بيانات العميل"),

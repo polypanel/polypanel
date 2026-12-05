@@ -19,7 +19,7 @@ use crate::query::{self, ListRequest};
 use crate::record::{self, Record};
 use crate::relation_managers;
 use crate::resource::Resource;
-use crate::tables::{Column, Table, TextColumn};
+use crate::tables::{Column, RecordUrl, Table, TextColumn};
 use crate::{pivots, uploads, wizard};
 
 #[laravel::query]
@@ -32,9 +32,25 @@ pub struct ListQuery {
     pub(crate) per_page: Option<u64>,
     #[default]
     pub(crate) filters: HashMap<String, String>,
+    /// The column to group rows by, or `none` for no grouping when the table has a default.
+    pub(crate) group: Option<String>,
+    pub(crate) group_direction: Option<String>,
     /// Comma-separated keys of the selected rows, for an export of only those.
     #[serde(skip_serializing)]
     ids: Option<String>,
+}
+
+impl ListQuery {
+    /// The group the rows are in: the one asked for if the table has it, else the table's
+    /// default, unless `none` was asked for.
+    pub(crate) fn group(&self, table: &Table) -> Option<(String, bool)> {
+        let name = match self.group.as_deref() {
+            Some("none") => return None,
+            Some(name) if table.group(name).is_some() => name.to_owned(),
+            _ => table.default_group.clone().filter(|name| table.group(name).is_some())?,
+        };
+        Some((name, self.group_direction.as_deref() == Some("desc")))
+    }
 }
 
 #[laravel::input]
@@ -174,6 +190,7 @@ pub async fn index(
             .clone()
             .map(|sort| (sort, query.direction.as_deref() == Some("desc"))),
         filters: &query.filters,
+        group: query.group(&table),
     };
     let (builder, (sort, descending)) = query::build(resource.as_ref(), &table, &list);
 
@@ -184,6 +201,7 @@ pub async fn index(
 
     let page = builder.paginate::<Record>(per_page).await?;
     let summaries = query::summaries(resource.as_ref(), &table, &list).await?;
+    let group = list.group.as_ref().and_then(|(name, _)| table.group(name));
     let mut records = serde_json::to_value(&page)?;
     let booleans: Vec<&str> = table
         .columns
@@ -205,35 +223,65 @@ pub async fn index(
                 }
                 let can = permissions(resource.as_ref(), &viewer, Some(&record.0));
                 record.0.insert("_can".to_owned(), can);
+                if let Some(group) = group {
+                    let value = group
+                        .column
+                        .split('.')
+                        .try_fold(&Value::Object(record.0.clone()), |value, key| value.get(key))
+                        .cloned()
+                        .unwrap_or(Value::Null);
+                    let (key, title) = group.title(&value);
+                    let title = if key.is_empty() {
+                        panel.translate(viewer.locale(), "None", &[])
+                    } else {
+                        panel.translate(viewer.locale(), &title, &[])
+                    };
+                    record
+                        .0
+                        .insert("_group".to_owned(), json!({ "key": key, "title": title }));
+                }
+                if let RecordUrl::Custom(url) = &table.record_url
+                    && let Some(url) = url(&record.0)
+                {
+                    record.0.insert("_url".to_owned(), json!(url));
+                }
                 *map = record.0;
             }
         }
     }
+
+    let mut schema = table.to_json().await?;
+    if resource.soft_deletes()
+        && let Some(filters) = schema["filters"].as_array_mut()
+    {
+        filters.push(json!({
+            "name": query::TRASHED,
+            "column": "deleted_at",
+            "label": panel.translate(viewer.locale(), "Trashed records", &[]),
+            "type": "select",
+            "placeholder": panel.translate(viewer.locale(), "Without trashed records", &[]),
+            "options": [
+                { "value": "with", "label": panel.translate(viewer.locale(), "With trashed records", &[]) },
+                { "value": "only", "label": panel.translate(viewer.locale(), "Only trashed records", &[]) },
+            ],
+        }));
+    }
+    let locale = viewer.locale().to_owned();
+    let indicators = query::indicators(
+        &table,
+        schema["filters"].as_array().map(Vec::as_slice).unwrap_or_default(),
+        &query.filters,
+        resource.model_table(),
+        &|text, params| panel.translate(&locale, text, params),
+    );
 
     Ok(inertia::render(
         "Tram/ListRecords",
         props! {
             panel => panel.shell(Some(&slug), &viewer),
             resource => resource_props(&panel, resource.as_ref(), &viewer, None),
-            table => {
-                let mut schema = table.to_json().await?;
-                if resource.soft_deletes()
-                    && let Some(filters) = schema["filters"].as_array_mut()
-                {
-                    filters.push(json!({
-                        "name": query::TRASHED,
-                        "column": "deleted_at",
-                        "label": panel.translate(viewer.locale(), "Trashed records", &[]),
-                        "type": "select",
-                        "placeholder": panel.translate(viewer.locale(), "Without trashed records", &[]),
-                        "options": [
-                            { "value": "with", "label": panel.translate(viewer.locale(), "With trashed records", &[]) },
-                            { "value": "only", "label": panel.translate(viewer.locale(), "Only trashed records", &[]) },
-                        ],
-                    }));
-                }
-                schema
-            },
+            table => schema,
+            indicators,
             records,
             summaries,
             query => json!({
@@ -242,6 +290,8 @@ pub async fn index(
                 "direction": if descending { "desc" } else { "asc" },
                 "perPage": per_page,
                 "filters": query.filters,
+                "group": list.group.as_ref().map(|(name, _)| name),
+                "groupDirection": if list.group.as_ref().is_some_and(|(_, descending)| *descending) { "desc" } else { "asc" },
             }),
         },
     ))
@@ -952,6 +1002,7 @@ pub async fn global_search(
             search,
             sort: None,
             filters: &filters,
+            group: None,
         };
         let (builder, _) = query::build(resource.as_ref(), &table, &list);
         let rows = builder.limit(resource.global_search_limit()).get::<Record>().await?;
@@ -1028,6 +1079,7 @@ pub async fn export(
             .clone()
             .map(|sort| (sort, query.direction.as_deref() == Some("desc"))),
         filters: &query.filters,
+        group: query.group(&table),
     };
     let (mut builder, _) = query::build(resource.as_ref(), &table, &list);
     if let Some(ids) = query.ids.as_deref().filter(|ids| !ids.is_empty()) {
