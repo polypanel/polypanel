@@ -49,6 +49,16 @@ impl Resource for CustomerResource {
             ]),
             Tab::make("Settings").columns(2).schema([
                 Select::make("country").options(COUNTRIES),
+                Select::make("city")
+                    .depends_on("country")
+                    .options_when(
+                        "EG",
+                        [("cairo", "Cairo"), ("alexandria", "Alexandria"), ("giza", "Giza")],
+                    )
+                    .options_when("SA", [("riyadh", "Riyadh"), ("jeddah", "Jeddah")])
+                    .options_when("AE", [("dubai", "Dubai"), ("abu-dhabi", "Abu Dhabi")])
+                    .options_when("US", [("new-york", "New York"), ("san-francisco", "San Francisco")])
+                    .options_when("DE", [("berlin", "Berlin"), ("munich", "Munich")]),
                 Toggle::make("is_active").label("Active").default(true),
             ]),
         ])])

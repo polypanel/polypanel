@@ -53,6 +53,8 @@ pub struct OptionsSource {
     pub(crate) title: String,
     pub(crate) key: String,
     pub(crate) numeric_keys: bool,
+    /// The column whose value an option must share with the field the select depends on.
+    pub(crate) parent: Option<String>,
 }
 
 impl OptionsSource {
@@ -62,12 +64,15 @@ impl OptionsSource {
             title: title.into(),
             key: "id".into(),
             numeric_keys: true,
+            parent: None,
         }
     }
 
     pub(crate) async fn load(&self) -> laravel::Result<Vec<SelectOption>> {
+        let mut columns = vec![self.key.as_str(), self.title.as_str()];
+        columns.extend(self.parent.as_deref());
         let rows = record::table(&self.table)
-            .select([self.key.as_str(), self.title.as_str()])
+            .select(columns)
             .order_by(col(self.title.clone()).asc())
             .limit(1000)
             .get::<Record>()
@@ -77,8 +82,25 @@ impl OptionsSource {
             .map(|row| SelectOption {
                 value: text(row.0.get(&self.key)),
                 label: text(row.0.get(&self.title)),
+                parent: self.parent.as_ref().map(|parent| text(row.0.get(parent))),
             })
             .collect())
+    }
+
+    /// Whether the row keyed `value` has `parent` in the parent column. A missing row counts as
+    /// belonging: the `exists` rule reports it.
+    pub(crate) async fn belongs_to(
+        &self,
+        value: &serde_json::Value,
+        parent: &serde_json::Value,
+    ) -> laravel::Result<bool> {
+        let Some(column) = &self.parent else { return Ok(true) };
+        let found = record::table(&self.table)
+            .select([self.key.as_str(), column.as_str()])
+            .filter(col(self.key.clone()).eq(record::key_from_str(&text(Some(value)))))
+            .first::<Record>()
+            .await?;
+        Ok(found.is_none_or(|row| text(row.0.get(column)) == text(Some(parent))))
     }
 }
 

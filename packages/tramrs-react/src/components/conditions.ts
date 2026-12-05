@@ -30,3 +30,33 @@ export function matches(condition: Condition, data: Record<string, unknown>): bo
 export function shows(field: Field, data: Record<string, unknown>): boolean {
     return !field.visibleWhen || matches(field.visibleWhen, data);
 }
+
+/** The value fields of a form, through layouts (not into repeaters). */
+export function valueFields(fields: Field[]): Field[] {
+    return fields.flatMap((field) => (field.schema && field.kind !== 'repeater' ? valueFields(field.schema) : [field]));
+}
+
+/** `field` with only the options that belong to the value of the field it depends on. */
+export function withOptionsFor(field: Field, data: Record<string, unknown>): Field {
+    if (!field.dependsOn || !field.options) return field;
+    const parent = text(data[field.dependsOn]);
+    return { ...field, options: field.options.filter((option) => option.parent === parent) };
+}
+
+/**
+ * The form's values after `name` changed to `value`: selects that depend on it are cleared when
+ * their selection no longer belongs, and so on down the chain.
+ */
+export function withDependentsCleared(fields: Field[], data: Record<string, unknown>, name: string): Record<string, unknown> {
+    let next = data;
+    for (const field of valueFields(fields)) {
+        if (field.dependsOn !== name) continue;
+        const current = next[field.name];
+        if (current === null || current === undefined || current === '') continue;
+        const options = withOptionsFor(field, next).options ?? [];
+        if (!options.some((option) => option.value === text(current))) {
+            next = withDependentsCleared(fields, { ...next, [field.name]: null }, field.name);
+        }
+    }
+    return next;
+}

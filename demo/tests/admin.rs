@@ -401,7 +401,8 @@ async fn the_view_page_mirrors_the_form_when_there_is_no_infolist(app: Applicati
         .equals("infolist.fields.0.schema.0.schema.0.entry.format.type", "text")
         .equals("infolist.fields.0.schema.1.schema.0.name", "country")
         .has("infolist.fields.0.schema.1.schema.0.options")
-        .equals("infolist.fields.0.schema.1.schema.1.entry.format.type", "boolean")
+        .equals("infolist.fields.0.schema.1.schema.2.name", "is_active")
+        .equals("infolist.fields.0.schema.1.schema.2.entry.format.type", "boolean")
         .equals("infolist.fields.0.schema.0.schema.0.required", false);
 }
 
@@ -1170,4 +1171,43 @@ async fn live_fields_run_their_hooks_and_return_the_changes(app: Application) {
     state("products", json!({ "field": "status", "record": 999, "data": {} }))
         .await
         .assert_not_found();
+}
+
+#[laravel::test]
+async fn dependent_selects_only_accept_their_parents_options(app: Application) {
+    let admin = admin().await;
+    let page = app.get("/admin/customers?search=sara").acting_as(&admin).await;
+    let id = page.assert_inertia().prop("records.data.0.id").cloned().unwrap();
+
+    // The form sends each city with its country.
+    app.get(format!("/admin/customers/{id}/edit"))
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .equals("form.fields.0.schema.1.schema.1.dependsOn", "country")
+        .equals("form.fields.0.schema.1.schema.1.options.0.parent", "EG");
+
+    let customer = |country: &str, city: &str| json!({ "name": "Sara Ali", "email": "sara@example.com", "country": country, "city": city, "is_active": true });
+
+    // Riyadh is a real option, but not one of Egypt's.
+    app.put(format!("/admin/customers/{id}"))
+        .acting_as(&admin)
+        .from(&format!("/admin/customers/{id}/edit"))
+        .json(customer("EG", "riyadh"))
+        .header("X-Inertia", "true")
+        .header("Accept", INERTIA_ACCEPT)
+        .await
+        .assert_redirect_back_with_errors(&["city"]);
+
+    app.put(format!("/admin/customers/{id}"))
+        .acting_as(&admin)
+        .json(customer("SA", "riyadh"))
+        .await
+        .assert_redirect_to("/admin/customers");
+
+    app.assert_database_has(
+        "customers",
+        json!({ "name": "Sara Ali", "country": "SA", "city": "riyadh" }),
+    )
+    .await;
 }

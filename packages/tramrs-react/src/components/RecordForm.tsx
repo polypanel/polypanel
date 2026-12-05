@@ -3,7 +3,7 @@ import { type FormEvent, type ReactNode, useEffect, useRef } from 'react';
 
 import type { Field, FormSchema, RecordData } from '../types';
 import { Button, ButtonLink } from './Button';
-import { shows } from './conditions';
+import { shows, withDependentsCleared, withOptionsFor } from './conditions';
 import { FieldInput } from './fields';
 import { useT } from './i18n';
 import { Components } from './Schema';
@@ -64,9 +64,10 @@ export function RecordForm({ schema, record, action, method, submitLabel, cancel
 
     function change(field: Field, value: FormValue) {
         const old = latest.current[field.name];
-        form.setData(field.name, value);
+        const data = withDependentsCleared(schema.fields, { ...latest.current, [field.name]: value }, field.name) as Record<string, FormValue>;
+        latest.current = data;
+        form.setData(data);
         if (field.live !== 'change') return;
-        const data = { ...latest.current, [field.name]: value };
         clearTimeout(timer.current);
         if (typed.includes(field.kind)) {
             timer.current = setTimeout(() => update(field, { ...latest.current }, old), 500);
@@ -96,7 +97,7 @@ export function RecordForm({ schema, record, action, method, submitLabel, cancel
                             if (latest.current[field.name] !== focused.current) update(field, { ...latest.current }, focused.current);
                         }}
                     >
-                        <FieldInput field={field} value={form.data[field.name]} error={errors[field.name]} errors={errors} onChange={(value) => change(field, value as FormValue)} />
+                        <FieldInput field={withOptionsFor(field, form.data)} value={form.data[field.name]} error={errors[field.name]} errors={errors} onChange={(value) => change(field, value as FormValue)} />
                     </div>
                 )}
                 errors={errors}

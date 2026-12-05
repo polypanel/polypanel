@@ -69,7 +69,8 @@ export type Column = {
     description?: string;
 };
 
-export type SelectOption = { value: string; label: string };
+/** `parent`: for a select that depends on another field, the value that field must have. */
+export type SelectOption = { value: string; label: string; parent?: string };
 
 export type Filter =
     | { name: string; column: string; label: string; type: 'select'; options: SelectOption[]; placeholder?: string }
@@ -170,6 +171,8 @@ export type Field = {
     visibleWhen?: Condition;
     /** Send the form's state to the server on each change or when the field loses focus. */
     live?: 'change' | 'blur';
+    /** The field whose value picks this select's options. */
+    dependsOn?: string;
     schema?: Field[];
 };
 

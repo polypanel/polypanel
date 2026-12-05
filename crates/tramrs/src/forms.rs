@@ -68,6 +68,10 @@ impl FieldKind {
 pub struct SelectOption {
     pub value: String,
     pub label: String,
+    /// For a select that [depends on](Field::depends_on) another field: the value that field
+    /// must have for this option to show.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
 }
 
 pub(crate) fn options<V: Into<String>, L: Into<String>>(
@@ -78,6 +82,7 @@ pub(crate) fn options<V: Into<String>, L: Into<String>>(
         .map(|(value, label)| SelectOption {
             value: value.into(),
             label: label.into(),
+            parent: None,
         })
         .collect()
 }
@@ -285,6 +290,8 @@ pub struct Field {
     visible_when: Option<Condition>,
     #[serde(skip_serializing_if = "Option::is_none")]
     live: Option<Live>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) depends_on: Option<String>,
     #[serde(skip)]
     pub(crate) after_state_updated: Option<StateHook>,
     #[serde(skip)]
@@ -333,6 +340,7 @@ impl Field {
             visible_when: None,
             live: None,
             after_state_updated: None,
+            depends_on: None,
             children: Vec::new(),
             dehydrated: true,
             unique: false,
@@ -491,6 +499,50 @@ impl Field {
         self
     }
 
+    /// Show only the options that belong to the value of `field`, as a city select that depends
+    /// on the country. Give each value's options with [`options_when`](Self::options_when), or
+    /// load them with [`relationship`](Self::relationship): the related table's column named like
+    /// `field` holds the parent, unless [`depends_on_column`](Self::depends_on_column) names
+    /// another. The selection clears when it no longer fits, and the server rejects an option of
+    /// another parent.
+    #[must_use]
+    pub fn depends_on(mut self, field: impl Into<String>) -> Self {
+        let field = field.into();
+        if let Some(source) = &mut self.relationship
+            && source.parent.is_none()
+        {
+            source.parent = Some(field.clone());
+        }
+        self.depends_on = Some(field);
+        self
+    }
+
+    /// The related table's column that holds the parent, for a relationship select that
+    /// [depends on](Self::depends_on) another field, as `parent_id`.
+    #[must_use]
+    pub fn depends_on_column(mut self, column: impl Into<String>) -> Self {
+        if let Some(source) = &mut self.relationship {
+            source.parent = Some(column.into());
+        }
+        self
+    }
+
+    /// The options to offer while the field this select [depends on](Self::depends_on) has
+    /// `parent`, as `.options_when("EG", [("cairo", "Cairo"), ("alexandria", "Alexandria")])`.
+    #[must_use]
+    pub fn options_when<V: Into<String>, L: Into<String>>(
+        mut self,
+        parent: impl Into<String>,
+        list: impl IntoIterator<Item = (V, L)>,
+    ) -> Self {
+        let parent = parent.into();
+        self.options.extend(options(list).into_iter().map(|mut option| {
+            option.parent = Some(parent.clone());
+            option
+        }));
+        self
+    }
+
     /// Send the form's state to the server as the field changes, to run its
     /// [`after_state_updated`](Self::after_state_updated) hook. Text inputs wait until the user
     /// stops typing; [`live_on_blur`](Self::live_on_blur) waits until they leave the field.
@@ -556,7 +608,9 @@ impl Field {
     /// Values are integer keys; call [`string_keys`](Self::string_keys) for UUIDs or other text keys.
     #[must_use]
     pub fn relationship(mut self, table: impl Into<String>, title: impl Into<String>) -> Self {
-        self.relationship = Some(OptionsSource::new(table, title));
+        let mut source = OptionsSource::new(table, title);
+        source.parent = self.depends_on.clone();
+        self.relationship = Some(source);
         self.numeric_options = true;
         self
     }
@@ -1197,6 +1251,30 @@ impl Form {
                     &format!("{}.{index}.", repeater.name),
                     &mut invalid,
                 )?;
+            }
+        }
+
+        // A dependent select's option has to belong to the parent field's value.
+        for field in self.active(editing.is_some(), input) {
+            let Some(parent_field) = &field.depends_on else {
+                continue;
+            };
+            let Some(value) = input.get(&field.name).filter(|value| is_filled(value)) else {
+                continue;
+            };
+            let parent = input.get(parent_field).unwrap_or(&Value::Null);
+            let belongs = match &field.relationship {
+                Some(source) => source.belongs_to(value, parent).await?,
+                // An option that doesn't exist at all is the `one_of` rule's error.
+                None => {
+                    let matching = field.options.iter().filter(|option| same(&json!(option.value), value));
+                    let mut matching = matching.peekable();
+                    matching.peek().is_none() || matching.any(|option| same(&json!(option.parent), parent))
+                }
+            };
+            if !belongs {
+                let label = field.resolved_label().to_lowercase();
+                invalid.add(field.name.clone(), format!("The selected {label} is invalid."));
             }
         }
 
