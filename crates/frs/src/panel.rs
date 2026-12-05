@@ -10,7 +10,7 @@ use laravel::prelude::Request;
 use crate::auth::{UserLoader, Viewer};
 use crate::login::{self, Routes};
 use crate::resource::Resource;
-use crate::widgets::Stat;
+use crate::widgets::Widget;
 
 /// The panel's configuration, shared by every request through `Inject<Panel>`.
 #[derive(Clone)]
@@ -29,7 +29,7 @@ struct PanelInner {
     user_table: String,
     user_key: String,
     resources: Vec<Arc<dyn Resource>>,
-    widgets: Vec<Stat>,
+    widgets: Vec<Widget>,
 }
 
 /// Builds a [`Panel`]. Start with [`Panel::make`].
@@ -100,7 +100,7 @@ impl Panel {
         &self.inner.resources
     }
 
-    pub fn widgets(&self) -> &[Stat] {
+    pub fn widgets(&self) -> &[Widget] {
         &self.inner.widgets
     }
 
@@ -241,8 +241,16 @@ impl PanelBuilder {
     }
 
     #[must_use]
-    pub fn widgets(mut self, widgets: impl IntoIterator<Item = Stat>) -> Self {
-        self.inner.widgets.extend(widgets);
+    pub fn widgets<W: Into<Widget>>(mut self, widgets: impl IntoIterator<Item = W>) -> Self {
+        self.inner.widgets.extend(widgets.into_iter().map(Into::into));
+        self
+    }
+
+    /// Add one dashboard widget: a [`Stat`](crate::widgets::Stat), a
+    /// [`Chart`](crate::widgets::Chart), or a [`TableWidget`](crate::widgets::TableWidget).
+    #[must_use]
+    pub fn widget(mut self, widget: impl Into<Widget>) -> Self {
+        self.inner.widgets.push(widget.into());
         self
     }
 

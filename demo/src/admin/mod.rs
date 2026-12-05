@@ -29,7 +29,39 @@ pub fn panel() -> Panel {
             Stat::sum("Units in stock", "products", "stock")
                 .color("info")
                 .icon("archive-box"),
-            Stat::count("Customers", "customers").color("warning").icon("users"),
+            Stat::count("Customers", "customers")
+                .filter(col("deleted_at").is_null())
+                .color("warning")
+                .icon("users"),
         ])
+        .widget(
+            Chart::line("New customers", "customers")
+                .description("Sign-ups over the last two weeks")
+                .per_day("created_at", 14),
+        )
+        .widget(
+            Chart::doughnut("Products by status", "products")
+                .group_by("status")
+                .labels([("draft", "Draft"), ("published", "Published"), ("archived", "Archived")]),
+        )
+        .widget(
+            Chart::bar("Stock by category", "products")
+                .group_by("category_id")
+                .relationship("categories", "name")
+                .sum("stock")
+                .color("info")
+                .column_span_full(),
+        )
+        .widget(
+            TableWidget::make("Latest products", "products")
+                .columns([
+                    TextColumn::make("name"),
+                    TextColumn::make("category.name").label("Category"),
+                    TextColumn::make("price").money("USD"),
+                    TextColumn::make("status").badge(),
+                ])
+                .sort("created_at", true)
+                .limit(5),
+        )
         .build()
 }

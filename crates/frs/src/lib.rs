@@ -51,7 +51,7 @@ pub mod prelude {
     pub use crate::relationships::BelongsTo;
     pub use crate::resource::Resource;
     pub use crate::tables::{Column, Filter, IconColumn, SelectFilter, Table, TernaryFilter, TextColumn};
-    pub use crate::widgets::Stat;
+    pub use crate::widgets::{Chart, ChartType, Stat, TableWidget, Widget};
 }
 
 /// Registers a panel's routes and makes the panel injectable as `Inject<Panel>`.

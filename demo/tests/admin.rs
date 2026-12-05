@@ -20,9 +20,10 @@ async fn the_dashboard_shows_stats_and_navigation(app: Application) {
         .component("Frs/Dashboard")
         .equals("panel.brandName", "FRS Store")
         .has_count("panel.navigation", 3)
-        .equals("stats.0.label", "Products")
-        .equals("stats.0.value", 5)
-        .equals("stats.1.value", 3);
+        .equals("widgets.0.label", "Products")
+        .equals("widgets.0.value", 5)
+        .equals("widgets.1.value", 3)
+        .equals("widgets.3.value", 7);
 }
 
 #[laravel::test]
@@ -779,4 +780,46 @@ async fn the_profile_page_changes_the_name_email_and_password(app: Application) 
         .json(json!({ "email": "panel@example.com", "password": "new-password" }))
         .await
         .assert_redirect_to("/admin");
+}
+
+#[laravel::test]
+async fn the_dashboard_shows_charts_and_a_table(app: Application) {
+    let admin = admin().await;
+    let page = app.get("/admin").acting_as(&admin).await;
+    let inertia = page.assert_inertia();
+    inertia
+        .equals("widgets.0.type", "stat")
+        .equals("widgets.0.value", 5)
+        .equals("widgets.4.type", "chart")
+        .equals("widgets.4.chartType", "line")
+        .equals("widgets.4.period", "day")
+        .equals("widgets.5.chartType", "doughnut")
+        .equals("widgets.7.type", "table")
+        .has_count("widgets.7.records", 5);
+    let url = inertia
+        .prop("widgets.7.records.0._url")
+        .and_then(|url| url.as_str())
+        .unwrap();
+    assert!(url.starts_with("/admin/products/"));
+
+    // Fourteen days, oldest first, with today's sign-up in the last one.
+    let labels = inertia
+        .prop("widgets.4.labels")
+        .and_then(|labels| labels.as_array())
+        .unwrap();
+    assert_eq!(labels.len(), 14);
+    let data: Vec<f64> = inertia
+        .prop("widgets.4.data")
+        .and_then(|data| data.as_array())
+        .unwrap()
+        .iter()
+        .map(|value| value.as_f64().unwrap())
+        .collect();
+    assert_eq!(data.iter().sum::<f64>(), 7.0);
+    assert_eq!(data[13], 1.0);
+    assert_eq!(data[4], 2.0);
+
+    // Statuses keep the order of their labels.
+    let statuses = inertia.prop("widgets.5.labels").cloned().unwrap();
+    assert_eq!(statuses, json!(["Draft", "Published", "Archived"]));
 }

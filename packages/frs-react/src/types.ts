@@ -178,6 +178,29 @@ export type ListQuery = {
     filters: Record<string, string>;
 };
 
+export type ChartWidget = {
+    type: 'chart';
+    chartType: 'bar' | 'line' | 'pie' | 'doughnut';
+    heading: string;
+    description: string | null;
+    color: string;
+    span: 'half' | 'full';
+    period: 'day' | 'month' | null;
+    labels: string[];
+    data: number[];
+};
+
+export type TableWidget = {
+    type: 'table';
+    heading: string;
+    span: 'half' | 'full';
+    url: string;
+    columns: Column[];
+    records: RecordData[];
+};
+
+export type Widget = (Stat & { type: 'stat' }) | ChartWidget | TableWidget;
+
 export type Stat = {
     label: string;
     value: number;

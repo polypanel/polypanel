@@ -94,19 +94,19 @@ fn notify(message: impl Into<String>) -> laravel::Result<()> {
     inertia::flash("frs", json!({ "type": "success", "message": message.into() }))
 }
 
-/// `GET /{panel}`: the dashboard with the panel's stat widgets.
+/// `GET /{panel}`: the dashboard with the panel's widgets.
 pub async fn dashboard(panel: Inject<Panel>, request: Request) -> laravel::Result<Page> {
     let viewer = panel.viewer(&request).await?;
-    let mut stats = Vec::with_capacity(panel.widgets().len());
-    for stat in panel.widgets() {
-        stats.push(stat.resolve().await?);
+    let mut widgets = Vec::with_capacity(panel.widgets().len());
+    for widget in panel.widgets() {
+        widgets.extend(widget.resolve(&panel, &viewer).await?);
     }
 
     Ok(inertia::render(
         "Frs/Dashboard",
         props! {
             panel => panel.shell(None, &viewer),
-            stats,
+            widgets,
         },
     ))
 }

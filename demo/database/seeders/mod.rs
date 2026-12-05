@@ -1,5 +1,6 @@
 use laravel::db::{self, seeder, values};
 use laravel::model::create;
+use laravel::time::{Dates, ToSpan};
 
 use crate::models::User;
 
@@ -54,13 +55,19 @@ pub async fn database() -> laravel::Result<()> {
             .await?;
     }
 
-    for (name, email, country) in [
-        ("Ahmed Hassan", "ahmed@example.com", "EG"),
-        ("Sara Ali", "sara@example.com", "AE"),
-        ("John Smith", "john@example.com", "US"),
+    // Customers who signed up over the last two weeks, for the dashboard's trend chart.
+    for (name, email, country, days_ago) in [
+        ("Ahmed Hassan", "ahmed@example.com", "EG", 12),
+        ("Sara Ali", "sara@example.com", "AE", 9),
+        ("John Smith", "john@example.com", "US", 9),
+        ("Tarek Nabil", "tarek@example.com", "EG", 6),
+        ("Youssef Adel", "youssef@example.com", "EG", 3),
+        ("Zainab Omar", "zainab@example.com", "AE", 1),
+        ("Zoe Miller", "zoe@example.com", "US", 0),
     ] {
+        let joined = laravel::now().minus(days_ago.days());
         db::table("customers")
-            .insert(values! { name: name, email: email, country: country, is_active: true, created_at: &now, updated_at: &now })
+            .insert(values! { name: name, email: email, country: country, is_active: true, created_at: &joined, updated_at: &joined })
             .await?;
     }
 

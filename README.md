@@ -167,7 +167,28 @@ Application::configure().with_providers(|providers| {
 - **Lifecycle hooks**: `mutate_before_create` and `mutate_before_save` change the validated input
   (keys they add are saved too), and `after_create`, `after_save`, `before_delete`, `after_delete`,
   and `after_restore` run async code with the record.
-- **Dashboard**: `Stat::count`, `Stat::sum`, and `Stat::avg` cards with optional conditions.
+- **Dashboard widgets**: `Stat::count`, `Stat::sum`, and `Stat::avg` cards; bar, line, pie, and
+  doughnut charts grouped by a column or by day or month; and short tables of a resource's records
+  that link to their view pages:
+
+    ```rust
+    Panel::make()
+        .widgets([Stat::count("Products", "products").icon("shopping-bag")])
+        .widget(Chart::line("New customers", "customers").per_day("created_at", 14))
+        .widget(
+            Chart::bar("Stock by category", "products")
+                .group_by("category_id")
+                .relationship("categories", "name")
+                .sum("stock"),
+        )
+        .widget(
+            TableWidget::make("Latest products", "products")
+                .columns([TextColumn::make("name"), TextColumn::make("price").money("USD")])
+                .sort("created_at", true)
+                .limit(5),
+        )
+    ```
+
 - **Notifications**: success toasts through Inertia flash data.
 
 ## Repository layout
@@ -206,7 +227,7 @@ login, and soft deletes.
 - Relationships: `Select::make("category_id").relationship("categories", "name")` and related
   columns.
 - File uploads and rich text.
-- More widgets (charts, recent records) and global search.
+- Global search.
 - A `frs:install` command that writes the page stubs, and a published npm package.
 
 ## License
