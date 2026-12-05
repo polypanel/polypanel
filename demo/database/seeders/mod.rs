@@ -66,6 +66,29 @@ pub async fn database() -> laravel::Result<()> {
             .await?;
     }
 
+    for (name, slug, skus) in [
+        ("Best sellers", "best-sellers", &["KB-001", "MS-002"][..]),
+        ("Gaming gear", "gaming-gear", &["KB-001", "MS-005", "MN-003"][..]),
+        ("Clearance", "clearance", &["KB-004"][..]),
+    ] {
+        db::table("collections")
+            .insert(values! { name: name, slug: slug, created_at: &now, updated_at: &now })
+            .await?;
+        let collection_id: Option<i64> = db::table("collections")
+            .filter(db::col("slug").eq(slug))
+            .value("id")
+            .await?;
+        for sku in skus {
+            let product_id: Option<i64> = db::table("products")
+                .filter(db::col("sku").eq(*sku))
+                .value("id")
+                .await?;
+            db::table("collection_product")
+                .insert(values! { collection_id: collection_id, product_id: product_id })
+                .await?;
+        }
+    }
+
     // Customers who signed up over the last two weeks, for the dashboard's trend chart.
     for (name, email, country, days_ago) in [
         ("Ahmed Hassan", "ahmed@example.com", "EG", 12),

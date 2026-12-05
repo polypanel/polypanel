@@ -1,5 +1,6 @@
 mod arabic;
 mod categories;
+mod collections;
 mod customers;
 mod products;
 mod reports;
@@ -10,6 +11,7 @@ use tram::prelude::*;
 use crate::plugins::store_tools::StoreToolsPlugin;
 
 pub use categories::CategoryResource;
+pub use collections::CollectionResource;
 pub use customers::CustomerResource;
 pub use products::ProductResource;
 pub use reports::ReportsPage;
@@ -24,6 +26,7 @@ pub fn panel() -> Panel {
         .translations("ar", arabic::TRANSLATIONS.iter().copied())
         .resource(ProductResource)
         .resource(CategoryResource)
+        .resource(CollectionResource)
         .resource(CustomerResource)
         .page(ReportsPage)
         .navigation_item(

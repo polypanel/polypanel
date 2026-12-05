@@ -64,6 +64,14 @@ impl Resource for ProductResource {
                                 .unique()
                                 .helper_text("Used in the category's address."),
                         ]),
+                    Select::make("collections")
+                        .relationship("collections", "name")
+                        .pivot("collection_product")
+                        .preload()
+                        .create_option_form([
+                            TextInput::make("name").required().max_length(120),
+                            TextInput::make("slug").required().max_length(120).unique(),
+                        ]),
                     Textarea::make("description").column_span_full(),
                     ColorPicker::make("color"),
                     TagsInput::make("tags").max_items(10),
@@ -161,6 +169,10 @@ impl Resource for ProductResource {
                 TextEntry::make("status").colors([("draft", "gray"), ("published", "success"), ("archived", "danger")]),
                 ColorEntry::make("color").copyable(),
                 TextEntry::make("tags").list(),
+                TextEntry::make("collections")
+                    .list()
+                    .relationship("collections", "name")
+                    .placeholder("In no collection"),
                 StarRating::entry("rating"),
                 ImageEntry::make("image"),
                 TextEntry::make("description").column_span_full(),

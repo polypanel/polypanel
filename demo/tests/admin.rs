@@ -19,7 +19,7 @@ async fn the_dashboard_shows_stats_and_navigation(app: Application) {
         .assert_inertia()
         .component("Tram/Dashboard")
         .equals("panel.brandName", "Tram Store")
-        .has_count("panel.navigation", 5)
+        .has_count("panel.navigation", 6)
         .equals("widgets.0.label", "Products")
         .equals("widgets.0.value", 5)
         .equals("widgets.1.value", 3)
@@ -1029,11 +1029,21 @@ async fn custom_pages_and_links_join_the_navigation(app: Application) {
         })
         .collect();
     let names: Vec<&str> = labels.iter().map(|(label, _)| label.as_str()).collect();
-    assert_eq!(names, ["Customers", "Products", "Categories", "Reports", "Storefront"]);
+    assert_eq!(
+        names,
+        [
+            "Customers",
+            "Products",
+            "Categories",
+            "Collections",
+            "Reports",
+            "Storefront"
+        ]
+    );
     inertia
-        .equals("panel.navigation.3.active", true)
-        .equals("panel.navigation.4.external", true)
-        .equals("panel.navigation.4.newTab", true);
+        .equals("panel.navigation.4.active", true)
+        .equals("panel.navigation.5.external", true)
+        .equals("panel.navigation.5.newTab", true);
 }
 
 #[laravel::test]
@@ -1544,4 +1554,108 @@ async fn relationship_selects_create_options_in_a_modal(app: Application) {
         .json(json!({ "name": "x" }))
         .await
         .assert_not_found();
+}
+
+#[laravel::test]
+async fn many_to_many_selects_save_through_the_pivot_table(app: Application) {
+    let admin = admin().await;
+    let collection = |slug: &'static str| async move {
+        laravel::db::table("collections")
+            .filter(laravel::db::col("slug").eq(slug))
+            .value::<i64>("id")
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    let best = collection("best-sellers").await;
+    let gaming = collection("gaming-gear").await;
+    let clearance = collection("clearance").await;
+
+    // The edit page loads the product's collections from the pivot table.
+    let edit = app.get("/admin/products/1/edit").acting_as(&admin).await;
+    let inertia = edit.assert_inertia();
+    let mut record = inertia.prop("record").cloned().unwrap();
+    let mut chosen: Vec<i64> = record["collections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|key| key.as_i64().unwrap())
+        .collect();
+    chosen.sort_unstable();
+    assert_eq!(chosen, [best, gaming]);
+    let fields = inertia.prop("form.fields.0.schema").cloned().unwrap();
+    let field = fields
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|field| field["name"] == "collections")
+        .unwrap();
+    assert_eq!(field["multiple"], true);
+    assert_eq!(
+        field["options"].as_array().unwrap().len(),
+        3,
+        "a preloaded select sends its options"
+    );
+
+    // Unknown keys are refused item by item.
+    record["channels"] = json!(["web"]);
+    record["collections"] = json!([best, 999_999]);
+    app.put("/admin/products/1")
+        .acting_as(&admin)
+        .from("/admin/products/1/edit")
+        .json(&record)
+        .header("X-Inertia", "true")
+        .header("Accept", INERTIA_ACCEPT)
+        .await
+        .assert_redirect_back_with_errors(&["collections.1"]);
+
+    // Saving replaces the pivot rows.
+    record["collections"] = json!([clearance]);
+    app.put("/admin/products/1")
+        .acting_as(&admin)
+        .json(&record)
+        .await
+        .assert_redirect_to("/admin/products");
+    app.assert_database_has(
+        "collection_product",
+        json!({ "product_id": 1, "collection_id": clearance }),
+    )
+    .await;
+    app.assert_database_missing("collection_product", json!({ "product_id": 1, "collection_id": best }))
+        .await;
+
+    // The other side of the relationship sees the change.
+    let page = app
+        .get(format!("/admin/collections/{clearance}/edit"))
+        .acting_as(&admin)
+        .await;
+    let products = page.assert_inertia().prop("record.products").cloned().unwrap();
+    assert_eq!(products.as_array().unwrap().len(), 2);
+    let view = app
+        .get(format!("/admin/collections/{clearance}"))
+        .acting_as(&admin)
+        .await;
+    assert_eq!(
+        view.assert_inertia()
+            .prop("record.products")
+            .cloned()
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+
+    // Creating saves pivot rows for the new record.
+    app.post("/admin/collections")
+        .acting_as(&admin)
+        .json(json!({ "name": "New in", "slug": "new-in", "products": [1, 2] }))
+        .await
+        .assert_redirect_to("/admin/collections");
+    let new_in = collection("new-in").await;
+    app.assert_database_has(
+        "collection_product",
+        json!({ "collection_id": new_in, "product_id": 2 }),
+    )
+    .await;
 }
