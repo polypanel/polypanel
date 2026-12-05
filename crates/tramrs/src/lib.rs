@@ -25,6 +25,7 @@ mod login;
 pub mod options;
 pub mod pages;
 pub mod panel;
+pub mod pivots;
 pub mod plugins;
 mod query;
 pub mod record;

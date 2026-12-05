@@ -82,7 +82,8 @@ pub(crate) async fn values(
     editing: bool,
 ) -> laravel::Result<Values> {
     let mut values = Values::new();
-    for field in fields.filter(|field| field.dehydrated) {
+    // A many-to-many select's choices live in its pivot table.
+    for field in fields.filter(|field| field.dehydrated && field.pivot.is_none()) {
         // A field left out of the request keeps its stored value on edit, and gets its default on create.
         let submitted = match input.get(field.name()) {
             Some(value) => value.clone(),

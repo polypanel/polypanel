@@ -12,6 +12,7 @@ use crate::auth::Viewer;
 use crate::forms::Form;
 use crate::handlers::{self, ListQuery};
 use crate::panel::Panel;
+use crate::pivots;
 use crate::query::{self, ListRequest};
 use crate::record::{self, Record};
 use crate::relationships::BelongsTo;
@@ -344,6 +345,7 @@ pub async fn show(
     let mut found = find_related(&related, owner_key, &key).await?;
     handlers::deny(manager.can_edit(&viewer, &owner.0, &found.0))?;
     let form = related.form(Form::make());
+    pivots::load(&form, related.model_table(), record::key_from_str(&key), &mut found.0).await?;
     let mut values = handlers::form_values(&form, &mut found, related.primary_key());
     uploads::attach_urls(&uploads::form_files(&form), &mut values).await;
     Ok(Json(json!({ "record": values })))
@@ -376,9 +378,17 @@ pub async fn store(
     if related.timestamps() {
         values = values.set("created_at", record::now()).set("updated_at", record::now());
     }
-    record::table(related.model_table())
+    let created = record::table(related.model_table())
         .insert_get_id(values, related.primary_key())
         .await?;
+    pivots::sync(
+        &form,
+        false,
+        related.model_table(),
+        laravel::db::Value::BigInteger(Some(created)),
+        &input,
+    )
+    .await?;
 
     handlers::notify(handlers::say(
         &panel,
@@ -421,6 +431,7 @@ pub async fn update(
         .filter(col(related.primary_key()).eq(record::key_from_str(&key)))
         .update(values)
         .await?;
+    pivots::sync(&form, true, related.model_table(), record::key_from_str(&key), &input).await?;
     let saved = find_related(&related, owner_key, &key).await?;
     uploads::clean_up(&form, &found.0, &saved.0).await;
 
@@ -553,6 +564,8 @@ pub async fn destroy(
     if related.soft_deletes() {
         query.update(Values::new().set("deleted_at", record::now())).await?;
     } else {
+        let form = related.form(Form::make());
+        pivots::detach_all(&form, related.model_table(), &[record::key_from_str(&key)]).await?;
         query.delete().await?;
     }
 

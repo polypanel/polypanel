@@ -20,7 +20,7 @@ use crate::record::{self, Record};
 use crate::relation_managers;
 use crate::resource::Resource;
 use crate::tables::{Column, Table, TextColumn};
-use crate::uploads;
+use crate::{pivots, uploads};
 
 #[laravel::query]
 #[derive(serde::Serialize)]
@@ -303,6 +303,14 @@ pub async fn store(panel: Inject<Panel>, Params(slug): Params<String>, request: 
     let id = record::table(resource.model_table())
         .insert_get_id(values, resource.primary_key())
         .await?;
+    pivots::sync(
+        &form,
+        false,
+        resource.model_table(),
+        DbValue::BigInteger(Some(id)),
+        &input,
+    )
+    .await?;
 
     if let Some(mut created) = record::table(resource.model_table())
         .filter(col(resource.primary_key()).eq(id))
@@ -428,6 +436,9 @@ pub async fn view(
 
     let mut record = find_record(resource.as_ref(), &id).await?;
     deny(resource.can_view(&viewer, &record.0))?;
+    // Many-to-many choices, for entries named like their fields.
+    let form = resource.form(Form::make());
+    pivots::load(&form, resource.model_table(), record::key_from_str(&id), &mut record.0).await?;
     let props = resource_props(&panel, resource.as_ref(), &viewer, Some(&record.0));
     let entries = infolist.entries();
     let formats = |test: fn(&crate::infolists::EntryFormat) -> bool| -> Vec<&str> {
@@ -501,6 +512,7 @@ pub async fn edit(
 
     let title = record_title(resource.as_ref(), &record);
     let managers = relation_managers::props(&panel, resource.as_ref(), &viewer, &record, &id, true).await?;
+    pivots::load(&form, resource.model_table(), record::key_from_str(&id), &mut record.0).await?;
     let mut values = form_values(&form, &mut record, key);
     uploads::attach_urls(&uploads::form_files(&form), &mut values).await;
 
@@ -589,6 +601,7 @@ pub async fn update(
         .filter(col(key).eq(record::key_from_str(&id)))
         .update(values)
         .await?;
+    pivots::sync(&form, true, resource.model_table(), record::key_from_str(&id), &input).await?;
 
     let saved = find_record(resource.as_ref(), &id).await?;
     uploads::clean_up(&form, &current.0, &saved.0).await;
@@ -650,6 +663,9 @@ impl Removal {
             .collect();
         if keys.is_empty() {
             return Ok(0);
+        }
+        if matches!(self, Self::ForceDelete) || (self == Self::Delete && !resource.soft_deletes()) {
+            pivots::detach_all(&resource.form(Form::make()), resource.model_table(), &keys).await?;
         }
         let query = record::table(resource.model_table()).filter(col(key).is_in(keys));
         let count = match self {

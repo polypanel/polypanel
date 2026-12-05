@@ -267,6 +267,9 @@ pub struct Field {
     /// The fields of the modal that creates a related row from a relationship select.
     #[serde(skip)]
     pub(crate) create_option_form: Vec<Field>,
+    /// A many-to-many select's pivot table.
+    #[serde(skip)]
+    pub(crate) pivot: Option<crate::pivots::PivotSpec>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) default: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -349,6 +352,7 @@ impl Field {
             multiple: false,
             preload: false,
             create_option_form: Vec::new(),
+            pivot: None,
             default: None,
             min_length: None,
             max_length: None,
@@ -479,6 +483,32 @@ impl Field {
     #[must_use]
     pub fn create_option_form(mut self, fields: impl IntoIterator<Item = impl Into<Field>>) -> Self {
         self.create_option_form = fields.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// Keep a [relationship](Self::relationship) select's choices in a pivot table instead of a
+    /// column, for a many-to-many relationship: `.relationship("collections", "name").pivot("collection_product")`
+    /// saves a `collection_product` row with `product_id` and `collection_id` for each choice.
+    /// Makes the select [multiple](Self::multiple). Name other key columns with
+    /// [`pivot_keys`](Self::pivot_keys).
+    #[must_use]
+    pub fn pivot(mut self, table: impl Into<String>) -> Self {
+        self.pivot = Some(crate::pivots::PivotSpec {
+            table: table.into(),
+            foreign_key: None,
+            related_key: None,
+        });
+        self.multiple().searchable()
+    }
+
+    /// The pivot table's columns: the one pointing to this form's record, and the one pointing
+    /// to the related row. By default, each table's singular name and `_id`.
+    #[must_use]
+    pub fn pivot_keys(mut self, foreign_key: impl Into<String>, related_key: impl Into<String>) -> Self {
+        if let Some(pivot) = &mut self.pivot {
+            pivot.foreign_key = Some(foreign_key.into());
+            pivot.related_key = Some(related_key.into());
+        }
         self
     }
 
