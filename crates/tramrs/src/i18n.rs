@@ -115,6 +115,7 @@ const ARABIC: &[(&str, &str)] = &[
     ("Cancel", "إلغاء"),
     ("Confirm", "تأكيد"),
     ("List", "القائمة"),
+    ("No component is registered for :name.", "لا يوجد مكوّن مسجّل باسم :name."),
     ("Create", "إنشاء"),
     ("Create & create another", "إنشاء وإضافة آخر"),
     ("Creating…", "جارٍ الإنشاء…"),

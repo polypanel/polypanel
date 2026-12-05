@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 
 use serde::Serialize;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::forms::{Field, FieldKind, Form};
 
@@ -36,6 +36,10 @@ pub enum EntryFormat {
     KeyValue,
     /// A JSON list of objects, each shown with the entry's child entries.
     Repeatable,
+    /// Drawn by a React component registered under `component` with `registerEntry`.
+    Custom {
+        component: String,
+    },
 }
 
 impl EntryFormat {
@@ -58,6 +62,9 @@ pub struct EntrySpec {
     copyable: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     limit: Option<usize>,
+    /// Settings for a custom entry's component.
+    #[serde(skip_serializing_if = "Map::is_empty")]
+    props: Map<String, Value>,
 }
 
 impl EntrySpec {
@@ -67,7 +74,13 @@ impl EntrySpec {
             placeholder: None,
             copyable: false,
             limit: None,
+            props: Map::new(),
         }
+    }
+
+    pub(crate) fn with_props(mut self, props: Map<String, Value>) -> Self {
+        self.props = props;
+        self
     }
 }
 
@@ -234,6 +247,13 @@ impl Entry {
         self
     }
 
+    /// Pass a setting to a [`CustomEntry`]'s component, as `.prop("max", 5)`.
+    #[must_use]
+    pub fn prop(mut self, key: impl Into<String>, value: impl Into<Value>) -> Self {
+        self.spec.props.insert(key.into(), value.into());
+        self
+    }
+
     /// The entries shown for each item of a [`RepeatableEntry`].
     #[must_use]
     pub fn schema(mut self, entries: impl IntoIterator<Item = Entry>) -> Self {
@@ -264,6 +284,21 @@ impl From<Entry> for Field {
             field = field.options(entry.options);
         }
         field.schema(entry.children)
+    }
+}
+
+/// Shows a value with your own React component, registered in the browser under `component`
+/// with `registerEntry` (or a plugin's `entries`): `CustomEntry::make("rating", "star-rating")`.
+pub struct CustomEntry;
+
+impl CustomEntry {
+    pub fn make(name: impl Into<String>, component: impl Into<String>) -> Entry {
+        Entry::new(
+            name,
+            EntryFormat::Custom {
+                component: component.into(),
+            },
+        )
     }
 }
 

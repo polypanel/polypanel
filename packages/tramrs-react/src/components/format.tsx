@@ -1,5 +1,6 @@
 import type { Column, RecordData } from '../types';
 import type { Translate } from './i18n';
+import { registry } from '../registry';
 import { Icon } from './Icon';
 import { badgeClasses, isColor } from './theme';
 
@@ -9,6 +10,11 @@ function truncate(text: string, limit?: number): string {
 
 export function CellValue({ column, value }: { column: Column; value: unknown }) {
     const { format } = column;
+
+    if (format.type === 'custom') {
+        const Custom = registry.column(format.component);
+        if (Custom) return <Custom column={column} value={value} props={column.props ?? {}} />;
+    }
 
     if (format.type === 'boolean') {
         return value ? (

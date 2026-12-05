@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { registry } from '../registry';
 import type { Column, Field, RecordData } from '../types';
 import { Markdown } from './fields';
 import { CellValue, get } from './format';
@@ -23,16 +24,21 @@ export function Entry({ field, record }: { field: Field; record: RecordData }) {
         <div>
             <dt className="text-sm font-medium text-gray-500">{t(field.label ?? '')}</dt>
             <dd className="mt-1.5 text-sm text-gray-950">
-                <EntryValue field={field} value={value} />
+                <EntryValue field={field} value={value} record={record} />
             </dd>
             {field.helperText && <p className="mt-1 text-xs text-gray-500">{t(field.helperText)}</p>}
         </div>
     );
 }
 
-function EntryValue({ field, value }: { field: Field; value: unknown }) {
+function EntryValue({ field, value, record }: { field: Field; value: unknown; record: RecordData }) {
     const spec = field.entry ?? { format: { type: 'text' as const }, copyable: false };
     const format = spec.format;
+
+    if (format.type === 'custom') {
+        const Custom = registry.entry(format.component);
+        if (Custom) return <Custom field={field} value={value} record={record} props={spec.props ?? {}} />;
+    }
 
     if (format.type !== 'boolean' && isEmpty(value)) {
         return <span className="text-gray-400">{spec.placeholder ?? '—'}</span>;

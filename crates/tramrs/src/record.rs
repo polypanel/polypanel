@@ -105,6 +105,11 @@ pub(crate) async fn values(
                 None if editing => continue,
                 None => DbValue::Text(None),
             },
+            // A custom component's value keeps its JSON type: numbers stay numbers.
+            FieldKind::Custom => match &submitted {
+                Value::String(text) if text.is_empty() => DbValue::Text(None),
+                value => cast(value),
+            },
             _ => DbValue::Text(text(&submitted).map(Cow::Owned)),
         };
         values = values.set(field.name(), value);

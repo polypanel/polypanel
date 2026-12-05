@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from 'react';
 
+import { registry } from '../registry';
 import type { Field } from '../types';
 import { shows } from './conditions';
 import { useT } from './i18n';
@@ -187,6 +188,15 @@ export function FieldInput({ field, value, error, errors = {}, path, idPrefix = 
         case 'key_value':
             control = <KeyValue field={field} value={value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, FieldValue>) : {}} onChange={onChange} />;
             break;
+        case 'custom': {
+            const Custom = registry.field(field.component);
+            control = Custom ? (
+                <Custom field={field} value={value} onChange={(next) => onChange(next as FieldValue)} props={field.props ?? {}} id={id} labelId={`${id}-label`} describedBy={describedBy} error={error} disabled={field.disabled} />
+            ) : (
+                <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 ring-1 ring-amber-600/20">{t('No component is registered for :name.', { name: field.component ?? field.name })}</p>
+            );
+            break;
+        }
         case 'color_picker':
             control = (
                 <div className="flex items-center gap-2">
@@ -232,7 +242,7 @@ export function FieldInput({ field, value, error, errors = {}, path, idPrefix = 
 
     return (
         <div>
-            <Label {...(grouped ? {} : { htmlFor: id })} className="mb-2 block text-sm font-medium text-gray-950">
+            <Label id={`${id}-label`} {...(grouped ? {} : { htmlFor: id })} className="mb-2 block text-sm font-medium text-gray-950">
                 {t(field.label)}
                 {field.required && <span className="ms-0.5 text-rose-600">*</span>}
             </Label>

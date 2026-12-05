@@ -47,18 +47,22 @@ pub mod prelude {
     pub use crate::actions::{Action, ActionContext};
     pub use crate::auth::{HookFuture, Viewer};
     pub use crate::forms::{
-        Checkbox, CheckboxList, ColorPicker, DatePicker, DateTimePicker, Field, FieldKind, Fieldset, Form, FormState,
-        Grid, Hidden, KeyValue, MarkdownEditor, Placeholder, Radio, Repeater, Section, Select, Tab, Tabs, TagsInput,
-        TextInput, TextInputExt as _, Textarea, TimePicker, Toggle,
+        Checkbox, CheckboxList, ColorPicker, CustomField, DatePicker, DateTimePicker, Field, FieldKind, Fieldset, Form,
+        FormState, Grid, Hidden, KeyValue, MarkdownEditor, Placeholder, Radio, Repeater, Section, Select, Tab, Tabs,
+        TagsInput, TextInput, TextInputExt as _, Textarea, TimePicker, Toggle,
     };
-    pub use crate::infolists::{ColorEntry, Entry, IconEntry, Infolist, KeyValueEntry, RepeatableEntry, TextEntry};
+    pub use crate::infolists::{
+        ColorEntry, CustomEntry, Entry, IconEntry, Infolist, KeyValueEntry, RepeatableEntry, TextEntry,
+    };
     pub use crate::pages::{CustomPage, NavigationItem, PropsFuture};
     pub use crate::panel::{Panel, PanelBuilder};
     pub use crate::plugins::Plugin;
     pub use crate::relation_managers::RelationManager;
     pub use crate::relationships::BelongsTo;
     pub use crate::resource::Resource;
-    pub use crate::tables::{Column, Filter, IconColumn, SelectFilter, Summary, Table, TernaryFilter, TextColumn};
+    pub use crate::tables::{
+        Column, CustomColumn, Filter, IconColumn, SelectFilter, Summary, Table, TernaryFilter, TextColumn,
+    };
     pub use crate::widgets::{Chart, ChartType, Stat, TableWidget, Widget};
 }
 

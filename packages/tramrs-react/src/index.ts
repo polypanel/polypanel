@@ -10,4 +10,17 @@ export { Icon } from './components/Icon';
 export { ThemeMenu, useTheme, applyTheme, type ThemeMode } from './components/ThemeMenu';
 export { Chart } from './components/Chart';
 export { Emphasis, translate, useLanguage, useT, type Translate } from './components/i18n';
+export {
+    definePlugin,
+    registerColumn,
+    registerComponent,
+    registerEntry,
+    registerField,
+    registerPlugin,
+    type CustomColumnProps,
+    type CustomEntryProps,
+    type CustomFieldProps,
+    type HookComponentProps,
+    type TramPlugin,
+} from './registry';
 export type * from './types';

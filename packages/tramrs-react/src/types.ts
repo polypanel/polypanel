@@ -56,7 +56,9 @@ export type ColumnFormat =
     | { type: 'date' }
     | { type: 'date_time' }
     | { type: 'money'; currency: string }
-    | { type: 'number'; decimals: number };
+    | { type: 'number'; decimals: number }
+    /** Drawn by a component registered with `registerColumn` (or a plugin's `columns`). */
+    | { type: 'custom'; component: string };
 
 export type Column = {
     name: string;
@@ -67,6 +69,8 @@ export type Column = {
     limit?: number;
     toggleable: boolean;
     description?: string;
+    /** Settings for a custom column's component. */
+    props?: Record<string, unknown>;
 };
 
 /** `parent`: for a select that depends on another field, the value that field must have. */
@@ -127,6 +131,7 @@ export type FieldKind =
     | 'hidden'
     | 'placeholder'
     | 'entry'
+    | 'custom'
     | LayoutKind;
 
 export type EntryFormat =
@@ -137,7 +142,7 @@ export type EntryFormat =
     | { type: 'key_value' }
     | { type: 'repeatable' };
 
-export type EntrySpec = { format: EntryFormat; placeholder?: string; copyable: boolean; limit?: number };
+export type EntrySpec = { format: EntryFormat; placeholder?: string; copyable: boolean; limit?: number; props?: Record<string, unknown> };
 
 export type Field = {
     name: string;
@@ -173,6 +178,10 @@ export type Field = {
     live?: 'change' | 'blur';
     /** The field whose value picks this select's options. */
     dependsOn?: string;
+    /** A custom field's component, registered with `registerField` (or a plugin's `fields`). */
+    component?: string;
+    /** Settings for a custom component. */
+    props?: Record<string, unknown>;
     schema?: Field[];
 };
 

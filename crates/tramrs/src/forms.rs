@@ -2,7 +2,7 @@
 
 use laravel::validation::{DatabaseRules as _, InvalidInput, Rule, Rules, ValidationError};
 use serde::Serialize;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::infolists::{EntryFormat, EntrySpec};
 use crate::relationships::OptionsSource;
@@ -31,6 +31,9 @@ pub enum FieldKind {
     Repeater,
     Hidden,
     Placeholder,
+    /// A field rendered by a React component registered under its
+    /// [`component`](CustomField::make) name, such as one a plugin brings.
+    Custom,
     /// A read-only infolist entry on a view page.
     Entry,
     Section,
@@ -294,6 +297,14 @@ pub struct Field {
     pub(crate) depends_on: Option<String>,
     #[serde(skip)]
     pub(crate) after_state_updated: Option<StateHook>,
+    /// The registered React component of a [`CustomField`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    component: Option<String>,
+    /// Settings for a custom component, passed to it as they are.
+    #[serde(skip_serializing_if = "Map::is_empty")]
+    props: Map<String, Value>,
+    #[serde(skip)]
+    extra_rules: Vec<Rule>,
     #[serde(skip)]
     pub(crate) children: Vec<Field>,
     #[serde(skip)]
@@ -341,6 +352,9 @@ impl Field {
             live: None,
             after_state_updated: None,
             depends_on: None,
+            component: None,
+            props: Map::new(),
+            extra_rules: Vec::new(),
             children: Vec::new(),
             dehydrated: true,
             unique: false,
@@ -360,6 +374,22 @@ impl Field {
     #[must_use]
     pub fn label(mut self, label: impl Into<String>) -> Self {
         self.label = Some(label.into());
+        self
+    }
+
+    /// Pass a setting to the field's component, as `.prop("max", 5)`. Built-in fields ignore
+    /// props; a [`CustomField`] receives them.
+    #[must_use]
+    pub fn prop(mut self, key: impl Into<String>, value: impl Into<Value>) -> Self {
+        self.props.insert(key.into(), value.into());
+        self
+    }
+
+    /// Validate the value with another rule, besides those the field adds itself:
+    /// `.rule(Rule::integer())`.
+    #[must_use]
+    pub fn rule(mut self, rule: impl Into<Rule>) -> Self {
+        self.extra_rules.push(rule.into());
         self
     }
 
@@ -786,11 +816,14 @@ impl Field {
             FieldKind::CheckboxList | FieldKind::TagsInput => EntryFormat::List,
             FieldKind::KeyValue => EntryFormat::KeyValue,
             FieldKind::Repeater => EntryFormat::Repeatable,
+            FieldKind::Custom => EntryFormat::Custom {
+                component: self.component.clone().unwrap_or_default(),
+            },
             _ => EntryFormat::Text,
         };
         let mut entry = self.clone();
         entry.kind = FieldKind::Entry;
-        entry.entry = Some(EntrySpec::new(format));
+        entry.entry = Some(EntrySpec::new(format).with_props(self.props.clone()));
         entry.required = false;
         entry.dehydrated = false;
         entry.default = None;
@@ -868,7 +901,29 @@ impl Field {
                 None => unique.into(),
             });
         }
+        rules.extend(self.extra_rules.iter().cloned());
         rules
+    }
+}
+
+/// A field drawn by your own React component, registered in the browser under `component` with
+/// `registerField` (or a plugin's `fields`). It receives the field, its value, and an `onChange`;
+/// pass it settings with [`prop`](Field::prop):
+///
+/// ```ignore
+/// CustomField::make("rating", "star-rating").prop("max", 5).required()
+/// ```
+///
+/// The value is saved as submitted: a number, text, `true` or `false`, or JSON text for a list
+/// or object. Validate it with [`rule`](Field::rule), [`min_value`](Field::min_value), and the
+/// other rule modifiers.
+pub struct CustomField;
+
+impl CustomField {
+    pub fn make(name: impl Into<String>, component: impl Into<String>) -> Field {
+        let mut field = Field::new(name, FieldKind::Custom);
+        field.component = Some(component.into());
+        field
     }
 }
 
@@ -1384,5 +1439,31 @@ mod tests {
             input["variants"],
             json!([{ "on_sale": true, "sale_price": "9" }, { "on_sale": false }])
         );
+    }
+
+    #[test]
+    fn custom_fields_carry_their_component_props_and_rules() {
+        let field = CustomField::make("rating", "star-rating")
+            .prop("max", 5)
+            .required()
+            .rule(Rule::min_value(1.0));
+        let json = field.to_json(false, &std::collections::HashMap::new()).unwrap();
+        assert_eq!(json["kind"], "custom");
+        assert_eq!(json["component"], "star-rating");
+        assert_eq!(json["props"], json!({ "max": 5 }));
+        assert_eq!(field.rules("products", None).len(), 2);
+
+        let entry = field.to_entry().unwrap();
+        let json = entry.to_json(false, &std::collections::HashMap::new()).unwrap();
+        assert_eq!(
+            json["entry"]["format"],
+            json!({ "type": "custom", "component": "star-rating" })
+        );
+        assert_eq!(json["entry"]["props"], json!({ "max": 5 }));
+
+        let plain = TextInput::make("name")
+            .to_json(false, &std::collections::HashMap::new())
+            .unwrap();
+        assert!(plain.get("component").is_none() && plain.get("props").is_none());
     }
 }

@@ -1,7 +1,7 @@
 //! Table columns and filters for a resource's list page.
 
 use serde::Serialize;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::actions::{self, Action, ActionScope};
 use crate::forms::{SelectOption, options};
@@ -13,11 +13,21 @@ use crate::relationships::OptionsSource;
 pub enum ColumnFormat {
     Text,
     Boolean,
-    Badge { colors: Vec<(String, String)> },
+    Badge {
+        colors: Vec<(String, String)>,
+    },
     Date,
     DateTime,
-    Money { currency: String },
-    Number { decimals: u8 },
+    Money {
+        currency: String,
+    },
+    Number {
+        decimals: u8,
+    },
+    /// Drawn by a React component registered under `component` with `registerColumn`.
+    Custom {
+        component: String,
+    },
 }
 
 /// What a column summary computes over the filtered rows.
@@ -109,6 +119,9 @@ pub struct Column {
     toggleable: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     description: Option<String>,
+    /// Settings for a custom column's component.
+    #[serde(skip_serializing_if = "Map::is_empty")]
+    props: Map<String, Value>,
     #[serde(skip)]
     pub(crate) summaries: Vec<Summary>,
 }
@@ -124,12 +137,20 @@ impl Column {
             limit: None,
             toggleable: false,
             description: None,
+            props: Map::new(),
             summaries: Vec::new(),
         }
     }
 
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// Pass a setting to a [`CustomColumn`]'s component, as `.prop("max", 5)`.
+    #[must_use]
+    pub fn prop(mut self, key: impl Into<String>, value: impl Into<Value>) -> Self {
+        self.props.insert(key.into(), value.into());
+        self
     }
 
     #[must_use]
@@ -247,6 +268,21 @@ pub struct TextColumn;
 impl TextColumn {
     pub fn make(name: impl Into<String>) -> Column {
         Column::new(name, ColumnFormat::Text)
+    }
+}
+
+/// Shows a value with your own React component, registered in the browser under `component`
+/// with `registerColumn` (or a plugin's `columns`): `CustomColumn::make("rating", "star-rating")`.
+pub struct CustomColumn;
+
+impl CustomColumn {
+    pub fn make(name: impl Into<String>, component: impl Into<String>) -> Column {
+        Column::new(
+            name,
+            ColumnFormat::Custom {
+                component: component.into(),
+            },
+        )
     }
 }
 
