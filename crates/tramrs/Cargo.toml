@@ -1,10 +1,12 @@
 [package]
 name = "tramrs"
 version = "0.1.0"
-edition.workspace = true
-rust-version.workspace = true
-license.workspace = true
+# Written out rather than inherited from the workspace, so the crate builds on its own too.
+edition = "2024"
+rust-version = "1.99"
+license = "MIT"
 description = "Filament-style admin panels for Laravel for Rust, rendered with Inertia + React."
+repository = "https://github.com/tramrs/tramrs"
 
 [lib]
 # The crate is `tramrs` on crates.io; code imports it as `tram`.
