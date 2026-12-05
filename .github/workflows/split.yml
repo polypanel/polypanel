@@ -28,6 +28,7 @@ jobs:
               with:
                   # The split rebuilds the package's history from the whole history.
                   fetch-depth: 0
+                  persist-credentials: false
 
             - name: Split
               run: git subtree split --prefix='${{ matrix.package.prefix }}' --branch split
