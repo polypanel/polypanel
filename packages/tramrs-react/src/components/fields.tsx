@@ -1,11 +1,12 @@
 import { type ReactNode, useState } from 'react';
 
 import { registry } from '../registry';
-import type { Field } from '../types';
+import type { Field, SelectOption } from '../types';
 import { shows } from './conditions';
 import { useT } from './i18n';
 import { Icon } from './Icon';
 import { Combobox } from './combobox';
+import { CreateOption } from './createOption';
 import { FileUpload } from './upload';
 
 export type FieldValue = string | number | boolean | null | FieldValue[] | { [key: string]: FieldValue };
@@ -62,8 +63,11 @@ type FieldProps = {
     onChange: (value: FieldValue) => void;
 };
 
-export function FieldInput({ field, value, error, errors = {}, path, idPrefix = 'field', onChange }: FieldProps) {
+export function FieldInput({ field: given, value, error, errors = {}, path, idPrefix = 'field', onChange }: FieldProps) {
     const t = useT();
+    // Options this select's create option form added.
+    const [created, setCreated] = useState<SelectOption[]>([]);
+    const field = created.length && given.options ? { ...given, options: [...given.options, ...created] } : given;
     const id = `${idPrefix}-${(path ?? field.name).replace(/\./g, '-')}`;
     const describedBy = error ? `${id}-error` : field.helperText ? `${id}-help` : undefined;
     const invalid = error ? 'ring-rose-500 focus:ring-rose-500' : '';
@@ -134,11 +138,9 @@ export function FieldInput({ field, value, error, errors = {}, path, idPrefix = 
             control = <MarkdownEditor common={common} rows={field.rows ?? 8} value={text} invalid={invalid} onChange={onChange} />;
             break;
         case 'select':
-            if (field.searchable || field.multiple || field.remote) {
-                control = <Combobox id={id} field={field} value={value} describedBy={describedBy} invalid={Boolean(error)} onChange={onChange} />;
-                break;
-            }
-            control = (
+            control = field.searchable || field.multiple || field.remote ? (
+                <Combobox id={id} field={field} value={value} describedBy={describedBy} invalid={Boolean(error)} onChange={onChange} />
+            ) : (
                 <select
                     {...common}
                     value={text}
@@ -153,6 +155,19 @@ export function FieldInput({ field, value, error, errors = {}, path, idPrefix = 
                     ))}
                 </select>
             );
+            if (field.createOptionForm) {
+                const choose = (option: SelectOption) => {
+                    setCreated((list) => [...list, { ...option, parent: field.parentValue }]);
+                    const picked = field.numericOptions ? Number(option.value) : option.value;
+                    onChange(field.multiple ? [...(Array.isArray(value) ? (value as FieldValue[]) : []), picked] : picked);
+                };
+                control = (
+                    <div className="flex gap-2">
+                        <div className="min-w-0 flex-1">{control}</div>
+                        <CreateOption field={field} parent={field.parentValue} onCreated={choose} />
+                    </div>
+                );
+            }
             break;
         case 'radio':
             control = (

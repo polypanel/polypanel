@@ -215,6 +215,7 @@ const ARABIC: &[(&str, &str)] = &[
     ("Remove :name", "إزالة :name"),
     ("Searching…", "جارٍ البحث…"),
     ("No options match.", "لا توجد خيارات مطابقة."),
+    ("Something went wrong.", "حدث خطأ ما."),
     ("Clear", "مسح"),
     ("Has errors", "يحتوي على أخطاء"),
     ("Expand", "توسيع"),

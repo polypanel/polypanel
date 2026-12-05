@@ -40,9 +40,8 @@ export function valueFields(fields: Field[]): Field[] {
 export function withOptionsFor(field: Field, data: Record<string, unknown>): Field {
     if (!field.dependsOn) return field;
     const parent = text(data[field.dependsOn]);
-    if (field.remote) return { ...field, parentValue: parent };
-    if (!field.options) return field;
-    return { ...field, options: field.options.filter((option) => option.parent === parent) };
+    if (field.remote || !field.options) return { ...field, parentValue: parent };
+    return { ...field, parentValue: parent, options: field.options.filter((option) => option.parent === parent) };
 }
 
 /**

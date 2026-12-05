@@ -193,6 +193,8 @@ export type Field = {
     remote?: boolean;
     /** Set in the browser: the value of the field a remote select depends on. */
     parentValue?: string;
+    /** The fields of the modal that creates a related row from this select. */
+    createOptionForm?: FormSchema;
     /** A custom field's component, registered with `registerField` (or a plugin's `fields`). */
     component?: string;
     /** Settings for a custom component. */
