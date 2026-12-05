@@ -59,6 +59,11 @@ impl Resource for ProductResource {
                     ColorPicker::make("color"),
                     TagsInput::make("tags").max_items(10),
                     StarRating::make("rating"),
+                    FileUpload::make("image")
+                        .image()
+                        .directory("products")
+                        .max_size(2048)
+                        .helper_text("A square photo works best."),
                 ]),
             Grid::make(1).column_span(1).schema([
                 Section::make("Pricing").schema([
@@ -124,6 +129,13 @@ impl Resource for ProductResource {
                     ])]),
                 Tab::make("Attributes")
                     .schema([KeyValue::make("attributes").helper_text("Shown in the product's specification table.")]),
+                Tab::make("Attachments").schema([FileUpload::make("attachments")
+                    .multiple()
+                    .directory("product-files")
+                    .accepted_file_types(["application/pdf", ".pdf"])
+                    .max_size(5120)
+                    .max_items(5)
+                    .helper_text("Manuals and spec sheets, as PDF files.")]),
                 Tab::make("Notes").schema([MarkdownEditor::make("notes").label("Internal notes")]),
             ]),
         ])
@@ -141,6 +153,7 @@ impl Resource for ProductResource {
                 ColorEntry::make("color").copyable(),
                 TextEntry::make("tags").list(),
                 StarRating::entry("rating"),
+                ImageEntry::make("image"),
                 TextEntry::make("description").column_span_full(),
             ]),
             Section::make("Pricing").column_span(1).schema([
@@ -168,6 +181,7 @@ impl Resource for ProductResource {
                     TextEntry::make("price").money("USD"),
                 ])]),
                 Tab::make("Attributes").schema([KeyValueEntry::make("attributes")]),
+                Tab::make("Attachments").schema([FileEntry::make("attachments")]),
                 Tab::make("Notes").schema([TextEntry::make("notes").label("Internal notes").markdown()]),
             ]),
         ])
@@ -177,6 +191,7 @@ impl Resource for ProductResource {
         table
             .exportable()
             .columns([
+                ImageColumn::make("image").label("").circular(),
                 TextColumn::make("name").searchable().sortable().description("sku"),
                 TextColumn::make("category.name")
                     .label("Category")
