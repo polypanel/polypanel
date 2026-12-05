@@ -113,9 +113,87 @@ pub(crate) struct ListRequest<'a> {
     pub filters: &'a HashMap<String, String>,
 }
 
+/// A list query's parts before they become a [`Builder`].
+pub(crate) struct Prepared {
+    pub columns: Columns,
+    pub selections: Vec<String>,
+    pub conditions: Vec<Condition>,
+    pub sort: (String, bool),
+}
+
 /// The list query for `table`, with every column selected and conditions applied, plus the sort
 /// that was used.
 pub(crate) fn build(resource: &dyn Resource, table: &Table, request: &ListRequest<'_>) -> (Builder, (String, bool)) {
+    let Prepared {
+        mut columns,
+        selections,
+        conditions,
+        sort,
+    } = prepare(resource, table, request);
+    let order = columns.expr(&sort.0);
+    let mut builder = columns.from().select(selections);
+    for condition in conditions {
+        builder = builder.filter(condition);
+    }
+    builder = builder.order_by(if sort.1 { order.desc() } else { order.asc() });
+    (builder, sort)
+}
+
+/// The summaries of the table's summarized columns over every row the list request matches (not
+/// only the current page), keyed by column name.
+pub(crate) async fn summaries(
+    resource: &dyn Resource,
+    table: &Table,
+    request: &ListRequest<'_>,
+) -> laravel::Result<serde_json::Map<String, Value>> {
+    let mut result = serde_json::Map::new();
+    let summarized: Vec<_> = table
+        .columns
+        .iter()
+        .filter(|column| !column.summaries.is_empty())
+        .collect();
+    if summarized.is_empty() {
+        return Ok(result);
+    }
+    let Prepared {
+        mut columns,
+        conditions,
+        ..
+    } = prepare(resource, table, request);
+
+    let mut selections = Vec::new();
+    let mut names = Vec::new();
+    for column in &summarized {
+        for summary in &column.summaries {
+            let alias = format!("frs_summary_{}", names.len());
+            let expr = columns.expr(&column.name);
+            selections.push(summary.kind.apply(expr).alias(alias.clone()));
+            names.push((column.name.clone(), summary, alias));
+        }
+    }
+    let mut builder = columns.from().select(selections);
+    for condition in conditions {
+        builder = builder.filter(condition);
+    }
+    let row = builder.first::<Record>().await?.unwrap_or_default();
+
+    for (name, summary, alias) in names {
+        let value = match row.0.get(&alias) {
+            Some(Value::String(text)) => text
+                .parse::<f64>()
+                .map_or(Value::String(text.clone()), |number| serde_json::json!(number)),
+            Some(value) => value.clone(),
+            None => Value::Null,
+        };
+        let entry = result.entry(name).or_insert_with(|| Value::Array(Vec::new()));
+        if let Value::Array(list) = entry {
+            list.push(serde_json::json!({ "label": summary.resolved_label(), "value": value }));
+        }
+    }
+    Ok(result)
+}
+
+fn prepare(resource: &dyn Resource, table: &Table, request: &ListRequest<'_>) -> Prepared {
     let key = resource.primary_key().to_owned();
     let mut columns = Columns::new(resource);
 
@@ -185,13 +263,10 @@ pub(crate) fn build(resource: &dyn Resource, table: &Table, request: &ListReques
         })
         .or_else(|| table.default_sort.clone())
         .unwrap_or_else(|| (key.clone(), true));
-    let order = columns.expr(&sort.0);
-
-    let mut builder = columns.from().select(selections);
-    for condition in conditions {
-        builder = builder.filter(condition);
+    Prepared {
+        columns,
+        selections,
+        conditions,
+        sort,
     }
-    builder = builder.order_by(if sort.1 { order.desc() } else { order.asc() });
-
-    (builder, sort)
 }

@@ -159,8 +159,14 @@ impl Resource for ProductResource {
                     .label("Category")
                     .searchable()
                     .sortable(),
-                TextColumn::make("price").money("USD").sortable(),
-                TextColumn::make("stock").numeric(0).sortable(),
+                TextColumn::make("price")
+                    .money("USD")
+                    .sortable()
+                    .summarize(Summary::average()),
+                TextColumn::make("stock")
+                    .numeric(0)
+                    .sortable()
+                    .summarize(Summary::sum().label("Total")),
                 TextColumn::make("status")
                     .colors([("draft", "gray"), ("published", "success"), ("archived", "danger")])
                     .sortable(),

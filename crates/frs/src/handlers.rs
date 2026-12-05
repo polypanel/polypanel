@@ -143,6 +143,7 @@ pub async fn index(
         .unwrap_or(table.per_page);
 
     let page = builder.paginate::<Record>(per_page).await?;
+    let summaries = query::summaries(resource.as_ref(), &table, &list).await?;
     let mut records = serde_json::to_value(&page)?;
     let booleans: Vec<&str> = table
         .columns
@@ -192,6 +193,7 @@ pub async fn index(
                 schema
             },
             records,
+            summaries,
             query => json!({
                 "search": query.search,
                 "sort": sort,

@@ -7,13 +7,14 @@ import { CellValue, get } from '../components/format';
 import { Icon } from '../components/Icon';
 import { Layout } from '../components/Layout';
 import { ConfirmModal } from '../components/Modal';
-import type { ListQuery, Paginator, PanelProps, RecordData, ResourceProps, TableSchema } from '../types';
+import type { Column, ListQuery, Paginator, PanelProps, RecordData, ResourceProps, TableSchema } from '../types';
 
 type Props = {
     panel: PanelProps;
     resource: ResourceProps;
     table: TableSchema;
     records: Paginator;
+    summaries?: Record<string, { label: string; value: number | string | null }[]>;
     query: ListQuery;
 };
 
@@ -21,7 +22,7 @@ type PendingDelete = { ids: unknown[]; label: string; force?: boolean } | null;
 
 type RowPermissions = { trashed: boolean; view: boolean; edit: boolean; delete: boolean; restore: boolean; forceDelete: boolean };
 
-export default function ListRecords({ panel, resource, table, records, query }: Props) {
+export default function ListRecords({ panel, resource, table, records, summaries = {}, query }: Props) {
     const [search, setSearch] = useState(query.search);
     const [selected, setSelected] = useState<unknown[]>([]);
     const [pendingDelete, setPendingDelete] = useState<PendingDelete>(null);
@@ -427,6 +428,26 @@ export default function ListRecords({ panel, resource, table, records, query }: 
                                 );
                             })}
                         </tbody>
+                        {records.data.length > 0 && columns.some((column) => summaries[column.name]?.length) && (
+                            <tfoot className="border-t border-gray-200 bg-gray-50">
+                                <tr>
+                                    {selectable && <td />}
+                                    {columns.map((column) => (
+                                        <td key={column.name} className="px-4 py-3 align-top whitespace-nowrap">
+                                            {(summaries[column.name] ?? []).map((summary) => (
+                                                <div key={summary.label} className="text-xs">
+                                                    <span className="text-gray-500">{summary.label}: </span>
+                                                    <span className="font-semibold text-gray-950">
+                                                        <SummaryValue column={column} label={summary.label} value={summary.value} />
+                                                    </span>
+                                                </div>
+                                            ))}
+                                        </td>
+                                    ))}
+                                    <td className="sticky right-0 bg-gray-50" />
+                                </tr>
+                            </tfoot>
+                        )}
                     </table>
                 </div>
 
@@ -493,4 +514,11 @@ export default function ListRecords({ panel, resource, table, records, query }: 
             )}
         </Layout>
     );
+}
+
+/** A summary in the column's own format when it's money or a number, else as a plain number. */
+function SummaryValue({ column, label, value }: { column: Column; label: string; value: number | string | null }) {
+    const keepsFormat = (column.format.type === 'money' || column.format.type === 'number') && label !== 'Count';
+    if (keepsFormat) return <CellValue column={column} value={value} />;
+    return <>{value === null ? '—' : new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(Number(value))}</>;
 }

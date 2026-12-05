@@ -50,7 +50,7 @@ pub mod prelude {
     pub use crate::panel::Panel;
     pub use crate::relationships::BelongsTo;
     pub use crate::resource::Resource;
-    pub use crate::tables::{Column, Filter, IconColumn, SelectFilter, Table, TernaryFilter, TextColumn};
+    pub use crate::tables::{Column, Filter, IconColumn, SelectFilter, Summary, Table, TernaryFilter, TextColumn};
     pub use crate::widgets::{Chart, ChartType, Stat, TableWidget, Widget};
 }
 

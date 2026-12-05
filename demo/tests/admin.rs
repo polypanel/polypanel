@@ -903,3 +903,23 @@ async fn tables_export_csv(app: Application) {
         .await
         .assert_status(403);
 }
+
+#[laravel::test]
+async fn columns_summarize_every_filtered_row(app: Application) {
+    let admin = admin().await;
+    app.get("/admin/products?per_page=10")
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .equals("summaries.stock.0.label", "Total")
+        .equals("summaries.stock.0.value", 234);
+
+    // The summaries follow the filters, not the page.
+    app.get("/admin/products?filters[category_id]=1")
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .equals("summaries.stock.0.value", 42)
+        .equals("summaries.price.0.label", "Average")
+        .equals("summaries.price.0.value", 109.0);
+}

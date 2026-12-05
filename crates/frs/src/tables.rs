@@ -20,6 +20,81 @@ pub enum ColumnFormat {
     Number { decimals: u8 },
 }
 
+/// What a column summary computes over the filtered rows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SummaryKind {
+    Sum,
+    Average,
+    Min,
+    Max,
+    /// The number of rows with a value in the column.
+    Count,
+}
+
+impl SummaryKind {
+    pub(crate) fn apply(self, expr: laravel::db::Expr) -> laravel::db::Expr {
+        match self {
+            Self::Sum => expr.sum(),
+            Self::Average => expr.avg(),
+            Self::Min => expr.min(),
+            Self::Max => expr.max(),
+            Self::Count => expr.count(),
+        }
+    }
+}
+
+/// A summary shown under a column, such as the sum of prices.
+#[derive(Clone, Debug)]
+pub struct Summary {
+    pub(crate) kind: SummaryKind,
+    label: Option<String>,
+}
+
+impl Summary {
+    pub fn sum() -> Self {
+        Self::new(SummaryKind::Sum)
+    }
+
+    pub fn average() -> Self {
+        Self::new(SummaryKind::Average)
+    }
+
+    pub fn min() -> Self {
+        Self::new(SummaryKind::Min)
+    }
+
+    pub fn max() -> Self {
+        Self::new(SummaryKind::Max)
+    }
+
+    pub fn count() -> Self {
+        Self::new(SummaryKind::Count)
+    }
+
+    fn new(kind: SummaryKind) -> Self {
+        Self { kind, label: None }
+    }
+
+    #[must_use]
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    pub(crate) fn resolved_label(&self) -> String {
+        self.label.clone().unwrap_or_else(|| {
+            match self.kind {
+                SummaryKind::Sum => "Sum",
+                SummaryKind::Average => "Average",
+                SummaryKind::Min => "Min",
+                SummaryKind::Max => "Max",
+                SummaryKind::Count => "Count",
+            }
+            .to_owned()
+        })
+    }
+}
+
 /// A table column. Build one with [`TextColumn::make`] or [`IconColumn::make`].
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -34,6 +109,8 @@ pub struct Column {
     toggleable: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     description: Option<String>,
+    #[serde(skip)]
+    pub(crate) summaries: Vec<Summary>,
 }
 
 impl Column {
@@ -47,6 +124,7 @@ impl Column {
             limit: None,
             toggleable: false,
             description: None,
+            summaries: Vec::new(),
         }
     }
 
@@ -90,6 +168,14 @@ impl Column {
     #[must_use]
     pub fn description(mut self, column: impl Into<String>) -> Self {
         self.description = Some(column.into());
+        self
+    }
+
+    /// Show `summary` of the column's values, over every filtered row, under the table. Call it
+    /// again to show more than one, as in `.summarize(Summary::sum()).summarize(Summary::average())`.
+    #[must_use]
+    pub fn summarize(mut self, summary: Summary) -> Self {
+        self.summaries.push(summary);
         self
     }
 
