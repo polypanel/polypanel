@@ -1384,3 +1384,96 @@ async fn plugins_bring_render_hooks_and_custom_fields(app: Application) {
     app.assert_database_has("products", json!({ "sku": "LP-010", "rating": 4 }))
         .await;
 }
+
+/// A one-pixel PNG.
+const PNG: [u8; 69] = [
+    0x89, 0x50, 0x4e, 0x47, 0xd, 0xa, 0x1a, 0xa, 0x0, 0x0, 0x0, 0xd, 0x49, 0x48, 0x44, 0x52, 0x0, 0x0, 0x0, 0x1, 0x0,
+    0x0, 0x0, 0x1, 0x8, 0x2, 0x0, 0x0, 0x0, 0x90, 0x77, 0x53, 0xde, 0x0, 0x0, 0x0, 0xc, 0x49, 0x44, 0x41, 0x54, 0x78,
+    0x9c, 0x63, 0x50, 0x4d, 0x7e, 0xd, 0x0, 0x2, 0x24, 0x1, 0x74, 0x9a, 0x1a, 0x41, 0xd4, 0x0, 0x0, 0x0, 0x0, 0x49,
+    0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+];
+
+#[laravel::test]
+async fn file_uploads_store_files_and_save_only_their_own_paths(app: Application) {
+    use laravel::http::client::Attachment;
+
+    let disk = laravel::storage::fake("public").unwrap();
+    let admin = admin().await;
+    let upload = |name: &'static str, bytes: Vec<u8>| {
+        app.post("/admin/products/upload")
+            .acting_as(&admin)
+            .header("Accept", "application/json")
+            .attach("file", Attachment::from_data(bytes, name))
+            .form([("field", "image"), ("record", "1")])
+    };
+
+    // The field takes images only.
+    let refused = upload("notes.txt", b"hello".to_vec()).await;
+    refused.assert_status(422);
+    assert_eq!(
+        refused.json()["errors"]["file"][0],
+        "The Image must be a file of type: image/*."
+    );
+
+    let first = upload("mug.png", PNG.to_vec()).await;
+    first.assert_ok();
+    let body = first.json();
+    let path = body["path"].as_str().unwrap().to_owned();
+    assert!(path.starts_with("products/"), "{path}");
+    assert_eq!(body["name"], "mug.png");
+    assert!(body["url"].as_str().unwrap().ends_with(&path));
+    disk.assert_exists(&path).await;
+
+    let mut record = app
+        .get("/admin/products/1/edit")
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .prop("record")
+        .cloned()
+        .unwrap();
+    record["channels"] = json!(["web"]);
+
+    // A path this session didn't upload is refused.
+    record["image"] = json!("products/someone-else.png");
+    app.put("/admin/products/1")
+        .acting_as(&admin)
+        .from("/admin/products/1/edit")
+        .json(&record)
+        .header("X-Inertia", "true")
+        .header("Accept", INERTIA_ACCEPT)
+        .await
+        .assert_redirect_back_with_errors(&["image"]);
+
+    record["image"] = json!(path);
+    app.put("/admin/products/1")
+        .acting_as(&admin)
+        .with_cookies_from(&first)
+        .json(&record)
+        .await
+        .assert_redirect_to("/admin/products");
+    app.assert_database_has("products", json!({ "id": 1, "image": path }))
+        .await;
+
+    // Records carry their files' URLs.
+    let list = app.get("/admin/products").acting_as(&admin).await;
+    let rows = list.assert_inertia().prop("records.data").cloned().unwrap();
+    let row = rows.as_array().unwrap().iter().find(|row| row["id"] == 1).unwrap();
+    assert!(row["_files"][&path].as_str().unwrap().ends_with(&path));
+    let edit = app.get("/admin/products/1/edit").acting_as(&admin).await;
+    let files = edit.assert_inertia().prop("record._files").cloned().unwrap();
+    assert!(files.get(&path).is_some());
+
+    // Replacing the image deletes the old file.
+    let second = upload("mug-2.png", PNG.to_vec()).await;
+    let replacement = second.json()["path"].as_str().unwrap().to_owned();
+    record["image"] = json!(replacement);
+    app.put("/admin/products/1")
+        .acting_as(&admin)
+        .with_cookies_from(&second)
+        .json(&record)
+        .await
+        .assert_redirect_to("/admin/products");
+    disk.assert_missing(&path).await;
+    disk.assert_exists(&replacement).await;
+}
