@@ -823,3 +823,49 @@ async fn the_dashboard_shows_charts_and_a_table(app: Application) {
     let statuses = inertia.prop("widgets.5.labels").cloned().unwrap();
     assert_eq!(statuses, json!(["Draft", "Published", "Archived"]));
 }
+
+#[laravel::test]
+async fn global_search_finds_records_across_resources(app: Application) {
+    let admin = admin().await;
+    let response = app
+        .get("/admin/search?q=key")
+        .acting_as(&admin)
+        .header("Accept", "application/json")
+        .await;
+    response.assert_ok();
+    let body: serde_json::Value = response.json();
+    let groups = body["results"].as_array().unwrap();
+    let labels: Vec<&str> = groups.iter().map(|group| group["label"].as_str().unwrap()).collect();
+    assert_eq!(labels, ["Products", "Categories"]);
+
+    // Products match by name and by category, with their details and view URLs.
+    let products = groups[0]["items"].as_array().unwrap();
+    assert_eq!(products.len(), 2);
+    assert_eq!(
+        products[0]["details"][0],
+        json!({ "label": "Category", "value": "Keyboards" })
+    );
+    assert!(products[0]["url"].as_str().unwrap().starts_with("/admin/products/"));
+
+    // Customers match by email; trashed customers are left out.
+    let response = app
+        .get("/admin/search?q=sara%40example")
+        .acting_as(&admin)
+        .header("Accept", "application/json")
+        .await;
+    let body: serde_json::Value = response.json();
+    assert_eq!(body["results"][0]["items"][0]["title"], "Sara Ali");
+
+    let empty = app
+        .get("/admin/search?q=")
+        .acting_as(&admin)
+        .header("Accept", "application/json")
+        .await;
+    assert_eq!(empty.json()["results"], json!([]));
+
+    // Guests get a 401, not the login page.
+    app.get("/admin/search?q=key")
+        .header("Accept", "application/json")
+        .await
+        .assert_status(401);
+}

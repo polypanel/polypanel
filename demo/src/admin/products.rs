@@ -28,6 +28,14 @@ impl Resource for ProductResource {
         Some("name")
     }
 
+    fn globally_searchable_attributes(&self) -> Vec<&str> {
+        vec!["name", "sku", "category.name"]
+    }
+
+    fn global_search_details(&self) -> Vec<(&str, &str)> {
+        vec![("Category", "category.name"), ("SKU", "sku")]
+    }
+
     fn relations(&self) -> Vec<BelongsTo> {
         vec![BelongsTo::make("category", "categories")]
     }

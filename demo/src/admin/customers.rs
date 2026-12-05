@@ -23,6 +23,14 @@ impl Resource for CustomerResource {
         Some("name")
     }
 
+    fn globally_searchable_attributes(&self) -> Vec<&str> {
+        vec!["name", "email"]
+    }
+
+    fn global_search_details(&self) -> Vec<(&str, &str)> {
+        vec![("Email", "email")]
+    }
+
     fn soft_deletes(&self) -> bool {
         true
     }

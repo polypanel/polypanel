@@ -16,7 +16,7 @@ use crate::panel::Panel;
 use crate::query::{self, ListRequest};
 use crate::record::{self, Record};
 use crate::resource::Resource;
-use crate::tables::Table;
+use crate::tables::{Column, Table, TextColumn};
 
 #[laravel::query]
 #[derive(serde::Serialize)]
@@ -723,4 +723,102 @@ pub async fn run_action(
 
     notify(action.success_message())?;
     Ok(Redirect::back())
+}
+
+#[laravel::query]
+pub struct SearchQuery {
+    #[default]
+    q: String,
+}
+
+/// `GET /{panel}/search?q=`: records matching `q` in each resource's globally searchable
+/// attributes, grouped by resource, linked to the pages the viewer may open.
+pub async fn global_search(
+    panel: Inject<Panel>,
+    Query(query): Query<SearchQuery>,
+    request: Request,
+) -> laravel::Result<Json<Value>> {
+    let viewer = panel.viewer(&request).await?;
+    let search = query.q.trim();
+    let mut groups = Vec::new();
+    if search.is_empty() {
+        return Ok(Json(json!({ "results": groups })));
+    }
+
+    for resource in panel.resources() {
+        let attributes = resource.globally_searchable_attributes();
+        if attributes.is_empty() || !resource.can_view_any(&viewer) {
+            continue;
+        }
+        let details = resource.global_search_details();
+        let title_column = resource.record_title_attribute().unwrap_or(attributes[0]);
+
+        let mut columns: Vec<Column> = vec![TextColumn::make(title_column)];
+        for name in attributes.iter().chain(details.iter().map(|(_, column)| column)) {
+            if !columns.iter().any(|column| column.name == *name) {
+                columns.push(TextColumn::make(*name));
+            }
+        }
+        for column in &mut columns {
+            column.searchable = attributes.contains(&column.name.as_str());
+        }
+        let table = Table::make().columns(columns);
+        let filters = HashMap::new();
+        let list = ListRequest {
+            search,
+            sort: None,
+            filters: &filters,
+        };
+        let (builder, _) = query::build(resource.as_ref(), &table, &list);
+        let rows = builder.limit(resource.global_search_limit()).get::<Record>().await?;
+
+        let slug = resource.slug();
+        let key = resource.primary_key();
+        let mut items = Vec::new();
+        for mut record in rows {
+            query::rename(&mut record);
+            let Some(id) = record.0.get(key).map(|id| match id {
+                Value::String(text) => text.clone(),
+                other => other.to_string(),
+            }) else {
+                continue;
+            };
+            let url = if resource.can_view(&viewer, &record.0) {
+                panel.url(&[&slug, &id])
+            } else if resource.can_edit(&viewer, &record.0) {
+                panel.url(&[&slug, &id, "edit"])
+            } else {
+                continue;
+            };
+            let text = |path: &str| {
+                let mut current = record.0.get(path.split('.').next().unwrap_or_default());
+                for part in path.split('.').skip(1) {
+                    current = current.and_then(|value| value.get(part));
+                }
+                match current {
+                    None | Some(Value::Null) => None,
+                    Some(Value::String(text)) => Some(text.clone()),
+                    Some(other) => Some(other.to_string()),
+                }
+            };
+            let detail_values: Vec<Value> = details
+                .iter()
+                .filter_map(|(label, column)| text(column).map(|value| json!({ "label": label, "value": value })))
+                .collect();
+            items.push(json!({
+                "title": text(title_column).unwrap_or_else(|| format!("{} #{id}", resource.model_label())),
+                "details": detail_values,
+                "url": url,
+            }));
+        }
+        if !items.is_empty() {
+            groups.push(json!({
+                "label": resource.plural_model_label(),
+                "icon": resource.navigation_icon(),
+                "url": panel.url(&[&slug]),
+                "items": items,
+            }));
+        }
+    }
+    Ok(Json(json!({ "results": groups })))
 }

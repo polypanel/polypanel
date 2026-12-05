@@ -162,6 +162,10 @@ impl Panel {
             "dashboardUrl": self.inner.path,
             "dashboardActive": active.is_none(),
             "navigation": navigation,
+            "searchUrl": resources
+                .iter()
+                .any(|resource| !resource.globally_searchable_attributes().is_empty())
+                .then(|| self.url(&["search"])),
             "account": (self.has_login() && !viewer.is_guest()).then(|| json!({
                 "name": viewer.name(),
                 "email": viewer.email(),

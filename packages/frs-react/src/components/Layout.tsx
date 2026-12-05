@@ -2,6 +2,7 @@ import { Head, Link, usePage } from '@inertiajs/react';
 import { type ReactNode, useEffect, useState } from 'react';
 
 import type { NavigationItem, Notification, PanelProps } from '../types';
+import { GlobalSearch } from './GlobalSearch';
 import { Icon } from './Icon';
 import { primaryStyle } from './theme';
 
@@ -147,7 +148,7 @@ export function Layout({ panel, title, breadcrumbs = [], actions, children }: Pr
                         <span className="sr-only">Open sidebar</span>
                         <Icon name="bars-3" className="size-6" />
                     </button>
-                    <span className="text-sm text-gray-500">{panel.brandName}</span>
+                    <div className="flex flex-1 items-center">{panel.searchUrl ? <GlobalSearch url={panel.searchUrl} /> : <span className="text-sm text-gray-500">{panel.brandName}</span>}</div>
                     {panel.account && <UserMenu account={panel.account} />}
                 </header>
 

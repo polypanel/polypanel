@@ -78,6 +78,23 @@ pub trait Resource: Send + Sync + 'static {
         "id"
     }
 
+    /// The columns global search looks in; the record title attribute by default. Return none to
+    /// leave the resource out of global search. Dotted names search a relationship's column.
+    fn globally_searchable_attributes(&self) -> Vec<&str> {
+        self.record_title_attribute().into_iter().collect()
+    }
+
+    /// Columns shown under each global search result, with their labels, such as
+    /// `vec![("Category", "category.name")]`.
+    fn global_search_details(&self) -> Vec<(&str, &str)> {
+        Vec::new()
+    }
+
+    /// The most results global search shows for this resource.
+    fn global_search_limit(&self) -> u64 {
+        5
+    }
+
     /// Whether deleting fills `deleted_at` instead of removing the row. Trashed records are left
     /// out of the list until the "Trashed" filter asks for them, and can be restored or deleted
     /// for good.

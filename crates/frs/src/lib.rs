@@ -92,6 +92,7 @@ impl ServiceProvider for FrsServiceProvider {
 
 fn routes(route: &mut Router) {
     route.get("/", handlers::dashboard);
+    route.get("/search", handlers::global_search);
     route.get("/{resource}", handlers::index);
     route.post("/{resource}", handlers::store);
     route.get("/{resource}/create", handlers::create);

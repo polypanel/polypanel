@@ -15,6 +15,7 @@ export type PanelProps = {
     dashboardUrl: string;
     dashboardActive: boolean;
     navigation: NavigationItem[];
+    searchUrl: string | null;
     account: { name: string | null; email: string | null; profileUrl: string; logoutUrl: string } | null;
 };
 

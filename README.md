@@ -167,6 +167,9 @@ Application::configure().with_providers(|providers| {
 - **Lifecycle hooks**: `mutate_before_create` and `mutate_before_save` change the validated input
   (keys they add are saved too), and `after_create`, `after_save`, `before_delete`, `after_delete`,
   and `after_restore` run async code with the record.
+- **Global search**: a search box in the top bar (focus it with `/` or Ctrl+K) finds records in
+  every resource's `globally_searchable_attributes` (the record title by default, related columns
+  included), shows `global_search_details` under each result, and opens its view or edit page.
 - **Dashboard widgets**: `Stat::count`, `Stat::sum`, and `Stat::avg` cards; bar, line, pie, and
   doughnut charts grouped by a column or by day or month; and short tables of a resource's records
   that link to their view pages:
@@ -220,14 +223,13 @@ npm run types:check --workspace demo
 
 The demo's HTTP tests (`demo/tests/admin.rs`) cover the dashboard, searching, sorting, filtering,
 validation, creating, editing, deleting, bulk deleting, view pages, actions, policies, hooks,
-login, and soft deletes.
+login, soft deletes, dashboard widgets, and global search.
 
 ## Roadmap
 
 - Relationships: `Select::make("category_id").relationship("categories", "name")` and related
   columns.
 - File uploads and rich text.
-- Global search.
 - A `frs:install` command that writes the page stubs, and a published npm package.
 
 ## License
