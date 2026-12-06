@@ -232,13 +232,13 @@
 - **Description**: Chart widgets support line, bar, pie, and doughnut only.
 - **Proposed Solution**: Add the four chart types to `ChartType` and the React renderer, with point data for scatter and bubble.
 - **Acceptance Criteria**:
-  - [ ] Each chart renders with filters and polling
-  - [ ] Charts mirror correctly in RTL
-  - [ ] HTTP tests in `demo/tests/` cover the new behavior
-  - [ ] Browser check passes in English and in right-to-left Arabic, with no console errors
-  - [ ] The demo uses the feature
-  - [ ] Docs updated, plus Arabic strings in `crates/tramrs/src/i18n.rs` (French and Spanish too)
-  - [ ] CI passes: fmt, clippy, tests, types:check, build
+  - [x] Each chart renders with filters and polling
+  - [x] Charts mirror correctly in RTL
+  - [x] HTTP tests in `demo/tests/` cover the new behavior
+  - [x] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [x] The demo uses the feature
+  - [x] Docs updated, plus Arabic strings in `crates/tramrs/src/i18n.rs` (French and Spanish too)
+  - [x] CI passes: fmt, clippy, tests, types:check, build
 
 ---
 

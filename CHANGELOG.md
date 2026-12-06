@@ -43,6 +43,8 @@ The first release, 0.1.0. Nothing has been published to crates.io or npm yet.
 - A query builder filter with text, number, date, boolean, select, and relationship rules in "or"
   groups, bound as query parameters; select filters that take several options; and search boxes
   for single columns.
+- Radar, polar area, scatter, and bubble charts, with point data for scatter and bubble charts;
+  charts mirror in right-to-left languages, and averages leave out empty values.
 - Callout, Text, Html (cleaned with ammonia), Image, and EmptyState components for forms and
   infolists, a Flex layout, `CodeEntry`, relation tables inside an infolist, and tabs that keep the
   open one in the URL (`persist_tab_in_query_string()`).

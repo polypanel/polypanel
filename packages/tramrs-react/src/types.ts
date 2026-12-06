@@ -481,7 +481,7 @@ export type ListQuery = {
 
 export type ChartWidget = {
     type: 'chart';
-    chartType: 'bar' | 'line' | 'pie' | 'doughnut';
+    chartType: 'bar' | 'line' | 'pie' | 'doughnut' | 'radar' | 'polar_area' | 'scatter' | 'bubble';
     heading: string;
     description: string | null;
     color: string;
@@ -489,6 +489,10 @@ export type ChartWidget = {
     period: 'day' | 'month' | null;
     labels: string[];
     data: number[];
+    /** A scatter or bubble chart's points; `r` sizes a bubble. */
+    points?: { x: number; y: number; r?: number; label?: string }[];
+    /** A scatter or bubble chart's axis labels. */
+    axes?: { x: string; y: string };
 };
 
 export type TableWidget = {

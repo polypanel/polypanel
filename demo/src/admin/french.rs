@@ -114,4 +114,18 @@ pub const TRANSLATIONS: &[(&str, &str)] = &[
     ("Attributes", "Attributs"),
     ("Attachments", "Pièces jointes"),
     ("Visible to customers", "Visible par les clients"),
+    // More charts
+    ("Average rating by category", "Note moyenne par catégorie"),
+    ("Customers by country", "Clients par pays"),
+    ("Price and stock", "Prix et stock"),
+    ("Price, stock, and rating", "Prix, stock et note"),
+    (
+        "Bigger bubbles are better rated",
+        "Les plus grosses bulles sont les mieux notées",
+    ),
+    ("Egypt", "Égypte"),
+    ("Saudi Arabia", "Arabie saoudite"),
+    ("United Arab Emirates", "Émirats arabes unis"),
+    ("United States", "États-Unis"),
+    ("Germany", "Allemagne"),
 ];

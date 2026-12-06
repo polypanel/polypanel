@@ -152,6 +152,41 @@ pub fn panel() -> Panel {
                 .announcement("Free shipping on every order this week.")
                 .publishing_goal(10),
         )
+        // Four more chart types, after the plugin's widget so the dashboard's first widgets keep
+        // their places.
+        .widget(
+            Chart::radar("Average rating by category", "products")
+                .group_by("category_id")
+                .relationship("categories", "name")
+                .avg("rating")
+                .filtered(product_filters),
+        )
+        .widget(
+            // Refreshes every half minute, as customers sign up.
+            Chart::polar_area("Customers by country", "customers")
+                .group_by("country")
+                .labels(customers::COUNTRIES)
+                .filter(col("deleted_at").is_null())
+                .filtered(created_between)
+                .polling(30),
+        )
+        .widget(
+            Chart::scatter("Price and stock", "products")
+                .points("price", "stock")
+                .point_label("name")
+                .axis_labels("Price", "Stock")
+                .filtered(product_filters),
+        )
+        .widget(
+            Chart::bubble("Price, stock, and rating", "products")
+                .description("Bigger bubbles are better rated")
+                .points("price", "stock")
+                .radius("rating")
+                .point_label("name")
+                .axis_labels("Price", "Stock")
+                .color("success")
+                .filtered(product_filters),
+        )
         .build()
 }
 

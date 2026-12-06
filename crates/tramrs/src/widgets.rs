@@ -286,6 +286,14 @@ pub enum ChartType {
     Line,
     Pie,
     Doughnut,
+    /// A value per group on spokes around a center, joined into a shape.
+    Radar,
+    /// Slices of equal angle whose length shows each group's value.
+    PolarArea,
+    /// A point per row, placed by two columns.
+    Scatter,
+    /// A point per row, placed by two columns and sized by a third.
+    Bubble,
 }
 
 impl ChartType {
@@ -295,7 +303,16 @@ impl ChartType {
             Self::Line => "line",
             Self::Pie => "pie",
             Self::Doughnut => "doughnut",
+            Self::Radar => "radar",
+            Self::PolarArea => "polar_area",
+            Self::Scatter => "scatter",
+            Self::Bubble => "bubble",
         }
+    }
+
+    /// Whether the chart shows a point per row rather than a value per group.
+    fn plots_points(self) -> bool {
+        matches!(self, Self::Scatter | Self::Bubble)
     }
 }
 
@@ -337,6 +354,19 @@ pub struct Chart {
     span: Span,
     filtered: Option<Filtered>,
     polling: Option<u64>,
+    points: Option<Box<Points>>,
+}
+
+/// Where a scatter or bubble chart's points come from.
+#[derive(Clone, Debug)]
+struct Points {
+    x: String,
+    y: String,
+    radius: Option<String>,
+    label: Option<String>,
+    x_label: Option<String>,
+    y_label: Option<String>,
+    limit: u64,
 }
 
 widget_options!(Chart);
@@ -357,7 +387,84 @@ impl Chart {
             span: Span::Half,
             filtered: None,
             polling: None,
+            points: None,
         }
+    }
+
+    pub fn radar(heading: impl Into<String>, table: impl Into<String>) -> Self {
+        Self::make(ChartType::Radar, heading, table)
+    }
+
+    pub fn polar_area(heading: impl Into<String>, table: impl Into<String>) -> Self {
+        Self::make(ChartType::PolarArea, heading, table)
+    }
+
+    /// A point per row: `Chart::scatter("Price and stock", "products").points("price", "stock")`.
+    pub fn scatter(heading: impl Into<String>, table: impl Into<String>) -> Self {
+        Self::make(ChartType::Scatter, heading, table)
+    }
+
+    /// A point per row, sized by [`radius`](Self::radius).
+    pub fn bubble(heading: impl Into<String>, table: impl Into<String>) -> Self {
+        Self::make(ChartType::Bubble, heading, table)
+    }
+
+    /// For a scatter or bubble chart: the columns that place each row's point, across and up.
+    /// The axes are labeled with the column names unless [`axis_labels`](Self::axis_labels) says
+    /// otherwise. Up to 500 rows are plotted; [`limit`](Self::limit) changes that.
+    #[must_use]
+    pub fn points(mut self, x: impl Into<String>, y: impl Into<String>) -> Self {
+        let points = self.points.get_or_insert_with(|| {
+            Box::new(Points {
+                x: String::new(),
+                y: String::new(),
+                radius: None,
+                label: None,
+                x_label: None,
+                y_label: None,
+                limit: 500,
+            })
+        });
+        points.x = x.into();
+        points.y = y.into();
+        self
+    }
+
+    /// For a bubble chart: the column that sizes each point.
+    #[must_use]
+    pub fn radius(mut self, column: impl Into<String>) -> Self {
+        if let Some(points) = &mut self.points {
+            points.radius = Some(column.into());
+        }
+        self
+    }
+
+    /// For a scatter or bubble chart: the column that names each point in its tooltip.
+    #[must_use]
+    pub fn point_label(mut self, column: impl Into<String>) -> Self {
+        if let Some(points) = &mut self.points {
+            points.label = Some(column.into());
+        }
+        self
+    }
+
+    /// For a scatter or bubble chart: the labels of the axes across and up.
+    #[must_use]
+    pub fn axis_labels(mut self, x: impl Into<String>, y: impl Into<String>) -> Self {
+        if let Some(points) = &mut self.points {
+            points.x_label = Some(x.into());
+            points.y_label = Some(y.into());
+        }
+        self
+    }
+
+    /// For a scatter or bubble chart: the most rows plotted.
+    #[must_use]
+    pub fn limit(mut self, rows: u64) -> Self {
+        if let Some(points) = &mut self.points {
+            points.limit = rows.max(1);
+        }
+        self
     }
 
     pub fn bar(heading: impl Into<String>, table: impl Into<String>) -> Self {
@@ -472,6 +579,9 @@ impl Chart {
     }
 
     pub(crate) async fn resolve(&self, filters: &Map<String, Value>) -> laravel::Result<Value> {
+        if self.kind.plots_points() {
+            return self.resolve_points(filters).await;
+        }
         let group_column = match &self.grouping {
             Some(Grouping::Column(column) | Grouping::Trend { column, .. }) => Some(column.as_str()),
             None => None,
@@ -522,12 +632,17 @@ impl Chart {
                 None => group,
             };
             let value = match value_column {
-                Some(_) => row.0.get("tram_value").and_then(number).unwrap_or(0.0),
-                None => 1.0,
+                Some(_) => row.0.get("tram_value").and_then(number),
+                None => Some(1.0),
+            };
+            // An average leaves out empty values, as SQL's AVG does; a sum counts them as zero.
+            let value = match (&self.aggregate, value) {
+                (Aggregate::Avg(_), None) => None,
+                (_, value) => Some(value.unwrap_or(0.0)),
             };
             match groups.iter_mut().find(|(key, _)| *key == group) {
-                Some((_, values)) => values.push(value),
-                None if buckets.is_none() => groups.push((group, vec![value])),
+                Some((_, values)) => values.extend(value),
+                None if buckets.is_none() => groups.push((group, value.into_iter().collect())),
                 None => {}
             }
         }
@@ -574,6 +689,61 @@ impl Chart {
             }),
             "labels": labels,
             "data": data,
+        }))
+    }
+}
+
+impl Chart {
+    /// A scatter or bubble chart: a point per row, from the columns [`points`](Self::points)
+    /// names. Rows missing a value are left out.
+    async fn resolve_points(&self, filters: &Map<String, Value>) -> laravel::Result<Value> {
+        let mut points = Vec::new();
+        let mut axes = (String::new(), String::new());
+        if let Some(spec) = &self.points {
+            axes = (
+                spec.x_label.clone().unwrap_or_else(|| crate::headline(&spec.x)),
+                spec.y_label.clone().unwrap_or_else(|| crate::headline(&spec.y)),
+            );
+            let mut selections = vec![format!("{} as tram_x", spec.x), format!("{} as tram_y", spec.y)];
+            selections.extend(spec.radius.as_ref().map(|column| format!("{column} as tram_r")));
+            selections.extend(spec.label.as_ref().map(|column| format!("{column} as tram_label")));
+            let mut query = crate::record::table(&self.table).select(selections);
+            if let Some(condition) = &self.condition {
+                query = query.filter(condition.clone());
+            }
+            for condition in conditions(self.filtered.as_ref(), filters, &self.table) {
+                query = query.filter(condition);
+            }
+            let rows = query.limit(spec.limit).get::<Record>().await?;
+            for row in rows {
+                let (Some(x), Some(y)) = (
+                    row.0.get("tram_x").and_then(number),
+                    row.0.get("tram_y").and_then(number),
+                ) else {
+                    continue;
+                };
+                let mut point = json!({ "x": x, "y": y });
+                if spec.radius.is_some() {
+                    point["r"] = json!(row.0.get("tram_r").and_then(number).unwrap_or(0.0));
+                }
+                if let Some(label) = row.0.get("tram_label").filter(|label| !label.is_null()) {
+                    point["label"] = json!(group_key(label));
+                }
+                points.push(point);
+            }
+        }
+        Ok(json!({
+            "type": "chart",
+            "chartType": self.kind.as_str(),
+            "heading": self.heading,
+            "description": self.description,
+            "color": self.color,
+            "span": self.span.as_str(),
+            "period": Value::Null,
+            "labels": [],
+            "data": [],
+            "points": points,
+            "axes": { "x": axes.0, "y": axes.1 },
         }))
     }
 }

@@ -102,7 +102,7 @@ async fn plugins_add_custom_widgets_with_their_own_data(app: Application) {
     let page = app.get("/admin").acting_as(&admin).await;
     let inertia = page.assert_inertia();
     let widgets = inertia.prop("widgets").unwrap().as_array().unwrap().clone();
-    let goal = widgets.last().unwrap();
+    let goal = widgets.iter().find(|widget| widget["type"] == "custom").unwrap();
     assert_eq!(goal["type"], "custom");
     assert_eq!(goal["component"], "publishing-goal");
     assert_eq!(goal["heading"], "Publishing goal");

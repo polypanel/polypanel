@@ -290,8 +290,9 @@ you pass `--force`. Without the service provider, add the commands with
 - **Global search**: a search box in the top bar (focus it with `/` or Ctrl+K) finds records in
   every resource's `globally_searchable_attributes` (the record title by default, related columns
   included), shows `global_search_details` under each result, and opens its view or edit page.
-- **Dashboard widgets**: `Stat::count`, `Stat::sum`, and `Stat::avg` cards; bar, line, pie, and
-  doughnut charts grouped by a column or by day or month; short tables of a resource's records
+- **Dashboard widgets**: `Stat::count`, `Stat::sum`, and `Stat::avg` cards; bar, line, pie, doughnut,
+  radar, and polar area charts grouped by a column or by day or month; scatter and bubble charts
+  with a point per row; charts that mirror in right-to-left languages; short tables of a resource's records
   that link to their view pages; dashboard filters (`.dashboard_filters([..])`) that widgets read
   with `.filtered(..)`; widgets that reload on their own (`.polling(10)`); and `CustomWidget`s
   whose React component a plugin registers with `registerWidget`:

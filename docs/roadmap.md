@@ -68,14 +68,15 @@ Done:
   page, and polling that keeps the selection;
 - layout and infolist components (item 30, [#14](https://github.com/tramrs/tramrs/issues/14)):
   callouts, text, HTML, images, empty states, flex rows, code entries, relation tables inside
-  infolists, and tabs kept in the URL.
+  infolists, and tabs kept in the URL;
+- more charts (item 31, [#15](https://github.com/tramrs/tramrs/issues/15)): radar, polar area,
+  scatter, and bubble charts, mirrored in right-to-left languages.
 
 The same items, with acceptance criteria for each, are a GitSynk plan at
 `.onsynk/gitsynk/plans/phase-5.text`, and each is a GitHub issue.
 
 | # | Item | Scope | Size | Issue |
 | --- | --- | --- | --- | --- |
-| 31 | More charts | Radar, scatter, bubble, and polar area charts | S | [#15](https://github.com/tramrs/tramrs/issues/15) |
 | 32 | Tenant pages and email codes | Tenant profile and registration pages, tenants found by domain, a billing hook, and multi-factor codes sent by email | L | [#16](https://github.com/tramrs/tramrs/issues/16) |
 | 33 | Broadcast notifications | Notifications pushed to the browser as they are sent, without polling | M | [#17](https://github.com/tramrs/tramrs/issues/17) |
 

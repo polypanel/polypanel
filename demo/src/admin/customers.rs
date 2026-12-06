@@ -6,7 +6,7 @@ use crate::models::User;
 
 pub struct CustomerResource;
 
-const COUNTRIES: [(&str, &str); 5] = [
+pub(crate) const COUNTRIES: [(&str, &str); 5] = [
     ("EG", "Egypt"),
     ("SA", "Saudi Arabia"),
     ("AE", "United Arab Emirates"),

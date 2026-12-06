@@ -301,4 +301,14 @@ pub const TRANSLATIONS: &[(&str, &str)] = &[
     ("No description", "لا يوجد وصف"),
     ("No attributes", "لا توجد خصائص"),
     ("Attachments", "المرفقات"),
+    // More charts
+    ("Average rating by category", "متوسط التقييم حسب التصنيف"),
+    ("Price and stock", "السعر والمخزون"),
+    ("Price, stock, and rating", "السعر والمخزون والتقييم"),
+    ("Bigger bubbles are better rated", "الفقاعات الأكبر أعلى تقييمًا"),
+    ("Egypt", "مصر"),
+    ("Saudi Arabia", "السعودية"),
+    ("United Arab Emirates", "الإمارات"),
+    ("United States", "الولايات المتحدة"),
+    ("Germany", "ألمانيا"),
 ];

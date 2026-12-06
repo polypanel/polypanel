@@ -34,8 +34,8 @@ column)` show one number.
 
 ## Charts
 
-`Chart::bar`, `Chart::line`, `Chart::pie`, and `Chart::doughnut` take a heading and a table, and
-one way to group rows:
+`Chart::bar`, `Chart::line`, `Chart::pie`, `Chart::doughnut`, `Chart::radar`, and
+`Chart::polar_area` take a heading and a table, and one way to group rows:
 
 | Method | Groups |
 | --- | --- |
@@ -44,7 +44,7 @@ one way to group rows:
 | `per_month(column, months)` | One point per month, for the last `months` months |
 
 Each group counts its rows, or adds up a column with `.sum(column)`, or averages one with
-`.avg(column)`.
+`.avg(column)`, leaving out empty values as SQL's `AVG` does.
 
 | Method | |
 | --- | --- |
@@ -55,7 +55,28 @@ Each group counts its rows, or adds up a column with `.sum(column)`, or averages
 | `color(color)` | The bars' or line's color |
 | `column_span_full()` | Take the full width instead of half |
 
-Charts show their values on hover. Pie and doughnut charts list each slice with its share.
+Charts show their values on hover. Pie and doughnut charts list each slice with its share. A radar
+chart joins each group's value on spokes around a center, and a polar area chart gives each group
+an equal slice, as long as its value.
+
+### Scatter and bubble charts
+
+`Chart::scatter` and `Chart::bubble` show a point per row instead of a value per group:
+
+```rust
+Chart::bubble("Price, stock, and rating", "products")
+    .points("price", "stock")    // across, and up
+    .radius("rating")            // a bubble's size
+    .point_label("name")         // in each point's tooltip
+    .axis_labels("Price", "Stock")
+```
+
+The axes are labeled with the column names unless `axis_labels` says otherwise. Rows without both
+values are left out, and up to 500 rows are plotted: `.limit(rows)` changes that. They take
+`filter`, `filtered`, `polling`, `color`, and `description` like the other charts.
+
+In right-to-left languages, charts mirror: the value axis is on the right, bars, trends, and the
+axis across run from right to left, and radar and polar area charts go anticlockwise.
 
 ## Table widgets
 
