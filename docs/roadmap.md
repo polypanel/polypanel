@@ -70,25 +70,25 @@ belong to the PHP ecosystem, and SPA mode, which Inertia already gives every pan
 [MoonShine](https://getmoonshine.app) is another admin panel for Laravel. These items take what it
 has and Tram, after phase 5, still lacks; some (query tags, list metrics, roles, social login) close
 gaps with Filament's plugins too. They are a GitSynk plan at `.onsynk/gitsynk/plans/phase-6.text`,
-with acceptance criteria for each, and have no GitHub issues yet.
+with acceptance criteria for each, and each is a GitHub issue.
 
-| # | Item | Scope | Size | Priority |
-| --- | --- | --- | --- | --- |
-| 34 | Query tags | Quick filter tabs above a list, with icons, counts, a default tag, the active one in the URL, and a dropdown when there are many | M | High |
-| 35 | List metrics and partial refresh | Widgets above and below a resource's list that follow its filters, refreshed with the rows after an action | M | Medium |
-| 36 | Card view | Records as cards with a title, subtitle, thumbnail, overlay, and actions, switchable with the table | M | Medium |
-| 37 | Bulk edit | A built-in bulk action that changes chosen fields on every selected record, checking each record's policy | S | Medium |
-| 38 | Settings pages | Pages whose form is saved to a settings table, read in code with `tram::settings::get` | M | Medium |
-| 39 | Richer field conditions | Comparison operators, several conditions together, dates, and conditions that read a repeater's own row | S | Regular |
-| 40 | Live validation | Fields checked against the server's rules when they lose focus, without saving | S | Regular |
-| 41 | Roles and permissions | Roles, permissions per resource and ability, a Roles resource, and `can_*` defaults that check them | L | High |
-| 42 | Social login | Signing in with GitHub, Google, or any OAuth 2 provider, and linking accounts on the profile | M | Regular |
-| 43 | JSON API | Resources served as a JSON API with personal access tokens and an OpenAPI document | L | Regular |
-| 44 | Any data source | Resources backed by an HTTP API, a file, or a list in memory instead of a table | L | Regular |
-| 45 | Layout and menu blocks | A bottom bar on phones, a second bar for a page's menu, menu dividers, new-tab links, conditions, and color palettes | M | Regular |
-| 46 | UI components | Alert, badge, card, carousel, popover, progress bar, rating, thumbnails, and dropdown for custom and view pages | M | Regular |
-| 47 | More fields, round two | Slug, range, date range, rating, and position fields, with range filters | M | Regular |
-| 48 | Handlers | Any background job as a resource button, with progress and a notification at the end; import and export move onto it | M | Regular |
+| # | Item | Scope | Size | Priority | Issue |
+| --- | --- | --- | --- | --- | --- |
+| 34 | Query tags | Quick filter tabs above a list, with icons, counts, a default tag, the active one in the URL, and a dropdown when there are many | M | High | [#18](https://github.com/tramrs/tramrs/issues/18) |
+| 35 | List metrics and partial refresh | Widgets above and below a resource's list that follow its filters, refreshed with the rows after an action | M | Medium | [#19](https://github.com/tramrs/tramrs/issues/19) |
+| 36 | Card view | Records as cards with a title, subtitle, thumbnail, overlay, and actions, switchable with the table | M | Medium | [#20](https://github.com/tramrs/tramrs/issues/20) |
+| 37 | Bulk edit | A built-in bulk action that changes chosen fields on every selected record, checking each record's policy | S | Medium | [#21](https://github.com/tramrs/tramrs/issues/21) |
+| 38 | Settings pages | Pages whose form is saved to a settings table, read in code with `tram::settings::get` | M | Medium | [#22](https://github.com/tramrs/tramrs/issues/22) |
+| 39 | Richer field conditions | Comparison operators, several conditions together, dates, and conditions that read a repeater's own row | S | Regular | [#23](https://github.com/tramrs/tramrs/issues/23) |
+| 40 | Live validation | Fields checked against the server's rules when they lose focus, without saving | S | Regular | [#24](https://github.com/tramrs/tramrs/issues/24) |
+| 41 | Roles and permissions | Roles, permissions per resource and ability, a Roles resource, and `can_*` defaults that check them | L | High | [#25](https://github.com/tramrs/tramrs/issues/25) |
+| 42 | Social login | Signing in with GitHub, Google, or any OAuth 2 provider, and linking accounts on the profile | M | Regular | [#26](https://github.com/tramrs/tramrs/issues/26) |
+| 43 | JSON API | Resources served as a JSON API with personal access tokens and an OpenAPI document | L | Regular | [#27](https://github.com/tramrs/tramrs/issues/27) |
+| 44 | Any data source | Resources backed by an HTTP API, a file, or a list in memory instead of a table | L | Regular | [#32](https://github.com/tramrs/tramrs/issues/32) |
+| 45 | Layout and menu blocks | A bottom bar on phones, a second bar for a page's menu, menu dividers, new-tab links, conditions, and color palettes | M | Regular | [#28](https://github.com/tramrs/tramrs/issues/28) |
+| 46 | UI components | Alert, badge, card, carousel, popover, progress bar, rating, thumbnails, and dropdown for custom and view pages | M | Regular | [#29](https://github.com/tramrs/tramrs/issues/29) |
+| 47 | More fields, round two | Slug, range, date range, rating, and position fields, with range filters | M | Regular | [#30](https://github.com/tramrs/tramrs/issues/30) |
+| 48 | Handlers | Any background job as a resource button, with progress and a notification at the end; import and export move onto it | M | Regular | [#31](https://github.com/tramrs/tramrs/issues/31) |
 
 Not planned: MoonShine's Blade, Alpine.js, and Livewire integration and its server-driven UI, which
 Inertia and React already cover; its type casts, which serde covers; and its TinyMCE field, as Tram
