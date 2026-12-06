@@ -68,4 +68,17 @@ pub const TRANSLATIONS: &[(&str, &str)] = &[
     ("Quantity", "Quantité"),
     ("Price", "Prix"),
     ("Stock", "Stock"),
+    // Table columns
+    ("Inventory", "Inventaire"),
+    ("Updated", "Mis à jour"),
+    ("Expires", "Expire"),
+    ("Created", "Créé"),
+    (
+        "Featured products show first in the storefront.",
+        "Les produits mis en avant s'affichent en premier dans la boutique.",
+    ),
+    (":value% off the order", ":value % de remise sur la commande"),
+    ("Color", "Couleur"),
+    ("Active", "Actif"),
+    ("Featured", "Mis en avant"),
 ];

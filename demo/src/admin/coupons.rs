@@ -56,6 +56,11 @@ impl Resource for CouponResource {
             .is_some_and(|user| user.email.ends_with("@example.com"))
     }
 
+    /// Only staff change coupons, from the form or the table's checkboxes.
+    fn can_edit(&self, viewer: &Viewer, _record: &Map<String, Value>) -> bool {
+        self.can_create(viewer)
+    }
+
     fn form(&self, form: Form) -> Form {
         form.columns(2).schema([
             TextInput::make("code")
@@ -131,9 +136,19 @@ impl Resource for CouponResource {
         table
             .columns([
                 TextColumn::make("code").searchable().sortable(),
-                TextColumn::make("discount").label("Discount (%)").numeric(0).sortable(),
-                TextColumn::make("expires_on").label("Expires on").date().sortable(),
-                IconColumn::make("is_active").label("Active").boolean(),
+                TextColumn::make("discount")
+                    .label("Discount (%)")
+                    .numeric(0)
+                    .sortable()
+                    .align_end()
+                    .tooltip(":value% off the order"),
+                TextColumn::make("expires_on")
+                    .label("Expires")
+                    .date()
+                    .since()
+                    .sortable(),
+                CheckboxColumn::make("is_active").label("Active").align_center(),
+                TextColumn::make("created_at").label("Created").since().toggleable(),
             ])
             .filters([TernaryFilter::make("is_active").label("Active")])
             .default_sort("code", false)

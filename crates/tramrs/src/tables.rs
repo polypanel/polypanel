@@ -42,6 +42,10 @@ pub enum ColumnFormat {
     },
     /// A switch that saves the row's value when clicked.
     Toggle,
+    /// A checkbox that saves the row's value when clicked.
+    Checkbox,
+    /// A swatch of the color the column holds, such as `#f59e0b`, and its code.
+    Color,
     /// A select that saves the row's value when changed.
     Select {
         options: Vec<SelectOption>,
@@ -152,6 +156,28 @@ pub struct Column {
     /// Where an editable select's options come from, instead of a fixed list.
     #[serde(skip)]
     relationship: Option<OptionsSource>,
+    /// Text shown when the pointer rests on a cell.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tooltip: Option<String>,
+    /// Where the cells and heading sit across the column.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    alignment: Option<Alignment>,
+    /// A date shown as the time since it, such as "3 hours ago", in the panel's language.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    since: bool,
+    /// The heading over this column and the next ones with the same group.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) group: Option<String>,
+}
+
+/// Where a column's cells and heading sit: at the start (the default), the center, or the end,
+/// which follow the reading direction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Alignment {
+    Start,
+    Center,
+    End,
 }
 
 impl Column {
@@ -169,16 +195,71 @@ impl Column {
             summaries: Vec::new(),
             rules: Vec::new(),
             relationship: None,
+            tooltip: None,
+            alignment: None,
+            since: false,
+            group: None,
         }
     }
 
     /// Whether the column saves values typed or picked in the table: a [`ToggleColumn`],
-    /// [`SelectColumn`], or [`TextInputColumn`].
+    /// [`CheckboxColumn`], [`SelectColumn`], or [`TextInputColumn`].
     pub fn is_editable(&self) -> bool {
         matches!(
             self.format,
-            ColumnFormat::Toggle | ColumnFormat::Select { .. } | ColumnFormat::TextInput { .. }
+            ColumnFormat::Toggle
+                | ColumnFormat::Checkbox
+                | ColumnFormat::Select { .. }
+                | ColumnFormat::TextInput { .. }
         )
+    }
+
+    /// Text shown when the pointer rests on a cell, such as what an icon means. `:value` is the
+    /// cell's value.
+    #[must_use]
+    pub fn tooltip(mut self, text: impl Into<String>) -> Self {
+        self.tooltip = Some(text.into());
+        self
+    }
+
+    /// Where the column's cells and heading sit across it, as `.alignment(Alignment::End)` for
+    /// amounts.
+    #[must_use]
+    pub fn alignment(mut self, alignment: Alignment) -> Self {
+        self.alignment = Some(alignment);
+        self
+    }
+
+    /// Center the column's cells and heading.
+    #[must_use]
+    pub fn align_center(self) -> Self {
+        self.alignment(Alignment::Center)
+    }
+
+    /// Put the column's cells and heading at the end of the column: the right, or the left in
+    /// right-to-left languages.
+    #[must_use]
+    pub fn align_end(self) -> Self {
+        self.alignment(Alignment::End)
+    }
+
+    /// Show a date or time as the time since it, such as "3 hours ago" or "in 2 days", in the
+    /// panel's language; the full date shows when the pointer rests on it.
+    #[must_use]
+    pub fn since(mut self) -> Self {
+        self.since = true;
+        if !matches!(self.format, ColumnFormat::Date | ColumnFormat::DateTime) {
+            self.format = ColumnFormat::DateTime;
+        }
+        self
+    }
+
+    /// Put the column under a heading shared with the columns next to it that have the same
+    /// group, as `.group("Pricing")` on the price and stock columns.
+    #[must_use]
+    pub fn group(mut self, label: impl Into<String>) -> Self {
+        self.group = Some(label.into());
+        self
     }
 
     pub(crate) fn format(&self) -> &ColumnFormat {
@@ -387,7 +468,10 @@ impl Column {
     }
 
     pub(crate) fn is_boolean(&self) -> bool {
-        matches!(self.format, ColumnFormat::Boolean | ColumnFormat::Toggle)
+        matches!(
+            self.format,
+            ColumnFormat::Boolean | ColumnFormat::Toggle | ColumnFormat::Checkbox
+        )
     }
 
     pub(crate) fn resolved_label(&self) -> String {
@@ -444,6 +528,24 @@ pub struct ToggleColumn;
 impl ToggleColumn {
     pub fn make(name: impl Into<String>) -> Column {
         Column::new(name, ColumnFormat::Toggle)
+    }
+}
+
+/// A checkbox that saves `true` or `false` to the row when clicked: `CheckboxColumn::make("is_active")`.
+pub struct CheckboxColumn;
+
+impl CheckboxColumn {
+    pub fn make(name: impl Into<String>) -> Column {
+        Column::new(name, ColumnFormat::Checkbox)
+    }
+}
+
+/// A swatch of the color a column holds, such as `#f59e0b`, beside its code: `ColorColumn::make("color")`.
+pub struct ColorColumn;
+
+impl ColorColumn {
+    pub fn make(name: impl Into<String>) -> Column {
+        Column::new(name, ColumnFormat::Color)
     }
 }
 

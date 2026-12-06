@@ -369,21 +369,33 @@ impl Resource for ProductResource {
                 TextColumn::make("price")
                     .money("USD")
                     .sortable()
+                    .align_end()
+                    .group("Inventory")
                     .summarize(Summary::average()),
                 TextInputColumn::make("stock")
                     .input_type("number")
                     .rules([Rule::required(), Rule::min_value(0)])
                     .sortable()
+                    .group("Inventory")
                     .summarize(Summary::sum().label("Total")),
                 StarRating::column("rating").sortable().toggleable(),
+                ColorColumn::make("color").toggleable(),
                 SelectColumn::make("status")
                     .options(STATUSES)
                     .rules([Rule::required()])
                     .sortable(),
-                ToggleColumn::make("is_featured").label("Featured"),
+                ToggleColumn::make("is_featured")
+                    .label("Featured")
+                    .align_center()
+                    .tooltip("Featured products show first in the storefront."),
                 TextColumn::make("published_at")
                     .label("Published")
                     .date()
+                    .sortable()
+                    .toggleable(),
+                TextColumn::make("updated_at")
+                    .label("Updated")
+                    .since()
                     .sortable()
                     .toggleable(),
             ])

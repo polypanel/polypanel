@@ -86,8 +86,9 @@ pub mod prelude {
     pub use crate::resource::{BadgeFuture, Resource};
     pub use crate::structure::{Cluster, ParentResource, RecordPage, RelationGroup};
     pub use crate::tables::{
-        Column, CustomColumn, DateFilter, Filter, FilterData, Group, IconColumn, ImageColumn, SelectColumn,
-        SelectFilter, Summary, Table, TernaryFilter, TextColumn, TextInputColumn, ToggleColumn,
+        Alignment, CheckboxColumn, ColorColumn, Column, CustomColumn, DateFilter, Filter, FilterData, Group,
+        IconColumn, ImageColumn, SelectColumn, SelectFilter, Summary, Table, TernaryFilter, TextColumn,
+        TextInputColumn, ToggleColumn,
     };
     pub use crate::tenancy::{Tenancy, Tenant};
     pub use crate::widgets::{Chart, ChartType, CustomWidget, Stat, TableWidget, Widget, WidgetContext};

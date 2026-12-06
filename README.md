@@ -209,7 +209,7 @@ you pass `--force`. Without the service provider, add the commands with
   its form, with option labels in place of stored values.
 - **Tables**: searchable and sortable columns (against an allowlist), text, badge, boolean, date,
   money and number formats, descriptions under a value, toggleable columns, editable columns
-  (`ToggleColumn`, `SelectColumn`, `TextInputColumn`, with rules and the edit policy), select and ternary
+  (`ToggleColumn`, `CheckboxColumn`, `SelectColumn`, `TextInputColumn`, with rules and the edit policy), select and ternary
   filters, date range filters and filters with forms of their own (`Filter::make("price").form([..])`)
   shown as removable chips, row groups (`Group::make("status")`, by day, collapsible), rows that open
   their record, empty states with actions, state kept between visits (`.persist_state()`),

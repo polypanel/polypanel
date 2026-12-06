@@ -265,4 +265,14 @@ pub const TRANSLATIONS: &[(&str, &str)] = &[
     ("Bundled items", "العناصر المجمّعة"),
     ("Add item", "إضافة عنصر"),
     ("Item", "العنصر"),
+    // Table columns
+    ("Inventory", "المخزون"),
+    ("Updated", "آخر تحديث"),
+    ("Expires", "ينتهي"),
+    ("Created", "أُنشئ"),
+    (
+        "Featured products show first in the storefront.",
+        "المنتجات المميزة تظهر أولًا في واجهة المتجر.",
+    ),
+    (":value% off the order", "خصم :value% من الطلب"),
 ];

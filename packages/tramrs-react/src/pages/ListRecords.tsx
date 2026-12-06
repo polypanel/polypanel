@@ -5,7 +5,7 @@ import { ActionButton, ActionList } from '../components/actions';
 import { Button, ButtonAnchor, ButtonLink } from '../components/Button';
 import { EditableCell, isEditable } from '../components/EditableCell';
 import { countActive, FilterIndicators, FilterPanel } from '../components/filters';
-import { CellValue, get, pageLabel } from '../components/format';
+import { alignment, CellValue, cellTooltip, columnGroups, get, pageLabel } from '../components/format';
 import { Icon } from '../components/Icon';
 import { ImportButton } from '../components/importer';
 import { Emphasis, useLanguage, useT } from '../components/i18n';
@@ -442,6 +442,21 @@ export default function ListRecords({ panel, resource, table, records, summaries
                 <div className="overflow-x-auto">
                     <table className="min-w-full divide-y divide-gray-200 text-sm">
                         <thead className="bg-gray-50">
+                            {columns.some((column) => column.group) && (
+                                <tr className="border-b border-gray-200">
+                                    {(reordering || selectable) && <td colSpan={(reordering ? 1 : 0) + (selectable ? 1 : 0)} />}
+                                    {columnGroups(columns).map((run, index) =>
+                                        run.label ? (
+                                            <th key={index} colSpan={run.span} scope="colgroup" className="border-x border-gray-200 px-4 pt-3 pb-2 text-center text-xs font-semibold tracking-wide text-gray-600 uppercase first:border-s-0">
+                                                {t(run.label)}
+                                            </th>
+                                        ) : (
+                                            <td key={index} colSpan={run.span} />
+                                        ),
+                                    )}
+                                    <td className="sticky end-0 bg-gray-50" />
+                                </tr>
+                            )}
                             <tr>
                                 {reordering && (
                                     <th className="w-10 px-4 py-3">
@@ -460,7 +475,7 @@ export default function ListRecords({ panel, resource, table, records, summaries
                                     </th>
                                 )}
                                 {columns.map((column) => (
-                                    <th key={column.name} scope="col" className="px-4 py-3 text-start font-semibold whitespace-nowrap text-gray-950">
+                                    <th key={column.name} scope="col" className={`px-4 py-3 font-semibold whitespace-nowrap text-gray-950 ${alignment(column).text}`}>
                                         {column.sortable ? (
                                             <button type="button" onClick={() => sortBy(column.name)} className="group inline-flex items-center gap-1">
                                                 {t(column.label)}
@@ -578,8 +593,8 @@ export default function ListRecords({ panel, resource, table, records, summaries
                                             </td>
                                         )}
                                         {columns.map((column) => (
-                                            <td key={column.name} className="px-4 py-3 whitespace-nowrap text-gray-700">
-                                                <div className="text-gray-950">
+                                            <td key={column.name} title={cellTooltip(column, get(record, column.name), t)} className={`px-4 py-3 whitespace-nowrap text-gray-700 ${alignment(column).text}`}>
+                                                <div className={`text-gray-950 ${alignment(column).flex}`}>
                                                     {isEditable(column) && can.edit && !column.name.includes('.') ? (
                                                         <EditableCell
                                                             column={column}

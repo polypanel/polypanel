@@ -42,7 +42,7 @@ pub async fn update(
 
     // Turn the value into the column's type before its rules run.
     let value = match column.format() {
-        ColumnFormat::Toggle => match given {
+        ColumnFormat::Toggle | ColumnFormat::Checkbox => match given {
             Value::Bool(flag) => Value::Bool(flag),
             _ => return Err(invalid("Choose on or off.")),
         },

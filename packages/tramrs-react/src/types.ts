@@ -134,6 +134,10 @@ export type ColumnFormat =
     | { type: 'custom'; component: string }
     /** A switch that saves the row's value when clicked. */
     | { type: 'toggle' }
+    /** A checkbox that saves the row's value when clicked. */
+    | { type: 'checkbox' }
+    /** A swatch of the color the column holds, and its code. */
+    | { type: 'color' }
     /** A select that saves the row's value when changed. */
     | { type: 'select'; options: SelectOption[] }
     /** An input that saves the row's value on blur or Enter. */
@@ -150,6 +154,13 @@ export type Column = {
     description?: string;
     /** Settings for a custom column's component. */
     props?: Record<string, unknown>;
+    /** Shown when the pointer rests on a cell; `:value` is the cell's value. */
+    tooltip?: string;
+    alignment?: 'start' | 'center' | 'end';
+    /** A date shown as the time since it, such as "3 hours ago". */
+    since?: boolean;
+    /** The heading shared with the next columns of the same group. */
+    group?: string;
 };
 
 /** `parent`: for a select that depends on another field, the value that field must have. */

@@ -40,6 +40,8 @@ The first release, 0.1.0. Nothing has been published to crates.io or npm yet.
   and a key, and table selects that pick rows from a searchable, paginated modal table.
 - Field hints, prefix and suffix icons, read-only fields that are never saved, autofocus,
   autocomplete, and input masks checked on the server.
+- Color and checkbox columns, column groups under a shared heading, cell tooltips, column
+  alignment, and dates shown as relative times in the panel's language.
 - Tables with search, sorting, filters (including filters with their own forms and filter chips),
   grouping, summaries, editable columns, clickable rows, empty states, saved state, reordering,
   CSV export (queued for large tables), and CSV import with column mapping in a queued job.

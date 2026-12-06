@@ -6,7 +6,7 @@ import { Button } from './Button';
 import { Combobox } from './combobox';
 import { countActive, FilterPanel } from './filters';
 import { shows, withDependentsCleared, withOptionsFor } from './conditions';
-import { CellValue, get, pageLabel } from './format';
+import { alignment, CellValue, cellTooltip, get, pageLabel } from './format';
 import { FieldInput } from './fields';
 import { Emphasis, useLanguage, useT } from './i18n';
 import { Icon } from './Icon';
@@ -309,7 +309,7 @@ export function RelationManager({ manager, readOnly }: { manager: RelationManage
                                 </th>
                             )}
                             {table.columns.map((column) => (
-                                <th key={column.name} scope="col" className="px-4 py-3 text-start font-semibold whitespace-nowrap text-gray-950">
+                                <th key={column.name} scope="col" className={`px-4 py-3 font-semibold whitespace-nowrap text-gray-950 ${alignment(column).text}`}>
                                     {column.sortable ? (
                                         <button type="button" onClick={() => sortBy(column.name)} className="group inline-flex items-center gap-1">
                                             {t(column.label)}
@@ -358,8 +358,8 @@ export function RelationManager({ manager, readOnly }: { manager: RelationManage
                                         </td>
                                     )}
                                     {table.columns.map((column) => (
-                                        <td key={column.name} className="px-4 py-3 whitespace-nowrap text-gray-700">
-                                            <div className="text-gray-950">
+                                        <td key={column.name} title={cellTooltip(column, get(record, column.name), t)} className={`px-4 py-3 whitespace-nowrap text-gray-700 ${alignment(column).text}`}>
+                                            <div className={`text-gray-950 ${alignment(column).flex}`}>
                                                 <CellValue column={column} value={get(record, column.name)} record={record} />
                                             </div>
                                             {column.description && <div className="text-xs text-gray-500">{String(get(record, column.description) ?? '')}</div>}

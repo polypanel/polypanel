@@ -26,7 +26,8 @@ fn table(&self, table: Table) -> Table {
 
 ## Columns
 
-`TextColumn` shows a value; `IconColumn::make(..).boolean()` shows a check or a cross.
+`TextColumn` shows a value; `IconColumn::make(..).boolean()` shows a check or a cross;
+`ColorColumn` shows a swatch of the color a column holds, such as `#f59e0b`, beside its code.
 `ImageColumn` shows the image a [file upload](forms.md#file-uploads) stored, or the first few of a
 list. Dotted names read a [relationship](resources.md#relationships).
 
@@ -51,13 +52,29 @@ height. CSV exports leave image columns out.
 | `money("USD")` | Currency |
 | `numeric(decimals)` | A number |
 | `date()`, `date_time()` | A formatted date |
+| `since()` | A date or time as the time since it, "3 hours ago" or "in 2 days", in the panel's language; the full date shows on hover |
+| `tooltip(text)` | Text shown when the pointer rests on a cell; `:value` is the cell's value |
+| `alignment(Alignment::Center)`, `align_center()`, `align_end()` | Where the cells and heading sit; the end follows the reading direction |
+| `group(label)` | A heading shared with the next columns of the same group |
+
+### Column groups
+
+Neighbouring columns with the same `group` sit under one heading, over their own:
+
+```rust
+TextColumn::make("price").money("USD").align_end().group("Inventory"),
+TextInputColumn::make("stock").input_type("number").group("Inventory"),
+```
+
+Relative times use the browser's `Intl.RelativeTimeFormat` in the panel's language, so they need
+no translations of your own. Times stored without a zone are read as UTC.
 
 Searching and sorting only ever use the columns you marked, so URLs can't sort or search by other
 columns.
 
 ### Editable columns
 
-Three columns change the row right in the table, without opening the edit page:
+Four columns change the row right in the table, without opening the edit page:
 
 ```rust
 use laravel::validation::Rule;
@@ -74,7 +91,8 @@ table.columns([
 ])
 ```
 
-- `ToggleColumn` is a switch that saves `true` or `false` when clicked.
+- `ToggleColumn` is a switch that saves `true` or `false` when clicked; `CheckboxColumn` does the
+  same with a checkbox.
 - `SelectColumn` saves the option picked. It only takes one of its `options`, or a key of the
   `relationship` table. Choosing "—" saves `null`, unless the rules require a value.
 - `TextInputColumn` saves what's typed when the input loses focus or Enter is pressed; Escape

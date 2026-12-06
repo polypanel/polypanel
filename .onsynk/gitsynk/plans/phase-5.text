@@ -152,14 +152,14 @@
 - **Description**: Tables lack ColorColumn and CheckboxColumn, columns can't be grouped under one heading, and columns can't take a tooltip, an alignment, or show relative times like "3 hours ago".
 - **Proposed Solution**: Add the two columns (CheckboxColumn saves like ToggleColumn), `ColumnGroup`, and `tooltip`, `alignment`, and `since` on columns.
 - **Acceptance Criteria**:
-  - [ ] CheckboxColumn saves with authorization
-  - [ ] Column groups render a grouped header
-  - [ ] Relative times are translated
-  - [ ] HTTP tests in `demo/tests/` cover the new behavior
-  - [ ] Browser check passes in English and in right-to-left Arabic, with no console errors
-  - [ ] The demo uses the feature
-  - [ ] Docs updated, plus Arabic strings in `crates/tramrs/src/i18n.rs` (French and Spanish too)
-  - [ ] CI passes: fmt, clippy, tests, types:check, build
+  - [x] CheckboxColumn saves with authorization
+  - [x] Column groups render a grouped header
+  - [x] Relative times are translated
+  - [x] HTTP tests in `demo/tests/` cover the new behavior
+  - [x] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [x] The demo uses the feature
+  - [x] Docs updated, plus Arabic strings in `crates/tramrs/src/i18n.rs` (French and Spanish too)
+  - [x] CI passes: fmt, clippy, tests, types:check, build
 
 ---
 

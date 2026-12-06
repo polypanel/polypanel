@@ -91,6 +91,17 @@ export function EditableCell({ column, value: initial, url, label }: Props) {
                 <span className={`inline-block size-5 rounded-full bg-white shadow ring-0 transition ${on ? 'translate-x-5 rtl:-translate-x-5' : 'translate-x-0'}`} />
             </button>
         );
+    } else if (format.type === 'checkbox') {
+        control = (
+            <input
+                type="checkbox"
+                aria-label={label}
+                checked={Boolean(value)}
+                disabled={status.state === 'saving'}
+                onChange={(event) => submit(event.target.checked)}
+                className="size-4 cursor-pointer rounded border-gray-300 accent-(--tram-primary-600) focus:ring-(--tram-primary-600) disabled:opacity-60"
+            />
+        );
     } else if (format.type === 'select') {
         control = (
             <select
@@ -156,5 +167,5 @@ export function EditableCell({ column, value: initial, url, label }: Props) {
 
 /** Whether a column is edited in the table. */
 export function isEditable(column: Column): boolean {
-    return column.format.type === 'toggle' || column.format.type === 'select' || column.format.type === 'text_input';
+    return column.format.type === 'toggle' || column.format.type === 'checkbox' || column.format.type === 'select' || column.format.type === 'text_input';
 }
