@@ -1,7 +1,7 @@
 //! A theme as a plugin: the workspace panel's teal color, the Cairo font (which has Arabic
 //! letters), rounder cards, and a stylesheet of its own, `public/css/workspace.css`.
 
-use tram::prelude::*;
+use polypanel::prelude::*;
 
 pub struct WorkspaceThemePlugin;
 

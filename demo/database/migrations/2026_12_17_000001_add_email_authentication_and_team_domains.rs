@@ -1,7 +1,7 @@
 use laravel::db::AnyTransaction;
 
 pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
-    // Codes by email, as `tram:mfa-table` adds now.
+    // Codes by email, as `polypanel:mfa-table` adds now.
     tx.schema()
         .alter("users", |table| {
             table.boolean("has_email_authentication").default(false);

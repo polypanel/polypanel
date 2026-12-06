@@ -2,7 +2,7 @@ use laravel::db::{self, seeder, values};
 use laravel::model::create;
 use laravel::time::{Dates, ToSpan};
 
-use tram::notifications::{Notification, NotificationAction};
+use polypanel::notifications::{Notification, NotificationAction};
 
 use crate::models::User;
 

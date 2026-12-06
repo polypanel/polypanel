@@ -1,4 +1,4 @@
-import { type CustomColumnProps, type CustomEntryProps, type CustomFieldProps, type CustomWidgetProps, definePlugin, fetchJson, type HookComponentProps, useT } from '@tramrs/react';
+import { type CustomColumnProps, type CustomEntryProps, type CustomFieldProps, type CustomWidgetProps, definePlugin, fetchJson, type HookComponentProps, useT } from '@polypanel/react';
 import { useEffect, useState } from 'react';
 
 /** The browser half of the demo's `StoreToolsPlugin`: the components its Rust half names. */
@@ -60,7 +60,7 @@ function StarRatingField({ value, onChange, props, id, labelId, describedBy, dis
                         disabled={disabled}
                         onMouseEnter={() => setHovered(stars)}
                         onClick={() => onChange(current === stars ? null : stars)}
-                        className="rounded p-0.5 focus-visible:outline-2 focus-visible:outline-(--tram-primary-600)"
+                        className="rounded p-0.5 focus-visible:outline-2 focus-visible:outline-(--polypanel-primary-600)"
                     >
                         <Star filled={stars <= shown} className="size-6" />
                     </button>
@@ -119,7 +119,7 @@ function Announcement({ props }: HookComponentProps) {
     const [open, setOpen] = useState(true);
     if (!open || typeof props.message !== 'string') return null;
     return (
-        <div className="flex items-center gap-3 rounded-xl bg-(--tram-primary-50) px-4 py-3 text-sm text-(--tram-primary-700) ring-1 ring-(--tram-primary-600)/20">
+        <div className="flex items-center gap-3 rounded-xl bg-(--polypanel-primary-50) px-4 py-3 text-sm text-(--polypanel-primary-700) ring-1 ring-(--polypanel-primary-600)/20">
             <p className="flex-1">{t(props.message)}</p>
             <button type="button" onClick={() => setOpen(false)} className="font-medium hover:underline">
                 {t('Dismiss')}

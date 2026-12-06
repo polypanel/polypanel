@@ -1,9 +1,9 @@
-//! The demo's resources, tested with Tram's own helpers, `tram::testing`.
+//! The demo's resources, tested with PolyPanel's own helpers, `polypanel::testing`.
 
 use app::models::User;
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use tram::testing::ResourceTest;
+use polypanel::testing::ResourceTest;
 
 async fn staff() -> User {
     create!(User::factory() { email: "admin@example.com" }).await.unwrap()
@@ -12,7 +12,7 @@ async fn staff() -> User {
 async fn sku_key(sku: &str) -> serde_json::Value {
     laravel::db::table("products")
         .filter(laravel::db::col("sku").eq(sku))
-        .first::<tram::record::Record>()
+        .first::<polypanel::record::Record>()
         .await
         .unwrap()
         .unwrap()

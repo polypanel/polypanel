@@ -4,7 +4,7 @@
 use app::models::User;
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use tram::testing::ResourceTest;
+use polypanel::testing::ResourceTest;
 
 async fn admin() -> User {
     create!(User::factory() { email: "admin@example.com" }).await.unwrap()
@@ -82,7 +82,7 @@ async fn read_only_fields_are_never_saved(app: Application) {
 
     let mat = laravel::db::table("products")
         .filter(laravel::db::col("sku").eq("DM-001"))
-        .first::<tram::record::Record>()
+        .first::<polypanel::record::Record>()
         .await
         .unwrap()
         .unwrap()
@@ -105,7 +105,7 @@ async fn read_only_fields_are_never_saved(app: Application) {
     // The edit page shows the stored value.
     let stored = laravel::db::table("products")
         .filter(laravel::db::col("sku").eq("DM-001"))
-        .first::<tram::record::Record>()
+        .first::<polypanel::record::Record>()
         .await
         .unwrap()
         .unwrap()
@@ -166,7 +166,7 @@ async fn table_repeaters_save_and_validate_each_row(app: Application) {
         .assert_saved();
     let mat = laravel::db::table("products")
         .filter(laravel::db::col("sku").eq("DM-001"))
-        .first::<tram::record::Record>()
+        .first::<polypanel::record::Record>()
         .await
         .unwrap()
         .unwrap()

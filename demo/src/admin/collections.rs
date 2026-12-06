@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use laravel::validation::Rule;
-use tram::prelude::*;
+use polypanel::prelude::*;
 
 use crate::admin::categories::ProductsRelationManager;
 

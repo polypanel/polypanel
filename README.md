@@ -1,9 +1,13 @@
-# Tram
+# PolyPanel
 
 Filament-style admin panels for [Laravel for Rust](https://github.com/laravel/rust).
 
+PolyPanel's pages are rendered by one React package that only reads JSON sent through Inertia, so
+the same panels can be served by more than one backend. Rust comes first; Go and PHP backends and a
+Vue package are on the [roadmap](docs/roadmap.md#phase-7-more-languages).
+
 Declare a resource's **form** and **table** in Rust with a fluent API you already know from
-[Filament](https://filamentphp.com). Tram serves the list, create, and edit pages through
+[Filament](https://filamentphp.com). PolyPanel serves the list, create, and edit pages through
 [Inertia](https://inertiajs.com) and renders them with a set of React + Tailwind components.
 
 ![List page](docs/screenshots/list.png)
@@ -28,9 +32,9 @@ Read the [guides](docs/README.md): [getting started](docs/getting-started.md),
 ## Why not Filament itself?
 
 Filament is built on Livewire and Blade, which run on PHP. Laravel for Rust has neither: its UI
-layer is Inertia. Tram keeps Filament's developer experience and moves the rendering to React.
+layer is Inertia. PolyPanel keeps Filament's developer experience and moves the rendering to React.
 
-| | Filament (PHP) | Tram (Rust) |
+| | Filament (PHP) | PolyPanel (Rust) |
 | --- | --- | --- |
 | Resource definition | PHP classes | Rust `impl Resource` |
 | Rendering | Livewire + Blade | Inertia + React |
@@ -40,7 +44,7 @@ layer is Inertia. Tram keeps Filament's developer experience and moves the rende
 ## Example
 
 ```rust
-use tram::prelude::*;
+use polypanel::prelude::*;
 
 pub struct ProductResource;
 
@@ -84,10 +88,10 @@ impl Resource for ProductResource {
 Register a panel in `src/app.rs`:
 
 ```rust
-use tram::prelude::*;
+use polypanel::prelude::*;
 
 Application::configure().with_providers(|providers| {
-    providers.add(TramServiceProvider::new(
+    providers.add(PolyPanelServiceProvider::new(
         Panel::make()
             .path("/admin")
             .brand_name("Acme")
@@ -106,34 +110,34 @@ Application::configure().with_providers(|providers| {
 
     ```toml
     [dependencies]
-    tramrs = { git = "https://github.com/tramrs/tramrs" }
+    polypanel = { git = "https://github.com/polypanel/polypanel" }
     ```
 
-2. Add the React package to your frontend with `npm install github:tramrs/react` (a read-only
-   copy of `packages/tramrs-react`), and let Tailwind scan it in `resources/css/app.css`:
+2. Add the React package to your frontend with `npm install github:polypanel/react` (a read-only
+   copy of `packages/polypanel-react`), and let Tailwind scan it in `resources/css/app.css`:
 
     ```css
-    @source '../../node_modules/@tramrs/react/src';
+    @source '../../node_modules/@polypanel/react/src';
     ```
 
-3. Serve a panel from a service provider. `TramServiceProvider` also adds Tram's console commands:
+3. Serve a panel from a service provider. `PolyPanelServiceProvider` also adds PolyPanel's console commands:
 
     ```rust
-    providers.add(TramServiceProvider::new(Panel::make().build()));
+    providers.add(PolyPanelServiceProvider::new(Panel::make().build()));
     ```
 
-4. Run `tram:install`. It writes the one-line page files Inertia (and Vite) need to find the
+4. Run `polypanel:install`. It writes the one-line page files Inertia (and Vite) need to find the
    panel's pages, the way you would publish a package's views in Laravel, and a panel in
    `src/admin/mod.rs`:
 
     ```shell
-    cargo run -- tram:install
+    cargo run -- polypanel:install
     ```
 
     ```tsx
-    // resources/js/pages/Tram/ListRecords.tsx (and Dashboard, CreateRecord, EditRecord, ViewRecord,
+    // resources/js/pages/PolyPanel/ListRecords.tsx (and Dashboard, CreateRecord, EditRecord, ViewRecord,
     // Login, Register, RequestPasswordReset, ResetPassword, EmailVerificationPrompt, EditProfile)
-    export { default } from '@tramrs/react/pages/ListRecords';
+    export { default } from '@polypanel/react/pages/ListRecords';
     ```
 
     Then add `pub mod admin;` to `src/lib.rs` and serve `crate::admin::panel()` instead.
@@ -141,15 +145,15 @@ Application::configure().with_providers(|providers| {
 ## Generators
 
 ```shell
-cargo run -- make:tram-resource Product              # src/admin/products.rs, for the products table
-cargo run -- make:tram-resource Product --generate   # build the form and table from the columns
-cargo run -- make:tram-resource Person --table people
-cargo run -- make:tram-page SalesOverview            # a custom page and its React component
-cargo run -- make:tram-plugin Blog                   # a plugin's Rust and React halves
-cargo run -- tram:notifications-table               # the migration for database notifications
-cargo run -- tram:imports-table                     # the migration for CSV imports
-cargo run -- tram:exports-table                     # the migration for queued exports
-cargo run -- tram:mfa-table                         # the users table's columns for multi-factor authentication
+cargo run -- make:polypanel-resource Product              # src/admin/products.rs, for the products table
+cargo run -- make:polypanel-resource Product --generate   # build the form and table from the columns
+cargo run -- make:polypanel-resource Person --table people
+cargo run -- make:polypanel-page SalesOverview            # a custom page and its React component
+cargo run -- make:polypanel-plugin Blog                   # a plugin's Rust and React halves
+cargo run -- polypanel:notifications-table               # the migration for database notifications
+cargo run -- polypanel:imports-table                     # the migration for CSV imports
+cargo run -- polypanel:exports-table                     # the migration for queued exports
+cargo run -- polypanel:mfa-table                         # the users table's columns for multi-factor authentication
 ```
 
 Each command registers what it writes in `src/admin/mod.rs`: the `mod` line and a `.resource(..)`
@@ -158,7 +162,7 @@ migration first. It picks a field and a column from each column's type: toggles 
 numeric inputs, date pickers, text areas for long text, and a relationship select and
 `category.name` column for a `category_id` foreign key. Generators never overwrite a file unless
 you pass `--force`. Without the service provider, add the commands with
-`.with_commands(|commands, _| tram::commands::register(commands))`.
+`.with_commands(|commands, _| polypanel::commands::register(commands))`.
 
 ## Features
 
@@ -252,7 +256,7 @@ you pass `--force`. Without the service provider, add the commands with
   authenticator app, with recovery codes, after the password, or `.email_authentication()` for
   codes sent by email.
 - **Several panels**: serve an admin panel and, say, a support panel from one application with
-  `TramServiceProvider::new(admin).panel(support)`, each with its own id, path, resources, and
+  `PolyPanelServiceProvider::new(admin).panel(support)`, each with its own id, path, resources, and
   colors. `.can_access(|viewer| ..)` keeps a panel to the users it's for, and handlers find their
   panel with the `CurrentPanel` argument.
 - **Multi-tenancy**: `.tenant(Tenancy::make("teams"))` puts the team's slug in every URL
@@ -280,8 +284,8 @@ you pass `--force`. Without the service provider, add the commands with
   and `after_restore` run async code with the record.
 - **Plugins**: a `Plugin` adds its resources, pages, widgets, translations, render hooks, routes,
   migrations, and theme (font, colors, stylesheets) with `Panel::make().plugin(..)`;
-  `make:tram-plugin Blog` writes one.
-- **Testing helpers**: `tram::testing::ResourceTest` opens a resource's list, searches, filters,
+  `make:polypanel-plugin Blog` writes one.
+- **Testing helpers**: `polypanel::testing::ResourceTest` opens a resource's list, searches, filters,
   and sorts it, fills its forms, and runs its actions, with assertions such as `assert_can_see`
   and `assert_errors`. See [docs/testing.md](docs/testing.md). `CustomField`, `CustomColumn`, and `CustomEntry` render React
   components a plugin registers with `registerPlugin`, and render hooks place components in the
@@ -321,23 +325,23 @@ you pass `--force`. Without the service provider, add the commands with
 - **Imports**: `table.importer(Importer::make().columns([..]))` adds an Import button. The user
   uploads a CSV file and matches its columns, with guesses and an example file. A queued job
   casts, validates, and saves each row (creating or updating, by `.update_existing("sku")`), and
-  reports the result in the bell with a CSV of the rows that failed. `tram:imports-table` writes
+  reports the result in the bell with a CSV of the rows that failed. `polypanel:imports-table` writes
   the tables' migration.
 - **Notifications**: success toasts through Inertia flash data, and database notifications under
   a bell in the top bar (`.database_notifications()`): an unread count that polls for new ones,
   or `.broadcast_notifications()` to push them over a server-sent event stream as they are saved,
   read and unread state, and links or buttons in each notification. Send one with
   `Notification::make().title("..").success().send_to(user.id)`, or from a Laravel
-  `#[notification]` through the `Database` channel. `tram:notifications-table` writes the
+  `#[notification]` through the `Database` channel. `polypanel:notifications-table` writes the
   table's migration.
 
 ## Theme and dark mode
 
-Import Tram's theme after Tailwind in your CSS entry:
+Import PolyPanel's theme after Tailwind in your CSS entry:
 
 ```css
 @import 'tailwindcss';
-@import '@tramrs/react/theme.css';
+@import '@polypanel/react/theme.css';
 ```
 
 The top bar's theme menu switches between light, dark, and the system setting, and remembers the
@@ -347,7 +351,7 @@ choice in the browser. To avoid a flash of the light theme, add this to your HTM
 ```html
 <script>
     (function () {
-        var theme = localStorage.getItem('tram.theme');
+        var theme = localStorage.getItem('polypanel.theme');
         if (theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) {
             document.documentElement.classList.add('dark');
         }
@@ -357,7 +361,7 @@ choice in the browser. To avoid a flash of the light theme, add this to your HTM
 
 ## Localization and right-to-left layouts
 
-Tram ships English, Arabic, French, and Spanish. Pick the panel's default language and the ones users can switch to,
+PolyPanel ships English, Arabic, French, and Spanish. Pick the panel's default language and the ones users can switch to,
 and add translations for your own labels:
 
 ```rust
@@ -368,12 +372,12 @@ Panel::make()
 ```
 
 With more than one locale the top bar shows a language menu, which stores the choice in the
-session. Tram translates its own interface, plus the resource labels, field labels, columns, and
+session. PolyPanel translates its own interface, plus the resource labels, field labels, columns, and
 navigation groups it finds in a panel's translations. Arabic, Hebrew, Persian and Urdu pages are
-laid out right to left: Tram sets `<html lang dir>`, and every component uses logical
+laid out right to left: PolyPanel sets `<html lang dir>`, and every component uses logical
 (start/end) spacing, so nothing needs mirroring by hand.
 
-In your own pages, `useT()` from `@tramrs/react` translates a string with the panel's translations,
+In your own pages, `useT()` from `@polypanel/react` translates a string with the panel's translations,
 replacing `:name` placeholders:
 
 ```tsx
@@ -384,8 +388,8 @@ t('Showing :count products', { count: 5 });
 ## Repository layout
 
 ```
-crates/tramrs/            The Rust crate: panel, resources, forms, tables, widgets, handlers
-packages/tramrs-react/    The React pages and components
+crates/polypanel/            The Rust crate: panel, resources, forms, tables, widgets, handlers
+packages/polypanel-react/    The React pages and components
 demo/                  A Laravel for Rust app (SQLite) with an admin panel (products, categories,
                        customers), a support panel, and a workspace panel with teams
 ```
@@ -405,7 +409,7 @@ cargo run -- serve   # http://localhost:8000/admin, as test@example.com / passwo
 ## Tests
 
 ```shell
-cargo test --workspace --features tramrs/sqlite
+cargo test --workspace --features polypanel/sqlite
 npm run types:check --workspace demo
 ```
 
@@ -416,24 +420,24 @@ relation managers, plugins, file uploads, relationships, and localization in Ara
 `demo/tests/tenancy.rs` and `demo/tests/tenant_pages.rs` cover multi-tenancy,
 `demo/tests/mfa.rs` and `demo/tests/email_codes.rs` multi-factor authentication,
 `demo/tests/live_notifications.rs` notifications pushed as they are saved, and `demo/tests/plugins.rs` plugin routes, migrations, and themes;
-`demo/tests/resource_testing.rs` uses Tram's testing helpers.
+`demo/tests/resource_testing.rs` uses PolyPanel's testing helpers.
 
 ## Roadmap
 
-[docs/roadmap.md](docs/roadmap.md) records the four phases that brought Tram close to Filament:
+[docs/roadmap.md](docs/roadmap.md) records the four phases that brought PolyPanel close to Filament:
 complete authentication and editable columns, advanced forms and tables, notifications and
 import, and the framework: several panels, multi-tenancy, multi-factor authentication, plugins,
-testing helpers, and publishing. All four are done; phase 5 lists what Tram still lacks next to
+testing helpers, and publishing. All four are done; phase 5 lists what PolyPanel still lacks next to
 Filament, from panel logos and action groups to a query builder filter.
 
 ## Releases
 
-Tram hasn't been published to crates.io or npm yet; until then, install it from GitHub as above.
+PolyPanel hasn't been published to crates.io or npm yet; until then, install it from GitHub as above.
 [CHANGELOG.md](CHANGELOG.md) records what changes in each version, and
 [docs/releasing.md](docs/releasing.md) is the release checklist. The documentation is also built
 into a site with [Astro](https://astro.build/) in `website/`: run
-`npm run dev --workspace tramrs-website`.
+`npm run dev --workspace polypanel-website`.
 
 ## License
 
-Tram is open-source software licensed under the [MIT license](LICENSE.md).
+PolyPanel is open-source software licensed under the [MIT license](LICENSE.md).

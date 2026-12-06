@@ -6,8 +6,8 @@ use app::models::User;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel::time::ToSpan;
+use polypanel::notifications::Notification;
 use serde_json::Value;
-use tram::notifications::Notification;
 
 async fn user(email: &str) -> User {
     create!(User::factory() { email: email }).await.unwrap()

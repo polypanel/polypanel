@@ -66,13 +66,13 @@ async fn a_view_page_shows_components_beside_its_entries(app: Application) {
     assert_eq!(kinds, ["image", "html", "text_block"]);
     let image = &flex["schema"][0];
     assert_eq!(image["props"]["src"], "/images/logo.svg");
-    assert_eq!(image["props"]["alt"], "Tram Store");
+    assert_eq!(image["props"]["alt"], "PolyPanel Store");
     assert_eq!(image["props"]["height"], 64);
     assert_eq!(flex["schema"][2]["props"]["color"], "gray");
 
     // The HTML keeps its formatting and link, and loses its script.
     let html = flex["schema"][1]["content"].as_str().unwrap();
-    assert!(html.contains("<strong>Tram Store</strong>"), "{html}");
+    assert!(html.contains("<strong>PolyPanel Store</strong>"), "{html}");
     assert!(html.contains("href=\"https://example.com/support\""), "{html}");
     assert!(!html.contains("script") && !html.contains("alert"), "{html}");
 

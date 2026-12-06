@@ -240,7 +240,7 @@ A table is rows and columns, and scrolls sideways when they don't fit. On a phon
 as cards, each listing its columns with their labels:
 
 ```rust
-use tram::prelude::*;
+use polypanel::prelude::*;
 
 table
     .columns([..])
@@ -308,7 +308,7 @@ table.queue_exports_over(1000)
 
 Clicking Export then keeps the user on the list, with a message that the export has started. The
 job reads the rows 500 at a time, with the list's search, filters, and sort, writes the CSV file to
-the default disk under `tram-exports/`, and sends a [database notification](notifications.md) with
+the default disk under `polypanel-exports/`, and sends a [database notification](notifications.md) with
 a Download link. Only the user who asked for the export can download it, from
 `GET /{panel}/exports/{id}/download`. `queue_exports_over(0)` queues every export.
 
@@ -317,7 +317,7 @@ panel's `.database_notifications()`, and run a queue worker (`cargo run -- queue
 queue connection is `sync`:
 
 ```sh
-cargo run -- tram:exports-table
+cargo run -- polypanel:exports-table
 cargo run -- migrate
 ```
 

@@ -1,4 +1,4 @@
-//! Arabic for the demo's own labels. Tram translates its own text; an app adds its labels with
+//! Arabic for the demo's own labels. PolyPanel translates its own text; an app adds its labels with
 //! `Panel::translations`, keyed by the English text the resources use.
 
 pub const TRANSLATIONS: &[(&str, &str)] = &[
@@ -293,7 +293,7 @@ pub const TRANSLATIONS: &[(&str, &str)] = &[
         "تظهر هنا المراجعات التي يتركها العملاء في المتجر.",
     ),
     ("About", "حول"),
-    ("Tram Store", "متجر ترام"),
+    ("PolyPanel Store", "متجر PolyPanel"),
     (
         "Prices and stock refresh every half minute on the list.",
         "تتحدث الأسعار والمخزون كل نصف دقيقة في القائمة.",

@@ -75,14 +75,14 @@ Panel::make()
 
 The emails are Laravel's own [`ResetPasswordEmail` and `VerificationEmail`](https://github.com/laravel/rust-framework/blob/0.x/docs/authentication.md),
 queued to the mailer `MAIL_MAILER` names, so run a queue worker, or set `QUEUE_CONNECTION=sync`.
-Reset tokens live in the cache's default store, which every server must share. Tram checks
+Reset tokens live in the cache's default store, which every server must share. PolyPanel checks
 verification itself, so the user type doesn't need to derive `MustVerifyEmail`. If it does, mark
-your own pages as Laravel asks; Tram's pages work beside them.
+your own pages as Laravel asks; PolyPanel's pages work beside them.
 
 ### Changing an email address
 
 On the profile page, a user can type a new email address. With `.email_change_verification()`,
-Tram keeps the old one until the user opens a link it emails to the new one, so nobody can move an
+PolyPanel keeps the old one until the user opens a link it emails to the new one, so nobody can move an
 account to an address they don't own:
 
 ```rust
@@ -94,7 +94,7 @@ Panel::make()
 The link is signed, works for 60 minutes, only for the signed-in user, and only while the account
 still has the address it was sent from; if someone else takes the new address meanwhile, the
 change is refused. Opening it changes the address, and, with `.email_verification()`, marks it
-verified. The email is `tram::EmailChangeEmail`, with the link in its `url`. Only one panel of an
+verified. The email is `polypanel::EmailChangeEmail`, with the link in its `url`. Only one panel of an
 application can turn it on, as with `.email_verification()`.
 
 Your resources' policies still decide what each user may do once they are in. The demo lets
@@ -104,10 +104,10 @@ anyone register, and only staff, with an `@example.com` address, add categories.
 
 `.multi_factor_authentication()` lets users protect their account with an authenticator app,
 such as Google Authenticator, 1Password, or Authy (TOTP: six-digit codes that change every 30
-seconds). It needs two columns on the users table; `tram:mfa-table` writes the migration:
+seconds). It needs two columns on the users table; `polypanel:mfa-table` writes the migration:
 
 ```shell
-cargo run -- tram:mfa-table
+cargo run -- polypanel:mfa-table
 cargo run -- migrate
 ```
 
@@ -118,7 +118,7 @@ Panel::make()
 ```
 
 - **Setting it up.** The profile page gets an "Authenticator app" section with a QR code and the
-  key to type by hand. Once the user enters a code from the app, Tram saves the secret and shows
+  key to type by hand. Once the user enters a code from the app, PolyPanel saves the secret and shows
   eight recovery codes, once. Each recovery code signs in one time when the phone is lost.
 - **Logging in.** A user with an app gives their password, then a code from the app or a
   recovery code at `/admin/login/challenge`. Until they do, every panel sends them back to the
@@ -135,7 +135,7 @@ panel requires it.
 #### Codes by email
 
 `.email_authentication()` lets users get a code by email instead, or as well. It needs a mailer
-and the `has_email_authentication` column, which `tram:mfa-table` adds too.
+and the `has_email_authentication` column, which `polypanel:mfa-table` adds too.
 
 ```rust
 Panel::make()
@@ -149,14 +149,14 @@ Panel::make()
 - **Logging in.** A user with email codes only gets a code by email right after their password.
   A user with an app as well uses the app, and can ask for an email from the challenge page.
 - **Safety.** A code has six digits, works once, and expires after ten minutes. A new code
-  replaces the last one. Tram keeps only its hash, in the cache, and sends a user at most three
+  replaces the last one. PolyPanel keeps only its hash, in the cache, and sends a user at most three
   codes every ten minutes; the challenge's limit of five tries a minute applies too.
 
-In tests, fake the mailer and read the code from the `tram::mfa::EmailCodeEmail` it queued.
+In tests, fake the mailer and read the code from the `polypanel::mfa::EmailCodeEmail` it queued.
 
-Because the user is logged in while the challenge waits, routes of your own outside Tram's
-panels should check `tram::mfa::awaiting_code(&request)` before trusting the login. In tests,
-`tram::mfa::current_code(&secret)` gives the code an app would show.
+Because the user is logged in while the challenge waits, routes of your own outside PolyPanel's
+panels should check `polypanel::mfa::awaiting_code(&request)` before trusting the login. In tests,
+`polypanel::mfa::current_code(&secret)` gives the code an app would show.
 
 ## Saving safely
 
@@ -275,7 +275,7 @@ The font, extra stylesheets, and CSS variables are set with `.font(..)`, `.style
 
 ## Languages
 
-Tram ships English, Arabic, French, and Spanish. Set the default language, the languages users can switch to, and
+PolyPanel ships English, Arabic, French, and Spanish. Set the default language, the languages users can switch to, and
 translations for your own labels:
 
 ```rust
@@ -286,12 +286,12 @@ Panel::make()
 ```
 
 With more than one language, the top bar has a language menu, which stores the choice in the
-session. Tram translates its own interface, and looks up resource labels, field labels, column
+session. PolyPanel translates its own interface, and looks up resource labels, field labels, column
 labels, navigation groups, and notifications in the panel's translations. Translations can hold
-`:name` placeholders. Tram's own text has no built-in translation in other languages yet, so a
+`:name` placeholders. PolyPanel's own text has no built-in translation in other languages yet, so a
 panel in German, say, shows it in English until you add it with `.translations("de", ..)`.
 
-Arabic, Hebrew, Persian and Urdu are laid out right to left. Tram sets `<html lang dir>`, and its
+Arabic, Hebrew, Persian and Urdu are laid out right to left. PolyPanel sets `<html lang dir>`, and its
 components use logical spacing, so the layout mirrors without any work on your part.
 
 ![Arabic](screenshots/rtl.png)
@@ -303,7 +303,7 @@ team. Give each its own id and path, and serve them from one provider:
 
 ```rust
 providers.add(
-    TramServiceProvider::new(admin::panel()).panel(support::panel()),
+    PolyPanelServiceProvider::new(admin::panel()).panel(support::panel()),
 );
 
 // src/support/mod.rs
@@ -311,7 +311,7 @@ pub fn panel() -> Panel {
     Panel::make()
         .id("support")
         .path("/support")
-        .brand_name("Tram Support")
+        .brand_name("PolyPanel Support")
         .primary_color("sky")
         .login::<User>()
         .can_access(|viewer| viewer.user::<User>().is_some_and(|user| user.is_staff))
@@ -334,7 +334,7 @@ In your own handlers, `CurrentPanel` is the panel the request's URL is under, an
 `Inject<Panels>` every panel:
 
 ```rust
-use tram::{CurrentPanel, Panels};
+use polypanel::{CurrentPanel, Panels};
 
 pub async fn report(panel: CurrentPanel, request: Request) -> laravel::Result<Response> {
     let viewer = panel.viewer(&request).await?;

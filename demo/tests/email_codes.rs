@@ -8,7 +8,7 @@ use laravel::model::create;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use laravel::time::ToSpan;
-use tram::mfa::{self, EmailCodeEmail};
+use polypanel::mfa::{self, EmailCodeEmail};
 
 async fn user(email: &str) -> User {
     create!(User::factory() { email: email }).await.unwrap()
@@ -77,7 +77,7 @@ async fn users_turn_on_email_codes_from_their_profile(app: Application) {
     assert!(sent[0].has_to("karim@example.com"));
     let code = last_code(&mail);
     assert_eq!(code.len(), 6);
-    assert_eq!(sent[0].subject(), "Your Tram Store sign-in code");
+    assert_eq!(sent[0].subject(), "Your PolyPanel Store sign-in code");
     assert!(sent[0].html().unwrap().contains(&code));
     assert!(sent[0].text().unwrap().contains(&code));
 
@@ -145,7 +145,7 @@ async fn logging_in_sends_a_code_that_works_once(app: Application) {
         .with_cookies_from(&login)
         .await
         .assert_inertia()
-        .component("Tram/MfaChallenge")
+        .component("PolyPanel/MfaChallenge")
         .equals("providers", json!({ "app": false, "email": true }))
         .equals("emailUrl", "/admin/login/challenge/email");
 

@@ -3,7 +3,7 @@ use laravel::db::col;
 use laravel::http::client::Attachment;
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use tram::record::Record;
+use polypanel::record::Record;
 
 async fn admin() -> User {
     create!(User::factory() { email: "admin@example.com" }).await.unwrap()
@@ -99,7 +99,7 @@ async fn an_import_creates_and_updates_records_and_reports_the_rows_that_failed(
         .await
         .assert_inertia()
         .flash(
-            "tram.message",
+            "polypanel.message",
             "Your import has started. You'll get a notification when it's done.",
         );
 

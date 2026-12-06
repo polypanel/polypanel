@@ -1,7 +1,7 @@
 use laravel::db::{self, col};
+use polypanel::prelude::*;
+use polypanel::record::Record;
 use serde_json::{Map, Value, json};
-use tram::prelude::*;
-use tram::record::Record;
 
 /// A custom page with figures that no single resource shows.
 pub struct ReportsPage;

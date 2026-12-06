@@ -3,7 +3,7 @@ use laravel::db::col;
 use laravel::model::create;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
-use tram::record::Record;
+use polypanel::record::Record;
 
 async fn member(email: &str) -> User {
     User::query()
@@ -88,8 +88,8 @@ async fn the_dashboard_shows_the_team_and_its_numbers(app: Application) {
     let response = app.get("/workspace/cairo").acting_as(&karim).await;
     let inertia = response.assert_inertia();
     inertia
-        .component("Tram/Dashboard")
-        .equals("panel.brandName", "Tram Workspace")
+        .component("PolyPanel/Dashboard")
+        .equals("panel.brandName", "PolyPanel Workspace")
         .equals("panel.tenant.label", "Team")
         .equals("panel.tenant.name", "Cairo Store")
         .equals("panel.tenant.url", "/workspace/cairo")

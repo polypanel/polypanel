@@ -155,7 +155,7 @@ CustomWidget::make("publishing-goal")
 On the React side, register the component under the same name:
 
 ```tsx
-import { type CustomWidgetProps, registerWidget } from '@tramrs/react';
+import { type CustomWidgetProps, registerWidget } from '@polypanel/react';
 
 function PublishingGoal({ heading, props, filters }: CustomWidgetProps) {
     // `props` holds `goal` and `published`; `filters` the dashboard's filter values.

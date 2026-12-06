@@ -5,7 +5,7 @@ belongs to one or more tenants and works in one at a time: the tenant's slug is 
 the panel, as `/workspace/cairo/tasks`, and the panel only shows and changes that tenant's rows.
 
 ```rust
-use tram::prelude::*;
+use polypanel::prelude::*;
 
 pub fn panel() -> Panel {
     Panel::make()
@@ -120,7 +120,7 @@ Tenants without a domain are served on the application's own hosts. Make sure th
 
 ## Billing
 
-`.billing(..)` takes your [`TenantBilling`](https://docs.rs/tramrs/latest/tram/tenancy/trait.TenantBilling.html):
+`.billing(..)` takes your [`TenantBilling`](https://docs.rs/polypanel/latest/polypanel/tenancy/trait.TenantBilling.html):
 whether a tenant is subscribed, and where it manages its subscription. The tenant menu links to
 its billing page. With `.requires_subscription()`, a tenant without a subscription is sent there
 before it uses the panel (JSON requests get a `402`).
@@ -145,10 +145,10 @@ Tenancy::make("teams")
 
 ## In your own code
 
-`tram::tenancy::current()` is the request's tenant: its key, slug, name, and row. It is kept in
+`polypanel::tenancy::current()` is the request's tenant: its key, slug, name, and row. It is kept in
 the request's hidden context, so a job queued from the request runs for the same tenant. Outside
 a request, such as in a console command or a test, make one current with
-`tram::tenancy::set(Some(&tenant))`.
+`polypanel::tenancy::set(Some(&tenant))`.
 
 In policies, `viewer.tenant()` is the same tenant:
 

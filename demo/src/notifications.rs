@@ -1,7 +1,7 @@
-//! The app's own notifications. They reach the panel's bell through Tram's database channel.
+//! The app's own notifications. They reach the panel's bell through PolyPanel's database channel.
 
 use laravel::notification;
-use tram::notifications::{Database, Notification, NotificationAction};
+use polypanel::notifications::{Database, Notification, NotificationAction};
 
 use crate::models::User;
 

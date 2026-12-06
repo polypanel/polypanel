@@ -14,7 +14,7 @@ and `WorkspaceThemePlugin` (`demo/src/plugins/workspace_theme.rs`) is a theme.
 ## Making a plugin
 
 ```shell
-cargo run -- make:tram-plugin Blog
+cargo run -- make:polypanel-plugin Blog
 ```
 
 writes `src/admin/blog.rs`, with a `BlogPlugin` that adds a top bar badge and a route, and its
@@ -22,19 +22,19 @@ React half, `resources/js/plugins/blog.tsx`; and adds `.plugin(blog::BlogPlugin:
 admin panel. Register the React half in `resources/js/app.tsx`, as the command says:
 
 ```tsx
-import { registerPlugin } from '@tramrs/react';
+import { registerPlugin } from '@polypanel/react';
 import blog from './plugins/blog';
 
 registerPlugin(blog);
 ```
 
 To share it between applications, move both halves into a crate and an npm package of their
-own: a plugin only uses Tram's public API.
+own: a plugin only uses PolyPanel's public API.
 
 ## The Rust half
 
 ```rust
-use tram::prelude::*;
+use polypanel::prelude::*;
 
 pub struct BlogPlugin {
     navigation_group: String,
@@ -90,7 +90,7 @@ let has_blog = panel.has_plugin("blog");
 ## Routes
 
 `.routes(..)` serves routes under the panel's path, behind its login, email verification,
-`can_access`, multi-factor authentication, and tenant, like Tram's own pages. `.public_routes(..)`
+`can_access`, multi-factor authentication, and tenant, like PolyPanel's own pages. `.public_routes(..)`
 serves routes anyone reaches, such as a webhook or a feed. Handlers take `CurrentPanel` to know
 which panel the request is for:
 
@@ -112,7 +112,7 @@ pub async fn update_status(panel: CurrentPanel, request: Request) -> laravel::Re
 ```
 
 An application can call `.routes(..)` on its own panel too. In the browser, `fetchJson(url,
-{ method, body })` from `@tramrs/react` sends JSON with the CSRF token:
+{ method, body })` from `@polypanel/react` sends JSON with the CSRF token:
 
 ```tsx
 const status = await fetchJson<{ open: boolean }>(`${panel.dashboardUrl}/store-tools/status`, {
@@ -145,10 +145,10 @@ can also call on its panel:
 
 | Method | What it does |
 | --- | --- |
-| `.primary_color("#0f766e")` | A palette name, such as `teal`, or any hex color, whose lighter and darker shades Tram mixes |
+| `.primary_color("#0f766e")` | A palette name, such as `teal`, or any hex color, whose lighter and darker shades PolyPanel mixes |
 | `.font("Cairo")` | A family from [Bunny Fonts](https://fonts.bunny.net), loaded in weights 400 to 700 |
 | `.font_url("Brand Sans", "/fonts/brand.css")` | A font your own stylesheet loads |
-| `.stylesheet("/css/brand.css")` | A stylesheet on every page of the panel, after Tram's |
+| `.stylesheet("/css/brand.css")` | A stylesheet on every page of the panel, after PolyPanel's |
 | `.css_variable("--radius-xl", "1rem")` | A CSS variable on every page, such as a Tailwind theme variable |
 
 ```rust
@@ -169,8 +169,8 @@ impl Plugin for WorkspaceThemePlugin {
 }
 ```
 
-The panel's pages, the login page included, get them as the `theme` prop. Tram's components use
-`--tram-primary-*` for the primary color and Tailwind's variables for the rest, so a stylesheet can
+The panel's pages, the login page included, get them as the `theme` prop. PolyPanel's components use
+`--polypanel-primary-*` for the primary color and Tailwind's variables for the rest, so a stylesheet can
 also change those, such as `--color-gray-50` for the page background.
 
 ## Custom fields, columns, and entries
@@ -271,7 +271,7 @@ hooks directly too: a plugin isn't required.
 Write the components and declare them with `definePlugin`:
 
 ```tsx
-import { type CustomFieldProps, type CustomColumnProps, type HookComponentProps, definePlugin, useT } from '@tramrs/react';
+import { type CustomFieldProps, type CustomColumnProps, type HookComponentProps, definePlugin, useT } from '@polypanel/react';
 
 function StarRatingField({ value, onChange, props, id, labelId, describedBy, disabled }: CustomFieldProps) {
     // `id` goes on the control the label points to; `labelId` labels a group of controls.
@@ -300,7 +300,7 @@ export default definePlugin({
 Then register it once in the application's `resources/js/app.tsx`, before `createInertiaApp`:
 
 ```tsx
-import { registerPlugin } from '@tramrs/react';
+import { registerPlugin } from '@polypanel/react';
 import storeTools from './plugins/store-tools';
 
 registerPlugin(storeTools);

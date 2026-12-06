@@ -16,7 +16,7 @@ async fn the_login_page_links_to_registration_and_password_reset(app: Applicatio
     app.get("/admin/login")
         .await
         .assert_inertia()
-        .component("Tram/Login")
+        .component("PolyPanel/Login")
         .equals("registerUrl", "/admin/register")
         .equals("passwordRequestUrl", "/admin/forgot-password");
 }
@@ -27,7 +27,7 @@ async fn guests_register_sign_in_and_verify_their_email(app: Application) {
 
     let page = app.get("/admin/register").await;
     page.assert_inertia()
-        .component("Tram/Register")
+        .component("PolyPanel/Register")
         .equals("registerUrl", "/admin/register")
         .equals("loginUrl", "/admin/login");
 
@@ -91,7 +91,7 @@ async fn guests_register_sign_in_and_verify_their_email(app: Application) {
         .with_cookies_from(&registered)
         .await
         .assert_inertia()
-        .component("Tram/EmailVerificationPrompt")
+        .component("PolyPanel/EmailVerificationPrompt")
         .equals("email", "layla@example.com")
         .equals("sendUrl", "/admin/email-verification/send");
 
@@ -172,7 +172,7 @@ async fn a_forgotten_password_is_reset_with_the_emailed_link(app: Application) {
     app.get("/admin/forgot-password")
         .await
         .assert_inertia()
-        .component("Tram/RequestPasswordReset")
+        .component("PolyPanel/RequestPasswordReset")
         .equals("requestUrl", "/admin/forgot-password");
 
     // Unknown addresses get the same answer, and no email.
@@ -195,7 +195,7 @@ async fn a_forgotten_password_is_reset_with_the_emailed_link(app: Application) {
     app.get(path_of(&url))
         .await
         .assert_inertia()
-        .component("Tram/ResetPassword")
+        .component("PolyPanel/ResetPassword")
         .equals("token", token.as_str())
         .equals("email", user.email.as_str())
         .equals("resetUrl", "/admin/reset-password");

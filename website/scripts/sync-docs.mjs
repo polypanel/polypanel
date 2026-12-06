@@ -25,7 +25,7 @@ for (const file of readdirSync(source)) {
     if (heading) text = text.replace(heading[0], '').replace(/^\s+/, '');
     // `panels.md#login` → `../panels/#login`, from one page's folder to another's.
     text = text.replace(/\]\((?!https?:|#|\/)([\w-]+)\.md(#[\w-]+)?\)/g, (_, page, anchor = '') => `](../${slug(`${page}.md`)}/${anchor})`);
-    const front = ['---', `title: ${JSON.stringify(title)}`, `editUrl: https://github.com/tramrs/tramrs/edit/main/docs/${file}`, '---', ''].join('\n');
+    const front = ['---', `title: ${JSON.stringify(title)}`, `editUrl: https://github.com/polypanel/polypanel/edit/main/docs/${file}`, '---', ''].join('\n');
     writeFileSync(join(target, `${slug(file)}.md`), front + text);
 }
 

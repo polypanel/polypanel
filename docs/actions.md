@@ -160,7 +160,7 @@ such as `mod+k`, `alt+n`, or `shift+?`. The button's tooltip shows the shortcut.
 the key's position, so they work on other keyboard layouts too, such as Arabic. A shortcut without
 Ctrl, ⌘, or Alt waits until the user isn't typing in a field.
 
-Tram's own shortcuts:
+PolyPanel's own shortcuts:
 
 | Keys | |
 | --- | --- |
@@ -169,7 +169,7 @@ Tram's own shortcuts:
 | `/` or Ctrl/⌘+K | Search everything |
 
 A shortcut reaches only the modal on top, or the page when no modal is open. Custom pages can use
-the same helpers: `useKeys(['mod+s'], save)` from `@tramrs/react`.
+the same helpers: `useKeys(['mod+s'], save)` from `@polypanel/react`.
 
 ## The context
 

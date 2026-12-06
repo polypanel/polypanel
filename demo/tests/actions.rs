@@ -12,7 +12,7 @@ async fn admin() -> User {
 async fn sku_key(sku: &str) -> serde_json::Value {
     laravel::db::table("products")
         .filter(laravel::db::col("sku").eq(sku))
-        .first::<tram::record::Record>()
+        .first::<polypanel::record::Record>()
         .await
         .unwrap()
         .unwrap()

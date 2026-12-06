@@ -1,7 +1,7 @@
 use laravel::db::{Values, col};
 use laravel::validation::Rule;
-use tram::notifications::{Notification, NotificationAction};
-use tram::prelude::*;
+use polypanel::notifications::{Notification, NotificationAction};
+use polypanel::prelude::*;
 
 use crate::plugins::store_tools::StarRating;
 
@@ -37,7 +37,7 @@ impl Resource for ProductResource {
     // The number of drafts, next to "Products" in the navigation.
     fn navigation_badge<'a>(&'a self, _viewer: &'a Viewer) -> BadgeFuture<'a> {
         Box::pin(async move {
-            let drafts = tram::resource::query(self)
+            let drafts = polypanel::resource::query(self)
                 .filter(col("status").eq("draft"))
                 .count()
                 .await?;
@@ -329,9 +329,9 @@ impl Resource for ProductResource {
                         .description("Reviews customers leave in the storefront show here.")
                         .icon("chat-bubble-left-right")]),
                     Tab::make("About").schema([Flex::make().schema([
-                        Image::make("/images/logo.svg", "Tram Store").prop("height", 64),
+                        Image::make("/images/logo.svg", "PolyPanel Store").prop("height", 64),
                         Html::make(
-                            "<p>Sold by <strong>Tram Store</strong>. Questions? \
+                            "<p>Sold by <strong>PolyPanel Store</strong>. Questions? \
                          <a href=\"https://example.com/support\">Contact support</a>.</p>\
                          <script>alert('never runs')</script>",
                         ),

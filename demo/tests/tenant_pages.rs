@@ -4,7 +4,7 @@ use app::models::User;
 use laravel::db::{Values, col};
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use tram::record::Record;
+use polypanel::record::Record;
 
 async fn member(email: &str) -> User {
     User::query()
@@ -45,7 +45,7 @@ async fn registering_a_team_makes_its_creator_a_member(app: Application) {
         .acting_as(&stranger)
         .await
         .assert_inertia()
-        .component("Tram/RegisterTenant")
+        .component("PolyPanel/RegisterTenant")
         .equals("label", "Team")
         .equals("url", "/workspace/tenants/register")
         // With no team yet, there is nowhere to go back to.
@@ -121,7 +121,7 @@ async fn members_edit_the_current_team(app: Application) {
 
     let page = app.get("/workspace/cairo/tenant-profile").acting_as(&karim).await;
     page.assert_inertia()
-        .component("Tram/EditTenantProfile")
+        .component("PolyPanel/EditTenantProfile")
         .equals("tenant", json!({ "name": "Cairo Store", "slug": "cairo" }))
         .equals("url", "/workspace/cairo/tenant-profile")
         .equals("panel.tenant.profileUrl", "/workspace/cairo/tenant-profile")

@@ -9,7 +9,7 @@ first. Each has an icon, a title, a body, how long ago it came, and buttons or l
 Notifications live in Laravel's `notifications` table. Write its migration and run it:
 
 ```sh
-cargo run -- tram:notifications-table
+cargo run -- polypanel:notifications-table
 cargo run -- migrate
 ```
 
@@ -59,7 +59,7 @@ stream from your own code.
 ## Sending a notification
 
 ```rust
-use tram::notifications::{Notification, NotificationAction};
+use polypanel::notifications::{Notification, NotificationAction};
 
 Notification::make()
     .title("Product published")
@@ -126,12 +126,12 @@ A resource can't use the slug `notifications` in a panel that has them.
 
 ## Notifications from your app
 
-A notification made with Laravel's `#[notification]` reaches the bell through Tram's `Database`
+A notification made with Laravel's `#[notification]` reaches the bell through PolyPanel's `Database`
 channel. The user returns their key as the channel's route:
 
 ```rust
 use laravel::notification::{self, Receives};
-use tram::notifications::{Database, Notification, NotificationAction};
+use polypanel::notifications::{Database, Notification, NotificationAction};
 
 impl Receives<Database> for User {
     fn route(&self) -> Option<serde_json::Value> {
@@ -165,6 +165,6 @@ place of `send()` saves it from a queue worker.
 
 ## The table
 
-Tram saves each notification the way Laravel does: a UUID `id`, `type` set to `tram`,
+PolyPanel saves each notification the way Laravel does: a UUID `id`, `type` set to `polypanel`,
 `notifiable_type` set to `users`, the user's key in `notifiable_id`, the notification as JSON in
 `data`, and `read_at` once it's read.

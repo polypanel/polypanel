@@ -1,10 +1,10 @@
-# Tram documentation
+# PolyPanel documentation
 
-Tram builds Filament-style admin panels for [Laravel for Rust](https://github.com/laravel/rust): you
-describe resources, forms, and tables in Rust, and Tram serves the pages through Inertia with React
+PolyPanel builds Filament-style admin panels for [Laravel for Rust](https://github.com/laravel/rust): you
+describe resources, forms, and tables in Rust, and PolyPanel serves the pages through Inertia with React
 components.
 
-1. [Getting started](getting-started.md): install Tram, run `tram:install`, and generate your first
+1. [Getting started](getting-started.md): install PolyPanel, run `polypanel:install`, and generate your first
    resource.
 2. [Panels](panels.md): path, branding, login and multi-factor authentication, navigation, theme,
    languages, and several panels in one application.
@@ -27,10 +27,10 @@ components.
     and custom fields, columns, and entries for other panels.
 12. [The React package](frontend.md): page files, theme, dark mode, and translations in your own
     components.
-13. [Testing](testing.md): test your resources' lists, forms, and actions with `tram::testing`.
+13. [Testing](testing.md): test your resources' lists, forms, and actions with `polypanel::testing`.
 14. [Releasing](releasing.md): versions, the changelog, the documentation site, and publishing to
     crates.io and npm.
-15. [Roadmap](roadmap.md): what Tram still needs to match Filament, in phase 5.
+15. [Roadmap](roadmap.md): what PolyPanel still needs to match Filament, in phase 5.
 
 Colors used by badges, stats, charts and actions are one of `primary`, `success`, `warning`,
 `danger`, `info`, and `gray`. Icons are [Heroicons](https://heroicons.com) names, such as

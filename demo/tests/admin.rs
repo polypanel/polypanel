@@ -18,8 +18,8 @@ async fn the_dashboard_shows_stats_and_navigation(app: Application) {
         .await
         .assert_ok()
         .assert_inertia()
-        .component("Tram/Dashboard")
-        .equals("panel.brandName", "Tram Store")
+        .component("PolyPanel/Dashboard")
+        .equals("panel.brandName", "PolyPanel Store")
         .has_count("panel.navigation", 7)
         .equals("widgets.0.label", "Products")
         .equals("widgets.0.value", 5)
@@ -35,7 +35,7 @@ async fn the_list_page_paginates_sorts_and_casts_booleans(app: Application) {
         .await
         .assert_ok()
         .assert_inertia()
-        .component("Tram/ListRecords")
+        .component("PolyPanel/ListRecords")
         .equals("resource.label", "Product")
         .equals("records.total", 5)
         .equals("query.sort", "name")
@@ -85,7 +85,7 @@ async fn the_create_page_sends_the_form_schema_and_defaults(app: Application) {
         .acting_as(&admin)
         .await
         .assert_inertia()
-        .component("Tram/CreateRecord")
+        .component("PolyPanel/CreateRecord")
         .equals("form.columns", 3)
         .equals("form.fields.0.kind", "section")
         .equals("form.fields.0.label", "Product")
@@ -140,7 +140,7 @@ async fn editing_a_record_keeps_its_own_unique_value(app: Application) {
         .acting_as(&admin)
         .await
         .assert_inertia()
-        .component("Tram/EditRecord")
+        .component("PolyPanel/EditRecord")
         .equals("recordTitle", "Sara Ali")
         .equals("record.is_active", true);
 
@@ -389,7 +389,7 @@ async fn the_view_page_shows_the_infolist_with_related_records(app: Application)
         .await
         .assert_ok()
         .assert_inertia()
-        .component("Tram/ViewRecord")
+        .component("PolyPanel/ViewRecord")
         .equals("recordTitle", "4K Monitor")
         .equals("resource.canView", true)
         .equals("record.category.name", "Monitors")
@@ -420,7 +420,7 @@ async fn the_view_page_mirrors_the_form_when_there_is_no_infolist(app: Applicati
         .acting_as(&admin)
         .await
         .assert_inertia()
-        .component("Tram/ViewRecord")
+        .component("PolyPanel/ViewRecord")
         .equals("recordTitle", "Ahmed Hassan")
         .equals("record.is_active", true)
         // The form's wizard steps show as sections.
@@ -731,8 +731,8 @@ async fn guests_are_sent_to_the_panel_login_and_back(app: Application) {
         .await
         .assert_ok()
         .assert_inertia()
-        .component("Tram/Login")
-        .equals("panel.brandName", "Tram Store");
+        .component("PolyPanel/Login")
+        .equals("panel.brandName", "PolyPanel Store");
 
     app.post("/admin/login")
         .from("/admin/login")
@@ -776,7 +776,7 @@ async fn the_profile_page_changes_the_name_and_password(app: Application) {
         .acting_as(&user)
         .await
         .assert_inertia()
-        .component("Tram/EditProfile")
+        .component("PolyPanel/EditProfile")
         .equals("profile.email", user.email.as_str());
 
     app.put("/admin/profile")
@@ -1115,7 +1115,7 @@ async fn the_panel_switches_to_arabic_and_right_to_left(app: Application) {
         .with_cookies_from(&saved)
         .await
         .assert_inertia()
-        .flash("tram.message", "تم حفظ التصنيف.");
+        .flash("polypanel.message", "تم حفظ التصنيف.");
 
     // Languages the panel doesn't offer are ignored.
     let ignored = app
@@ -1153,11 +1153,11 @@ async fn the_panel_also_speaks_french_and_spanish(app: Application) {
         .assert_inertia()
         .equals("panel.language.locale", "fr")
         .equals("panel.language.direction", "ltr")
-        // The app's label, then Tram's own text.
+        // The app's label, then PolyPanel's own text.
         .equals("panel.language.translations.Products", "Produits")
         .equals("panel.language.translations.Sign out", "Se déconnecter");
 
-    // Spanish has Tram's text only: the demo's labels stay in English.
+    // Spanish has PolyPanel's text only: the demo's labels stay in English.
     let spanish = app
         .post("/admin/locale")
         .acting_as(&admin)
@@ -1184,7 +1184,7 @@ async fn the_panel_also_speaks_french_and_spanish(app: Application) {
         .with_cookies_from(&saved)
         .await
         .assert_inertia()
-        .flash("tram.message", "Category guardado.");
+        .flash("polypanel.message", "Category guardado.");
 }
 
 #[laravel::test]
@@ -1616,7 +1616,7 @@ async fn relationship_selects_create_options_in_a_modal(app: Application) {
         .await;
     let row = laravel::db::table("categories")
         .filter(laravel::db::col("slug").eq("webcams"))
-        .first::<tram::record::Record>()
+        .first::<polypanel::record::Record>()
         .await
         .unwrap()
         .unwrap()

@@ -5,7 +5,7 @@ use app::models::User;
 use laravel::db::col;
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use tram::record::Record;
+use polypanel::record::Record;
 
 async fn admin() -> User {
     create!(User::factory() { email: "admin@example.com" }).await.unwrap()
@@ -109,7 +109,7 @@ async fn each_field_saves_and_loads_back(app: Application) {
     app.post("/admin/coupons")
         .acting_as(&admin)
         .from("/admin/coupons")
-        .header("X-Tram-Modal", "1")
+        .header("X-PolyPanel-Modal", "1")
         .json(json!({
             "code": "BUNDLE40",
             "discount": 40,
@@ -160,7 +160,7 @@ async fn each_field_saves_and_loads_back(app: Application) {
     app.put(format!("/admin/coupons/{id}"))
         .acting_as(&admin)
         .from("/admin/coupons")
-        .header("X-Tram-Modal", "1")
+        .header("X-PolyPanel-Modal", "1")
         .json(json!({ "code": "BUNDLE40", "discount": 40, "is_active": true, "channel": "online", "pin": "4821", "target": null }))
         .await
         .assert_redirect_to("/admin/coupons");
@@ -178,7 +178,7 @@ async fn each_field_validates_what_it_takes(app: Application) {
             .acting_as(&admin)
             .from("/admin/coupons")
             .json(body)
-            .header("X-Tram-Modal", "1")
+            .header("X-PolyPanel-Modal", "1")
             .header("X-Inertia", "true")
             .header("Accept", INERTIA_ACCEPT)
     };

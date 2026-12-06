@@ -3,8 +3,8 @@ use laravel::db::{Values, col};
 use laravel::model::create;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
-use tram::mfa;
-use tram::record::Record;
+use polypanel::mfa;
+use polypanel::record::Record;
 
 async fn user(email: &str) -> User {
     create!(User::factory() { email: email }).await.unwrap()
@@ -58,7 +58,7 @@ async fn users_set_up_an_app_from_their_profile(app: Application) {
         setup["uri"]
             .as_str()
             .unwrap()
-            .starts_with("otpauth://totp/Tram%20Store:karim%40example.com?secret=")
+            .starts_with("otpauth://totp/PolyPanel%20Store:karim%40example.com?secret=")
     );
     assert!(setup["qrCode"].as_str().unwrap().contains("<svg"));
 
@@ -107,7 +107,7 @@ async fn users_set_up_an_app_from_their_profile(app: Application) {
         .equals("mfa.enabled", true)
         .equals("mfa.setup", serde_json::Value::Null)
         .equals("mfa.recoveryCodesLeft", 8)
-        .flash("tram.message", "Authenticator app enabled.");
+        .flash("polypanel.message", "Authenticator app enabled.");
     let codes = inertia.prop("mfa.recoveryCodes").unwrap().as_array().unwrap().clone();
     assert_eq!(codes.len(), 8);
     assert!(
@@ -160,7 +160,7 @@ async fn logging_in_asks_for_a_code_after_the_password(app: Application) {
     let challenge = app.get("/admin/login/challenge").with_cookies_from(&login).await;
     challenge
         .assert_inertia()
-        .component("Tram/MfaChallenge")
+        .component("PolyPanel/MfaChallenge")
         .equals("challengeUrl", "/admin/login/challenge")
         .equals("logoutUrl", "/admin/logout");
 
@@ -373,7 +373,7 @@ async fn a_panel_can_require_an_app(app: Application) {
     profile
         .assert_inertia()
         .equals("mfa.required", true)
-        .flash("tram.message", "Set up an authenticator app to continue.");
+        .flash("polypanel.message", "Set up an authenticator app to continue.");
     app.get("/support/notifications")
         .acting_as(&staff)
         .header("Accept", "application/json")

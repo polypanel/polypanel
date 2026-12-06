@@ -2,8 +2,8 @@ use app::models::User;
 use laravel::db::col;
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use tram::notifications::{Notification, NotificationAction};
-use tram::record::Record;
+use polypanel::notifications::{Notification, NotificationAction};
+use polypanel::record::Record;
 
 async fn admin() -> User {
     create!(User::factory() { email: "admin@example.com" }).await.unwrap()
@@ -91,7 +91,7 @@ async fn the_bell_lists_a_users_notifications_newest_first(app: Application) {
     let rows = notifications_of(admin.id).await;
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0]["notifiable_type"], "users");
-    assert_eq!(rows[0]["type"], "tram");
+    assert_eq!(rows[0]["type"], "polypanel");
     assert_eq!(rows[0]["id"].as_str().unwrap().len(), 36);
 }
 

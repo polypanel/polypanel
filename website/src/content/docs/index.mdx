@@ -1,25 +1,25 @@
 ---
-title: Tram
+title: PolyPanel
 description: Filament-style admin panels for Laravel for Rust, served through Inertia and React.
 template: splash
 hero:
-    tagline: Describe your resources, forms, and tables in Rust. Tram serves a complete admin panel through Inertia and React, in English, Arabic, French, and Spanish.
+    tagline: Describe your resources, forms, and tables in Rust. PolyPanel serves a complete admin panel through Inertia and React, in English, Arabic, French, and Spanish.
     image:
         file: ../../assets/dashboard.png
-        alt: A Tram dashboard with stats and charts
+        alt: A PolyPanel dashboard with stats and charts
     actions:
         - text: Get started
-          link: /tramrs/docs/getting-started/
+          link: /polypanel/docs/getting-started/
           icon: right-arrow
         - text: View on GitHub
-          link: https://github.com/tramrs/tramrs
+          link: https://github.com/polypanel/polypanel
           icon: external
           variant: minimal
 ---
 
 import { Card, CardGrid, Code } from '@astrojs/starlight/components';
 
-export const resource = `use tram::prelude::*;
+export const resource = `use polypanel::prelude::*;
 
 pub struct ProductResource;
 
@@ -90,12 +90,12 @@ impl Resource for ProductResource {
 ## Next steps
 
 <CardGrid>
-    <Card title="Install Tram" icon="setting">
-        Add the crate and the React package, run `tram:install`, and generate your first resource
-        from a table. [Getting started](/tramrs/docs/getting-started/)
+    <Card title="Install PolyPanel" icon="setting">
+        Add the crate and the React package, run `polypanel:install`, and generate your first resource
+        from a table. [Getting started](/polypanel/docs/getting-started/)
     </Card>
     <Card title="Read the guide" icon="open-book">
         Panels, resources, forms, tables, actions, dashboards, plugins, and testing.
-        [Introduction](/tramrs/docs/introduction/)
+        [Introduction](/polypanel/docs/introduction/)
     </Card>
 </CardGrid>

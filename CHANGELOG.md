@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to Tram are recorded here. The `tramrs` crate and the `@tramrs/react` package
+All notable changes to PolyPanel are recorded here. The `polypanel` crate and the `@polypanel/react` package
 are released together, with the same version number, and follow
 [Semantic Versioning](https://semver.org). Before 1.0, a minor version (0.2, 0.3) may break the
 API; a patch version (0.1.1) never does.
@@ -72,11 +72,11 @@ The first release, 0.1.0. Nothing has been published to crates.io or npm yet.
 - Database notifications under a bell, with read state and actions, polled or pushed to open
   pages over a server-sent event stream as they are saved.
 
-### Extending Tram
+### Extending PolyPanel
 
 - Custom pages, render hooks, and custom fields, columns, and entries.
 - Plugins with their own resources, pages, routes, migrations, and themes, made with
-  `make:tram-plugin`.
-- `tram::testing`: helpers to test your resources' lists, forms, and actions.
+  `make:polypanel-plugin`.
+- `polypanel::testing`: helpers to test your resources' lists, forms, and actions.
 
-[Unreleased]: https://github.com/tramrs/tramrs/commits/main
+[Unreleased]: https://github.com/polypanel/polypanel/commits/main

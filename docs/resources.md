@@ -5,7 +5,7 @@ view page. Implement `Resource` with the table, the form, and the table columns;
 method has a default.
 
 ```rust
-use tram::prelude::*;
+use polypanel::prelude::*;
 
 pub struct ProductResource;
 
@@ -25,7 +25,7 @@ impl Resource for ProductResource {
 ```
 
 Register it with `Panel::make().resource(ProductResource)`, or generate one with
-`make:tram-resource` (see [Getting started](getting-started.md)).
+`make:polypanel-resource` (see [Getting started](getting-started.md)).
 
 ## Names and navigation
 
@@ -47,7 +47,7 @@ Register it with `Panel::make().resource(ProductResource)`, or generate one with
 ### Navigation badges
 
 `navigation_badge` runs on every page load and returns the text of a badge, or `None` for none.
-`tram::resource::query(self)` is a query on the resource's table that keeps to the current
+`polypanel::resource::query(self)` is a query on the resource's table that keeps to the current
 tenant's records and leaves out trashed ones:
 
 ```rust
@@ -55,7 +55,7 @@ use laravel::db::col;
 
 fn navigation_badge<'a>(&'a self, _viewer: &'a Viewer) -> BadgeFuture<'a> {
     Box::pin(async move {
-        let drafts = tram::resource::query(self).filter(col("status").eq("draft")).count().await?;
+        let drafts = polypanel::resource::query(self).filter(col("status").eq("draft")).count().await?;
         Ok((drafts > 0).then(|| drafts.to_string()))
     })
 }
@@ -92,7 +92,7 @@ impl Resource for CouponResource {
   only, since the edit form is a modal.
 - Policies and lifecycle hooks work as on any resource.
 
-`make:tram-resource Coupon --simple` writes a simple resource.
+`make:polypanel-resource Coupon --simple` writes a simple resource.
 
 ## Relationships
 
@@ -123,7 +123,7 @@ modal form to create, edit, and delete them. Implement `RelationManager` and ret
 ```rust
 use std::sync::Arc;
 
-use tram::prelude::*;
+use polypanel::prelude::*;
 
 pub struct ProductsRelationManager;
 
@@ -165,7 +165,7 @@ impl Resource for CategoryResource {
 }
 ```
 
-Leave the foreign key out of the form: Tram sets it to the owner's key on create, and a related
+Leave the foreign key out of the form: PolyPanel sets it to the owner's key on create, and a related
 record is only reachable through its own owner. The title ("Products") and the record label
 ("Product") come from `relationship`; override `title` and `model_label` to change them. A
 resource with more than one relation manager shows them as tabs.

@@ -9,7 +9,7 @@ pub(crate) mod products;
 mod reports;
 
 use laravel::db::col;
-use tram::prelude::*;
+use polypanel::prelude::*;
 
 use crate::plugins::store_tools::StoreToolsPlugin;
 
@@ -25,7 +25,7 @@ pub use reports::ReportsPage;
 pub fn panel() -> Panel {
     Panel::make()
         .path("/admin")
-        .brand_name("Tram Store")
+        .brand_name("PolyPanel Store")
         .brand_logo("/images/logo.svg")
         .dark_mode_brand_logo("/images/logo-dark.svg")
         .favicon("/favicon.svg")
@@ -64,10 +64,10 @@ pub fn panel() -> Panel {
                 .navigation_group("Shop")
                 .navigation_sort(2),
         )
-        // In the user menu: the reports page, and Tram's documentation in a new tab.
+        // In the user menu: the reports page, and PolyPanel's documentation in a new tab.
         .user_menu_item(UserMenuItem::make("Reports", "reports").icon("chart-bar"))
         .user_menu_item(
-            UserMenuItem::make("Documentation", "https://github.com/tramrs/tramrs/tree/main/docs")
+            UserMenuItem::make("Documentation", "https://github.com/polypanel/polypanel/tree/main/docs")
                 .icon("document-text")
                 .open_in_new_tab()
                 .sort(10),

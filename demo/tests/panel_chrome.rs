@@ -111,10 +111,10 @@ async fn the_navigation_badge_counts_drafts(app: Application) {
 async fn badge_queries_leave_out_trashed_records(app: Application) {
     let admin = admin().await;
     let customers = app::admin::CustomerResource;
-    let before = tram::resource::query(&customers).count().await.unwrap();
+    let before = polypanel::resource::query(&customers).count().await.unwrap();
 
     let customer = laravel::db::table("customers")
-        .first::<tram::record::Record>()
+        .first::<polypanel::record::Record>()
         .await
         .unwrap()
         .unwrap()
@@ -131,5 +131,8 @@ async fn badge_queries_leave_out_trashed_records(app: Application) {
         .await
         .assert_redirect();
 
-    assert_eq!(tram::resource::query(&customers).count().await.unwrap(), before - 1);
+    assert_eq!(
+        polypanel::resource::query(&customers).count().await.unwrap(),
+        before - 1
+    );
 }

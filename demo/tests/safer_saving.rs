@@ -6,7 +6,7 @@ use laravel::db::col;
 use laravel::mail;
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use tram::EmailChangeEmail;
+use polypanel::EmailChangeEmail;
 
 /// What Inertia's client sends with each visit, so validation errors redirect back.
 const INERTIA_ACCEPT: &str = "text/html, application/xhtml+xml";
@@ -23,7 +23,7 @@ fn path_of(url: &str) -> &str {
 async fn coupon(code: &str) -> serde_json::Map<String, serde_json::Value> {
     laravel::db::table("coupons")
         .filter(col("code").eq(code))
-        .first::<tram::record::Record>()
+        .first::<polypanel::record::Record>()
         .await
         .unwrap()
         .unwrap_or_else(|| panic!("no coupon {code}"))
@@ -47,7 +47,7 @@ async fn a_failing_hook_undoes_the_create(app: Application) {
         .acting_as(&admin)
         .from("/admin/coupons")
         .json(json!({ "code": "SIXTY", "discount": 60, "is_active": true }))
-        .header("X-Tram-Modal", "1")
+        .header("X-PolyPanel-Modal", "1")
         .header("X-Inertia", "true")
         .header("Accept", INERTIA_ACCEPT)
         .await
@@ -79,7 +79,7 @@ async fn a_failing_hook_undoes_the_save(app: Application) {
         .acting_as(&admin)
         .from("/admin/coupons")
         .json(json!({ "code": "WELCOME10", "discount": 75, "is_active": true }))
-        .header("X-Tram-Modal", "1")
+        .header("X-PolyPanel-Modal", "1")
         .header("X-Inertia", "true")
         .header("Accept", INERTIA_ACCEPT)
         .await

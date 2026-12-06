@@ -113,7 +113,7 @@ select: the key has to exist.
 
 ## Validation
 
-Tram builds the rules from the fields, and checks them on the server before saving:
+PolyPanel builds the rules from the fields, and checks them on the server before saving:
 
 | Method | Rule |
 | --- | --- |

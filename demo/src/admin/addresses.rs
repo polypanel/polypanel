@@ -1,4 +1,4 @@
-use tram::prelude::*;
+use polypanel::prelude::*;
 
 /// A customer's addresses: a resource nested under each customer, at
 /// `/admin/customers/{customer}/addresses`. Its pages only see that customer's addresses, and new

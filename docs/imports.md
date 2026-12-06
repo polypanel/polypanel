@@ -13,7 +13,7 @@ Imports remember their progress in two tables, `imports` and `failed_import_rows
 migration and run it:
 
 ```sh
-cargo run -- tram:imports-table
+cargo run -- polypanel:imports-table
 cargo run -- migrate
 ```
 
@@ -31,7 +31,7 @@ cargo run -- queue:work
 
 ```rust
 use laravel::validation::Rule;
-use tram::prelude::*;
+use polypanel::prelude::*;
 
 fn table(&self, table: Table) -> Table {
     table.importer(
@@ -85,7 +85,7 @@ case, spaces, and underscores. The user can change each match, or choose "Don't 
 "Download example CSV" downloads a file with the columns' labels and a row of their examples, from
 `GET /{panel}/{resource}/import/example`.
 
-Before queuing the import, Tram checks that the file is a `.csv` or `.txt` file of at most 10 MB
+Before queuing the import, PolyPanel checks that the file is a `.csv` or `.txt` file of at most 10 MB
 with at least one row and no more than `max_rows`, and that every required field is matched to one
 of its headers. Errors show in the dialog.
 

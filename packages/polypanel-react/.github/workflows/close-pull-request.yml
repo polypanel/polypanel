@@ -1,0 +1,20 @@
+name: Close pull request
+
+# This repository is a read-only copy of packages/polypanel-react in polypanel/polypanel.
+on:
+    pull_request_target:
+        types: [opened]
+
+permissions:
+    pull-requests: write
+
+jobs:
+    close:
+        runs-on: ubuntu-latest
+        steps:
+            - name: Close
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  gh pr close ${{ github.event.pull_request.number }} --repo ${{ github.repository }} --comment \
+                    "Thanks! This repository is a read-only copy of \`packages/polypanel-react\` in [polypanel/polypanel](https://github.com/polypanel/polypanel), updated on every push. Please open your pull request there."

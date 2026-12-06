@@ -1,7 +1,7 @@
 use app::models::User;
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use tram::record::Record;
+use polypanel::record::Record;
 
 async fn admin() -> User {
     create!(User::factory() { email: "admin@example.com" }).await.unwrap()
@@ -47,7 +47,7 @@ async fn large_exports_are_queued_and_downloaded_from_the_notification(app: Appl
         .await
         .assert_inertia()
         .flash(
-            "tram.message",
+            "polypanel.message",
             "Your export has started. You'll get a notification when it's ready to download.",
         );
 
@@ -59,7 +59,7 @@ async fn large_exports_are_queued_and_downloaded_from_the_notification(app: Appl
     assert_eq!(export["processed_rows"], 7);
     assert!(!export["completed_at"].is_null());
     let path = export["file_path"].as_str().unwrap();
-    assert!(path.starts_with("tram-exports/"), "{path}");
+    assert!(path.starts_with("polypanel-exports/"), "{path}");
     let file = String::from_utf8(laravel::storage::get(path).await.unwrap().to_vec()).unwrap();
     let lines: Vec<&str> = file.split("\r\n").filter(|line| !line.is_empty()).collect();
     assert_eq!(lines.len(), 8);

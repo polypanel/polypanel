@@ -1,5 +1,5 @@
 /* The workspace panel's own touches, added by `WorkspaceThemePlugin`: a sidebar tinted with the
  * panel's primary color. */
-.tram-root aside {
-    background-color: color-mix(in oklab, var(--tram-primary-600) 5%, var(--color-surface));
+.polypanel-root aside {
+    background-color: color-mix(in oklab, var(--polypanel-primary-600) 5%, var(--color-surface));
 }

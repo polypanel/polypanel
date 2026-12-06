@@ -5,7 +5,7 @@
 //! Staff must protect their account with an authenticator app before they use it.
 
 use laravel::db::col;
-use tram::prelude::*;
+use polypanel::prelude::*;
 
 use crate::admin::CustomerResource;
 use crate::models::User;
@@ -14,7 +14,7 @@ pub fn panel() -> Panel {
     Panel::make()
         .id("support")
         .path("/support")
-        .brand_name("Tram Support")
+        .brand_name("PolyPanel Support")
         .primary_color("sky")
         .login::<User>()
         .can_access(|viewer| {

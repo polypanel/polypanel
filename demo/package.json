@@ -25,7 +25,7 @@
         "tailwindcss": "^4.3.3",
         "typescript": "^5.9.3",
         "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001",
-        "@tramrs/react": "0.1.0"
+        "@polypanel/react": "0.1.0"
     },
     "devDependencies": {
         "@types/node": "^22.13.5",

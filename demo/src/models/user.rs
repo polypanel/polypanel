@@ -37,7 +37,7 @@ impl UserFactory {
 }
 
 /// Database notifications go to the user's key.
-impl laravel::notification::Receives<tram::notifications::Database> for User {
+impl laravel::notification::Receives<polypanel::notifications::Database> for User {
     fn route(&self) -> Option<serde_json::Value> {
         Some(self.id.into())
     }

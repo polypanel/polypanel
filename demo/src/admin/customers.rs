@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use tram::prelude::*;
+use polypanel::prelude::*;
 
 use crate::models::User;
 

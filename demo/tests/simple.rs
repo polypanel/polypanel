@@ -2,7 +2,7 @@ use app::models::User;
 use laravel::db::col;
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use tram::record::Record;
+use polypanel::record::Record;
 
 async fn admin() -> User {
     create!(User::factory() { email: "admin@example.com" }).await.unwrap()
@@ -32,7 +32,7 @@ async fn simple_resources_create_and_edit_in_modals_on_the_list(app: Application
         .acting_as(&admin)
         .await
         .assert_inertia()
-        .component("Tram/ListRecords")
+        .component("PolyPanel/ListRecords")
         .equals("resource.simple", true)
         .equals("createForm.form.fields.0.name", "code")
         .equals("createForm.record.code", serde_json::Value::Null)
@@ -71,7 +71,7 @@ async fn simple_resources_create_and_edit_in_modals_on_the_list(app: Application
     app.post("/admin/coupons")
         .acting_as(&admin)
         .from("/admin/coupons?search=W")
-        .header("X-Tram-Modal", "1")
+        .header("X-PolyPanel-Modal", "1")
         .json(json!({ "code": "SPRING20", "discount": 20, "expires_on": "", "is_active": true }))
         .await
         .assert_redirect_to("/admin/coupons?search=W");
@@ -81,7 +81,7 @@ async fn simple_resources_create_and_edit_in_modals_on_the_list(app: Application
     app.put(format!("/admin/coupons/{winter}"))
         .acting_as(&admin)
         .from("/admin/coupons?sort=discount")
-        .header("X-Tram-Modal", "1")
+        .header("X-PolyPanel-Modal", "1")
         .json(json!({ "code": "WINTER30", "discount": 30, "expires_on": "2026-12-31", "is_active": true }))
         .await
         .assert_redirect_to("/admin/coupons?sort=discount");
@@ -93,7 +93,7 @@ async fn simple_resources_create_and_edit_in_modals_on_the_list(app: Application
         .acting_as(&admin)
         .from("/admin/coupons")
         .json(json!({ "code": "WINTER30", "discount": 0 }))
-        .header("X-Tram-Modal", "1")
+        .header("X-PolyPanel-Modal", "1")
         .header("X-Inertia", "true")
         .header("Accept", INERTIA_ACCEPT)
         .await
@@ -110,7 +110,7 @@ async fn simple_resources_create_and_edit_in_modals_on_the_list(app: Application
         .await
         .assert_ok()
         .assert_inertia()
-        .component("Tram/CreateRecord");
+        .component("PolyPanel/CreateRecord");
 }
 
 #[laravel::test]

@@ -1,4 +1,4 @@
-# Project brief: an admin panel framework for Laravel for Rust
+# Project brief: PolyPanel, admin panels for several languages
 
 You are helping me, the maintainer of an open-source project, make decisions about it. Read this
 brief first: it explains what the project is, who it is for, where it stands, and where it is
@@ -7,17 +7,17 @@ technical terms in English.
 
 ## What it is
 
-An open-source framework for building admin panels in Rust, inspired by Filament (the popular
-admin panel for Laravel in PHP). It is currently called **Tram**, published as the crate `tramrs`
-and the npm package `@tramrs/react`. The name is not final: nothing has been published yet, and I
-am open to a new name.
+**PolyPanel** is an open-source framework for building admin panels, inspired by Filament (the
+popular admin panel for Laravel in PHP). It starts in Rust, as the crate `polypanel` and the npm
+package `@polypanel/react`, and is planned for Go and PHP too, with Vue beside React. Nothing has
+been published yet.
 
 It runs on top of **Laravel for Rust**, a Rust port of Laravel's ideas (routing, query builder,
 validation, sessions, queues, mail, Inertia). Filament itself can't run there, because Filament
 is built on Livewire and Blade, which are PHP-only. This project keeps Filament's developer
 experience and moves the rendering to React through Inertia.
 
-| | Filament (PHP) | This project (Rust) |
+| | Filament (PHP) | PolyPanel (Rust) |
 | --- | --- | --- |
 | Resource definition | PHP classes | Rust `impl Resource` |
 | Rendering | Livewire + Blade | Inertia + React + Tailwind |
@@ -87,39 +87,41 @@ impl Resource for ProductResource {
 ## Strategy
 
 1. **Ship 0.1.0 soon.** Publish the Rust crate on crates.io and the React package on npm, and put
-   the documentation site on GitHub Pages. The code is ready; the open decision is the name.
-2. **Win on developer experience.** Being "Filament for Rust" is the hook. Every API should feel
-   familiar to a Filament developer and natural to a Rust developer.
-3. **Arabic and RTL as a real differentiator.** First-class RTL is rare in admin panels. It is a
-   strong reason to choose this project in the Arabic-speaking world, and a mark of quality
-   elsewhere.
-4. **Next phase (phase 6), ideas from MoonShine, another Laravel admin panel:** quick filter tabs,
-   list metrics, card views, bulk edit, settings pages, roles and permissions, social login, a JSON
-   API with OpenAPI, resources backed by any data source, more UI components, and background
-   handlers with progress.
-5. **Grow an ecosystem.** Third-party plugins, themes, and starter kits, the way Filament's
-   ecosystem made it popular.
-6. **Open source under MIT.** Adoption first; anything commercial (premium plugins, themes,
-   hosting) can come later and is not decided.
+   the documentation site on GitHub Pages. The code is ready.
+2. **One frontend, many backends.** The React pages read only JSON sent through Inertia, so any
+   server that sends the same JSON gets the same panels. The plan, in order: write that JSON up as
+   a versioned protocol with shared test cases; move the code that isn't React into
+   `@polypanel/core` and the styles into `@polypanel/theme`; add a Go backend (no Filament exists
+   for Go); add `@polypanel/vue` (Laravel developers often prefer Vue); then a PHP backend for
+   Laravel, where Filament dominates and PolyPanel offers React or Vue, first-class RTL, and the
+   same API across three languages.
+3. **Keep each backend thin.** Every feature risks being written once per backend and frontend.
+   Logic belongs in the protocol and `@polypanel/core` wherever possible.
+4. **Win on developer experience.** Every API should feel familiar to a Filament developer and
+   natural in each language.
+5. **Arabic and RTL as a real differentiator.** First-class RTL is rare in admin panels.
+6. **Phase 6, ideas from MoonShine:** quick filter tabs, list metrics, card views, bulk edit,
+   settings pages, roles and permissions, social login, a JSON API, resources backed by any data
+   source, more UI components, and background handlers with progress.
+7. **Grow an ecosystem** of plugins, themes, and starter kits, under the MIT license. Anything
+   commercial is undecided.
+
+## Where things live
+
+One development repository, `polypanel/polypanel`, holds every language. Each package is copied
+to a read-only repository for installing: `polypanel/rust`, `polypanel/react`, and later
+`polypanel/vue`, `polypanel/go` (the Go module path), and `polypanel/laravel` (Packagist).
 
 ## Constraints
 
-- Nothing has been published yet, so renaming now costs nothing for users.
-- The name must be free as a crate on crates.io, and free as an npm organization (for packages
-  like `@name/react`) and a GitHub organization. If the plain name is taken there, a suffix like
-  `-rs` or `hq` is acceptable for the organization only. Common English words are almost all taken
-  on crates.io. These names were found free on crates.io: cupola, pavilion, belvedere, boardroom,
-  dashwright, panelo, trampanel, tramdesk, trambase.
-- The name appears in code: `cargo add name`, `use name::prelude::*`, `npm i @name/react`, and
-  commands like `name:install` and `make:name-plugin`. It should be short, easy to type, and easy
-  to say in both Arabic and English.
+- The name `polypanel` is free on crates.io, npm (`@polypanel/react`), Packagist, and the Go
+  proxy. A developer browser called Polypane exists; the names differ by one letter.
+- In code it reads `cargo add polypanel`, `use polypanel::prelude::*`, `npm i @polypanel/react`,
+  and commands like `polypanel:install` and `make:polypanel-plugin`.
 
 ## The task
 
 [Replace this section with what you need. For example:]
 
-Suggest 10 names for this project that are not tied to the word "Tram" or to the Rust language.
-For each name give: its meaning, how it fits an admin panel framework, how it reads in code
-(`cargo add …`, `@…/react`), how it sounds in Arabic, and a logo idea. Then rank your top 3 and
-explain why. Remind me to check that each name is free on crates.io, npm, and GitHub before
-deciding.
+Write a launch plan for PolyPanel 0.1.0: the announcement post, where to share it (Rust, Laravel,
+and Arabic developer communities), and what to show in a 60-second demo video.

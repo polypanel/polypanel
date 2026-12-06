@@ -1,16 +1,16 @@
 use app::models::User;
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use tram::Panels;
+use polypanel::Panels;
 
 /// A staff member, with the authenticator app the support panel requires; and its secret.
 async fn staff_with_secret() -> (User, String) {
     let staff = create!(User::factory() { email: "agent@example.com" }).await.unwrap();
-    let secret = tram::mfa::generate_secret();
+    let secret = polypanel::mfa::generate_secret();
     laravel::db::table("users")
         .filter(laravel::db::col("id").eq(staff.id))
         .update(laravel::db::Values::new().set(
-            tram::mfa::SECRET_COLUMN,
+            polypanel::mfa::SECRET_COLUMN,
             laravel::crypt::encrypt_string(&secret).unwrap(),
         ))
         .await
@@ -29,8 +29,8 @@ async fn one_application_serves_two_panels_with_their_own_resources(app: Applica
     let support = app.get("/support").acting_as(&staff).await;
     let inertia = support.assert_inertia();
     inertia
-        .component("Tram/Dashboard")
-        .equals("panel.brandName", "Tram Support")
+        .component("PolyPanel/Dashboard")
+        .equals("panel.brandName", "PolyPanel Support")
         .equals("panel.primaryColor", "sky")
         .equals("panel.notifications.url", "/support/notifications")
         .equals("panel.account.logoutUrl", "/support/logout")
@@ -57,7 +57,7 @@ async fn one_application_serves_two_panels_with_their_own_resources(app: Applica
         .acting_as(&staff)
         .await
         .assert_inertia()
-        .equals("panel.brandName", "Tram Store")
+        .equals("panel.brandName", "PolyPanel Store")
         .equals("resource.url", "/admin/products");
 
     // Saving goes back to the panel it came from.
@@ -95,7 +95,7 @@ async fn a_panel_turns_away_users_it_doesnt_accept(app: Application) {
 
     // Nor log in to it.
     let visit = app.get("/support/login").await;
-    visit.assert_inertia().equals("panel.brandName", "Tram Support");
+    visit.assert_inertia().equals("panel.brandName", "PolyPanel Support");
     app.post("/support/login")
         .from("/support/login")
         .with_cookies_from(&visit)
@@ -116,7 +116,7 @@ async fn a_panel_turns_away_users_it_doesnt_accept(app: Application) {
     let login = app
         .post("/support/login/challenge")
         .with_cookies_from(&password)
-        .json(json!({ "code": tram::mfa::current_code(&secret) }))
+        .json(json!({ "code": polypanel::mfa::current_code(&secret) }))
         .await;
     login.assert_redirect_to("/support");
     app.get("/support").with_cookies_from(&login).await.assert_ok();

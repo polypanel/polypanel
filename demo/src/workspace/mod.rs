@@ -1,11 +1,11 @@
 //! A third panel, shared by teams: each team (a tenant) sees only its own tasks, at
 //! `/workspace/{team}`.
 //!
-//! Users belong to teams through `team_user`, and tasks to teams through their `team_id`. Tram
+//! Users belong to teams through `team_user`, and tasks to teams through their `team_id`. PolyPanel
 //! scopes every list, record page, widget, and export to the team in the URL, and gives new tasks
 //! its key.
 
-use tram::prelude::*;
+use polypanel::prelude::*;
 
 use crate::models::User;
 
@@ -15,7 +15,7 @@ pub fn panel() -> Panel {
     Panel::make()
         .id("workspace")
         .path("/workspace")
-        .brand_name("Tram Workspace")
+        .brand_name("PolyPanel Workspace")
         // The navigation sits in the top bar instead of a sidebar.
         .top_navigation()
         .login::<User>()

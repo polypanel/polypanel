@@ -1,7 +1,7 @@
 use laravel::db::col;
 use laravel::validation::InvalidInput;
+use polypanel::prelude::*;
 use serde_json::{Map, Value};
-use tram::prelude::*;
 
 use crate::models::User;
 
@@ -182,7 +182,7 @@ const DAYS: [(&str, &str); 7] = [
 
 /// Fails when more than one active coupon takes 50% or more.
 async fn one_big_discount() -> laravel::Result<()> {
-    let big = tram::resource::query(&CouponResource)
+    let big = polypanel::resource::query(&CouponResource)
         .filter(col("is_active").eq(true))
         .filter(col("discount").ge(50))
         .count()

@@ -1,12 +1,12 @@
 # Testing your resources
 
-`tram::testing` tests your resources the way a browser uses them: it opens their pages, fills
+`polypanel::testing` tests your resources the way a browser uses them: it opens their pages, fills
 their forms, and runs their actions over HTTP, so policies, validation, hooks, and tenancy all
 apply. Use it in Laravel for Rust's own tests, with `#[laravel::test]`:
 
 ```rust
 use laravel::testing::prelude::*;
-use tram::testing::ResourceTest;
+use polypanel::testing::ResourceTest;
 
 #[laravel::test]
 async fn products_can_be_listed_and_created(app: Application) {
@@ -88,5 +88,5 @@ else, such as `response().assert_redirect_to("/admin/login")` for a guest.
 ## Multi-factor authentication
 
 In a panel with [multi-factor authentication](panels.md#multi-factor-authentication),
-`tram::mfa::current_code(&secret)` is the code an authenticator app would show, to log in through
+`polypanel::mfa::current_code(&secret)` is the code an authenticator app would show, to log in through
 the challenge in a test.

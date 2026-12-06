@@ -1,4 +1,4 @@
-//! French for the demo's navigation. Tram ships its own text in French; labels the app doesn't
+//! French for the demo's navigation. PolyPanel ships its own text in French; labels the app doesn't
 //! translate, like the product fields here, are shown in English.
 
 pub const TRANSLATIONS: &[(&str, &str)] = &[

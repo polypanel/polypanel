@@ -14,7 +14,7 @@ async fn admin() -> User {
 async fn customer(email: &str) -> i64 {
     laravel::db::table("customers")
         .filter(col("email").eq(email))
-        .first::<tram::record::Record>()
+        .first::<polypanel::record::Record>()
         .await
         .unwrap()
         .unwrap()
@@ -27,7 +27,7 @@ async fn customer(email: &str) -> i64 {
 async fn address(label: &str) -> i64 {
     laravel::db::table("addresses")
         .filter(col("label").eq(label))
-        .first::<tram::record::Record>()
+        .first::<polypanel::record::Record>()
         .await
         .unwrap()
         .unwrap()
@@ -49,7 +49,7 @@ async fn clustered_resources_live_under_the_cluster(app: Application) {
     let page = app.get("/admin/catalog/collections").acting_as(&admin).await;
     let inertia = page.assert_inertia();
     inertia
-        .component("Tram/ListRecords")
+        .component("PolyPanel/ListRecords")
         .equals("resource.url", "/admin/catalog/collections")
         .equals("resource.breadcrumbs.0.label", "Catalog")
         .equals("resource.breadcrumbs.0.url", "/admin/catalog")
@@ -103,7 +103,7 @@ async fn a_record_has_its_sub_navigation(app: Application) {
         .acting_as(&admin)
         .await
         .assert_inertia()
-        .component("Tram/ViewRecord")
+        .component("PolyPanel/ViewRecord")
         .has_count("subNavigation", 4)
         .equals("subNavigation.0.label", "View")
         .equals("subNavigation.0.url", base.as_str())
@@ -144,7 +144,7 @@ async fn related_records_have_a_page_of_their_own(app: Application) {
         .acting_as(&admin)
         .await
         .assert_inertia()
-        .component("Tram/ManageRelatedRecords")
+        .component("PolyPanel/ManageRelatedRecords")
         .equals("recordTitle", "Ahmed Hassan")
         .equals("relationManager.name", "notes")
         .equals("relationManager.url", format!("{base}/relations/notes"))
@@ -183,7 +183,7 @@ async fn a_nested_resource_lists_only_its_parents_records(app: Application) {
     let page = app.get(&base).acting_as(&admin).await;
     let inertia = page.assert_inertia();
     inertia
-        .component("Tram/ListRecords")
+        .component("PolyPanel/ListRecords")
         .equals("records.total", 2)
         .equals("resource.url", base.as_str())
         .equals("resource.pluralLabel", "Addresses")
@@ -248,7 +248,7 @@ async fn a_nested_resource_creates_edits_and_deletes_under_its_parent(app: Appli
         .acting_as(&admin)
         .await
         .assert_inertia()
-        .component("Tram/EditRecord")
+        .component("PolyPanel/EditRecord")
         .equals("recordUrl", format!("{base}/{villa}"))
         .equals("resource.breadcrumbs.1.label", "Sara Ali");
     app.put(format!("{base}/{villa}"))

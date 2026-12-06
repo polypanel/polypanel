@@ -1,20 +1,20 @@
-// The Tram website: a landing page, in English and Arabic, and the documentation from `docs/`,
+// The PolyPanel website: a landing page, in English and Arabic, and the documentation from `docs/`,
 // which `npm run sync` copies in before each build.
 import starlight from '@astrojs/starlight';
 import { defineConfig } from 'astro/config';
 
 export default defineConfig({
-    site: 'https://tramrs.github.io',
-    base: '/tramrs',
+    site: 'https://polypanel.github.io',
+    base: '/polypanel',
     integrations: [
         starlight({
-            title: 'Tram',
+            title: 'PolyPanel',
             description: 'Filament-style admin panels for Laravel for Rust.',
             logo: { src: './src/assets/logo.svg' },
             favicon: '/favicon.svg',
-            social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/tramrs/tramrs' }],
-            editLink: { baseUrl: 'https://github.com/tramrs/tramrs/edit/main/' },
-            customCss: ['./src/styles/tram.css'],
+            social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/polypanel/polypanel' }],
+            editLink: { baseUrl: 'https://github.com/polypanel/polypanel/edit/main/' },
+            customCss: ['./src/styles/polypanel.css'],
             defaultLocale: 'root',
             locales: {
                 root: { label: 'English', lang: 'en' },
