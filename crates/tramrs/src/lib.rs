@@ -27,6 +27,7 @@ pub mod i18n;
 pub mod imports;
 pub mod infolists;
 mod login;
+pub mod mfa;
 pub mod notifications;
 pub mod options;
 pub mod pages;
@@ -145,6 +146,7 @@ fn serve(app: &mut Registrar, panel: Panel) {
                 Some(login_routes) => {
                     let guard = || login::PanelAuthenticate {
                         login_url: panel.url(&["login"]),
+                        while_challenged: false,
                     };
                     route.prefix(&path).group(login_routes.guest);
                     if panel.has_registration() {
@@ -153,7 +155,13 @@ fn serve(app: &mut Registrar, panel: Panel) {
                     if panel.has_password_reset() {
                         route.prefix(&path).group(login_routes.password_reset);
                     }
-                    route.prefix(&path).middleware(guard()).group(login_routes.account);
+                    route
+                        .prefix(&path)
+                        .middleware(login::PanelAuthenticate {
+                            login_url: panel.url(&["login"]),
+                            while_challenged: true,
+                        })
+                        .group(login_routes.account);
                     if panel.has_email_verification() {
                         route
                             .prefix(&path)
@@ -162,6 +170,7 @@ fn serve(app: &mut Registrar, panel: Panel) {
                     }
                     let verified = || accounts::PanelVerified { panel: panel.clone() };
                     let verify = panel.has_email_verification();
+                    let app_authentication = || mfa::RequireAppAuthentication { panel: panel.clone() };
                     // The routes for members: behind the login, the email verification, and
                     // `can_access`, and inside a tenant for a tenant panel.
                     macro_rules! members {
@@ -172,6 +181,7 @@ fn serve(app: &mut Registrar, panel: Panel) {
                                     .middleware(guard())
                                     .middleware(verified())
                                     .middleware(access())
+                                    .middleware(app_authentication())
                                     $(.middleware($extra))*
                                     .group($group);
                             } else {
@@ -179,6 +189,7 @@ fn serve(app: &mut Registrar, panel: Panel) {
                                     .prefix($prefix)
                                     .middleware(guard())
                                     .middleware(access())
+                                    .middleware(app_authentication())
                                     $(.middleware($extra))*
                                     .group($group);
                             }

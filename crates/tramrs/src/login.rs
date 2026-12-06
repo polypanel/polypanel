@@ -45,6 +45,8 @@ pub(crate) fn routes<U: Authenticatable + Serialize + Send + Sync + 'static>() -
 fn guest_routes<U: Authenticatable + Serialize + Send + Sync + 'static>(route: &mut Router) {
     route.get("/login", show_login);
     route.post("/login", login::<U>);
+    route.get("/login/challenge", crate::mfa::show_challenge);
+    route.post("/login/challenge", challenge::<U>);
 }
 
 fn account_routes<U: Authenticatable + Serialize + Send + Sync + 'static>(route: &mut Router) {
@@ -54,6 +56,9 @@ fn account_routes<U: Authenticatable + Serialize + Send + Sync + 'static>(route:
 fn member_routes<U: Authenticatable + Serialize + Send + Sync + 'static>(route: &mut Router) {
     route.get("/profile", show_profile::<U>);
     route.put("/profile", update_profile::<U>);
+    route.post("/profile/mfa", crate::mfa::enable);
+    route.delete("/profile/mfa", crate::mfa::disable);
+    route.post("/profile/mfa/recovery-codes", crate::mfa::regenerate_recovery_codes);
 }
 
 /// The panel props of the pages guests see: branding, language, and the `scope`'s render hooks.
@@ -66,14 +71,25 @@ pub(crate) fn guest_panel(panel: &Panel, request: &Request, scope: &str) -> Valu
     })
 }
 
-/// Sends guests to the panel's login page, and answers `401` to JSON requests.
+/// Sends guests to the panel's login page, and answers `401` to JSON requests. Users whose login
+/// still waits for a code from their authenticator app go to the challenge, unless
+/// `while_challenged` lets them through, as logging out does.
 pub(crate) struct PanelAuthenticate {
     pub login_url: String,
+    pub while_challenged: bool,
 }
 
 impl Middleware for PanelAuthenticate {
     async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
         if request.authenticated().await? {
+            if !self.while_challenged
+                && let Some(challenge) = crate::mfa::pending_challenge(&request)
+            {
+                if request.expects_json() {
+                    return Err(laravel::abort(401));
+                }
+                return Ok(Response::new(Redirect::to(challenge)));
+            }
             return Ok(next.run(request).await);
         }
         if request.expects_json() {
@@ -130,9 +146,8 @@ pub async fn login<U: Authenticatable + Serialize + Send + Sync + 'static>(
     let credentials: Credentials = serde_json::from_value(Value::Object(input))?;
 
     let password = Password::from(credentials.password);
-    auth.attempt(&credentials.email, &password)
-        .remember(credentials.remember)
-        .await?;
+    // A user with an authenticator app is remembered only once they give a code.
+    let user = auth.attempt(&credentials.email, &password).await?;
 
     // A user the panel turns away can't log in to it.
     if let Some(user) = auth.user().await?
@@ -144,12 +159,40 @@ pub async fn login<U: Authenticatable + Serialize + Send + Sync + 'static>(
         return Err(errors.into());
     }
 
-    let intended = request
+    let id = serde_json::to_value(user.auth_id())?;
+    if crate::mfa::start_challenge(&panel, &request, &id, credentials.remember).await? {
+        return Ok(Redirect::to(panel.url(&["login", "challenge"])));
+    }
+    if credentials.remember {
+        auth.login(&user).remember(true).await?;
+    }
+    Ok(Redirect::to(intended(&panel, &request)))
+}
+
+/// Where a user goes once logged in: the panel page they asked for, or the panel.
+fn intended(panel: &Panel, request: &Request) -> String {
+    request
         .session()
         .ok()
         .and_then(|session| session.pull::<String>(INTENDED))
-        .filter(|url| url.starts_with(panel.path()));
-    Ok(Redirect::to(intended.unwrap_or_else(|| panel.path().to_owned())))
+        .filter(|url| url.starts_with(panel.path()))
+        .unwrap_or_else(|| panel.path().to_owned())
+}
+
+/// `POST /{panel}/login/challenge`: finish a login with a code from the user's authenticator app,
+/// or a recovery code.
+pub async fn challenge<U: Authenticatable + Serialize + Send + Sync + 'static>(
+    panel: CurrentPanel,
+    auth: Auth<U>,
+    request: Request,
+) -> laravel::Result<Redirect> {
+    let Some(remember) = crate::mfa::answer_challenge(&panel, &request).await? else {
+        return Ok(Redirect::to(panel.url(&["login"])));
+    };
+    let user = auth.user().await?.or_abort(401)?;
+    // A new session ID, as for any login, and the remember cookie the user asked for.
+    auth.login(&user).remember(remember).await?;
+    Ok(Redirect::to(intended(&panel, &request)))
 }
 
 /// `POST /{panel}/logout`
@@ -187,6 +230,13 @@ pub async fn show_profile<U: Authenticatable + Serialize + Send + Sync + 'static
                 "email": fields.get("email").cloned().unwrap_or(Value::Null),
             }),
             profileUrl => panel.url(&["profile"]),
+            mfa => crate::mfa::profile_props(
+                &panel,
+                &request,
+                &viewer.id().cloned().unwrap_or(Value::Null),
+                fields.get("email").and_then(Value::as_str).unwrap_or_default(),
+            )
+            .await?,
         },
     ))
 }

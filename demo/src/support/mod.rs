@@ -2,6 +2,7 @@
 //!
 //! It shares the admin panel's users, so one login opens both, but only staff (with an
 //! `@example.com` address) may use it. People who signed up on the storefront are turned away.
+//! Staff must protect their account with an authenticator app before they use it.
 
 use laravel::db::col;
 use tram::prelude::*;
@@ -21,6 +22,7 @@ pub fn panel() -> Panel {
                 .user::<User>()
                 .is_some_and(|user| user.email.ends_with("@example.com"))
         })
+        .require_multi_factor_authentication()
         .database_notifications()
         .locales(["en", "ar"])
         .translations("ar", crate::admin::TRANSLATIONS.iter().copied())

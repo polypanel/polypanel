@@ -1,16 +1,18 @@
 import { useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 
+import { AppAuthentication } from '../components/AppAuthentication';
 import { Button } from '../components/Button';
 import { inputClasses } from '../components/fields';
 import { useT } from '../components/i18n';
 import { Layout } from '../components/Layout';
-import type { PanelProps } from '../types';
+import type { AppAuthentication as AppAuthenticationProps, PanelProps } from '../types';
 
 type Props = {
     panel: PanelProps;
     profile: { name: string | null; email: string | null };
     profileUrl: string;
+    mfa?: AppAuthenticationProps | null;
 };
 
 type ProfileForm = {
@@ -21,7 +23,7 @@ type ProfileForm = {
     password_confirmation: string;
 };
 
-export default function EditProfile({ panel, profile, profileUrl }: Props) {
+export default function EditProfile({ panel, profile, profileUrl, mfa }: Props) {
     const t = useT();
     const form = useForm<ProfileForm>({
         name: profile.name ?? '',
@@ -85,6 +87,11 @@ export default function EditProfile({ panel, profile, profileUrl }: Props) {
                     {form.processing ? t('Saving…') : t('Save changes')}
                 </Button>
             </form>
+            {mfa && (
+                <div className="mt-6 max-w-2xl">
+                    <AppAuthentication mfa={mfa} />
+                </div>
+            )}
         </Layout>
     );
 }

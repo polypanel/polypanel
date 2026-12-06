@@ -6,8 +6,8 @@ components.
 
 1. [Getting started](getting-started.md): install Tram, run `tram:install`, and generate your first
    resource.
-2. [Panels](panels.md): path, branding, login, navigation, theme, languages, and several panels
-   in one application.
+2. [Panels](panels.md): path, branding, login and multi-factor authentication, navigation, theme,
+   languages, and several panels in one application.
     - [Multi-tenancy](tenancy.md): records split between teams, with the team in the URL and a
       team switcher.
 3. [Resources](resources.md): labels, relationships, relation managers, authorization,

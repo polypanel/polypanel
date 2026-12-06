@@ -116,6 +116,8 @@ struct PanelInner {
     notifications: Option<Option<u64>>,
     password_reset: bool,
     email_verification: bool,
+    /// Multi-factor authentication: `Some(required)`.
+    mfa: Option<bool>,
     user_table: String,
     user_key: String,
     resources: Vec<Arc<dyn Resource>>,
@@ -156,6 +158,7 @@ impl Panel {
                 registration: false,
                 notifications: None,
                 password_reset: false,
+                mfa: None,
                 email_verification: false,
                 user_table: "users".into(),
                 user_key: "id".into(),
@@ -226,6 +229,16 @@ impl Panel {
     /// Whether guests can reset a forgotten password by email.
     pub fn has_password_reset(&self) -> bool {
         self.inner.password_reset
+    }
+
+    /// Whether users can protect their account with an authenticator app.
+    pub fn has_multi_factor_authentication(&self) -> bool {
+        self.inner.mfa.is_some()
+    }
+
+    /// Whether users must set up an authenticator app before they use the panel.
+    pub fn requires_multi_factor_authentication(&self) -> bool {
+        self.inner.mfa == Some(true)
     }
 
     /// Whether users must verify their email address before they use the panel.
@@ -576,6 +589,24 @@ impl PanelBuilder {
         self
     }
 
+    /// Let users protect their account with an authenticator app (TOTP): they set it up on their
+    /// profile page, get recovery codes, and then give a code after their password when they log
+    /// in. Needs [`login`](Self::login), and the two columns `tram:mfa-table` adds to the users
+    /// table.
+    #[must_use]
+    pub fn multi_factor_authentication(mut self) -> Self {
+        self.inner.mfa.get_or_insert(false);
+        self
+    }
+
+    /// As [`multi_factor_authentication`](Self::multi_factor_authentication), and users without an
+    /// authenticator app are sent to their profile to set one up before they use the panel.
+    #[must_use]
+    pub fn require_multi_factor_authentication(mut self) -> Self {
+        self.inner.mfa = Some(true);
+        self
+    }
+
     /// The users table and its key column, when they aren't `users` and `id`.
     #[must_use]
     pub fn user_table(mut self, table: impl Into<String>, key: impl Into<String>) -> Self {
@@ -731,8 +762,9 @@ impl PanelBuilder {
     pub fn build(self) -> Panel {
         let inner = &self.inner;
         assert!(
-            inner.login.is_some() || !(inner.registration || inner.password_reset || inner.email_verification),
-            "registration, password reset, and email verification need the panel's login: call `.login::<User>()`"
+            inner.login.is_some()
+                || !(inner.registration || inner.password_reset || inner.email_verification || inner.mfa.is_some()),
+            "registration, password reset, email verification, and multi-factor authentication need the panel's login: call `.login::<User>()`"
         );
         assert!(
             inner.login.is_some() || inner.notifications.is_none(),

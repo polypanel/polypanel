@@ -3,8 +3,23 @@ use laravel::model::create;
 use laravel::testing::prelude::*;
 use tram::Panels;
 
+/// A staff member, with the authenticator app the support panel requires; and its secret.
+async fn staff_with_secret() -> (User, String) {
+    let staff = create!(User::factory() { email: "agent@example.com" }).await.unwrap();
+    let secret = tram::mfa::generate_secret();
+    laravel::db::table("users")
+        .filter(laravel::db::col("id").eq(staff.id))
+        .update(laravel::db::Values::new().set(
+            tram::mfa::SECRET_COLUMN,
+            laravel::crypt::encrypt_string(&secret).unwrap(),
+        ))
+        .await
+        .unwrap();
+    (staff, secret)
+}
+
 async fn staff() -> User {
-    create!(User::factory() { email: "agent@example.com" }).await.unwrap()
+    staff_with_secret().await.0
 }
 
 #[laravel::test]
@@ -90,12 +105,18 @@ async fn a_panel_turns_away_users_it_doesnt_accept(app: Application) {
         .await
         .assert_redirect_back_with_errors(&["email"]);
 
-    // Staff log in to it, and land on its dashboard.
-    let staff = staff().await;
-    let login = app
+    // Staff log in to it with their password and a code, and land on its dashboard.
+    let (staff, secret) = staff_with_secret().await;
+    let password = app
         .post("/support/login")
         .with_cookies_from(&visit)
         .json(json!({ "email": staff.email, "password": "password" }))
+        .await;
+    password.assert_redirect_to("/support/login/challenge");
+    let login = app
+        .post("/support/login/challenge")
+        .with_cookies_from(&password)
+        .json(json!({ "code": tram::mfa::current_code(&secret) }))
         .await;
     login.assert_redirect_to("/support");
     app.get("/support").with_cookies_from(&login).await.assert_ok();

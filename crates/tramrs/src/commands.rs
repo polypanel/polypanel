@@ -1,5 +1,5 @@
 //! Console commands: `tram:install`, `make:tram-resource`, `make:tram-page`, and
-//! `tram:notifications-table`, `tram:imports-table`, and `tram:exports-table`.
+//! `tram:notifications-table`, `tram:imports-table`, `tram:exports-table`, and `tram:mfa-table`.
 //!
 //! [`TramServiceProvider`](crate::TramServiceProvider) registers them. The generators write plain
 //! source files under the application's base path and never overwrite a file unless `--force` is
@@ -13,13 +13,14 @@ use laravel::str::Str;
 use laravel::{Error, ErrorContext as _, Result};
 
 /// The pages Tram renders, which `tram:install` re-exports from `@tramrs/react`.
-const PAGES: [&str; 11] = [
+const PAGES: [&str; 12] = [
     "Dashboard",
     "ListRecords",
     "CreateRecord",
     "EditRecord",
     "ViewRecord",
     "Login",
+    "MfaChallenge",
     "Register",
     "RequestPasswordReset",
     "ResetPassword",
@@ -206,6 +207,24 @@ impl ImportsTable {
     }
 }
 
+/// Write a migration that adds the columns multi-factor authentication uses to the `users` table.
+#[derive(clap::Parser)]
+#[command(name = "tram:mfa-table")]
+struct MfaTable;
+
+#[laravel::console::command]
+impl MfaTable {
+    async fn handle(self, console: &mut Console) -> Result<()> {
+        named_migration(
+            console,
+            "add_app_authentication_to_users_table",
+            "users",
+            crate::mfa::MIGRATION,
+            "Run `migrate`, then call `.multi_factor_authentication()` on the panel.",
+        )
+    }
+}
+
 /// Write a migration for the `exports` table that queued exports use.
 #[derive(clap::Parser)]
 #[command(name = "tram:exports-table")]
@@ -223,11 +242,17 @@ impl ExportsTable {
     }
 }
 
-/// Write `database/migrations/{now}_create_{table}_table.rs`, unless a migration of that name
-/// exists.
+/// Write a migration that creates `table`: `database/migrations/{now}_create_{table}_table.rs`,
+/// unless a migration of that name exists.
 fn migration(console: &mut Console, table: &str, contents: &str, next: &str) -> Result<()> {
+    named_migration(console, &format!("create_{table}_table"), table, contents, next)
+}
+
+/// Write `database/migrations/{now}_{name}.rs` for the `table` table, unless a migration of that
+/// name exists.
+fn named_migration(console: &mut Console, name: &str, table: &str, contents: &str, next: &str) -> Result<()> {
     let base = laravel::config().app.base_path.clone();
-    let suffix = format!("_create_{table}_table.rs");
+    let suffix = format!("_{name}.rs");
     let existing = fs::read_dir(base.join("database/migrations"))
         .into_iter()
         .flatten()

@@ -81,6 +81,42 @@ your own pages as Laravel asks; Tram's pages work beside them.
 Your resources' policies still decide what each user may do once they are in. The demo lets
 anyone register, and only staff, with an `@example.com` address, add categories.
 
+### Multi-factor authentication
+
+`.multi_factor_authentication()` lets users protect their account with an authenticator app,
+such as Google Authenticator, 1Password, or Authy (TOTP: six-digit codes that change every 30
+seconds). It needs two columns on the users table; `tram:mfa-table` writes the migration:
+
+```shell
+cargo run -- tram:mfa-table
+cargo run -- migrate
+```
+
+```rust
+Panel::make()
+    .login::<User>()
+    .multi_factor_authentication()
+```
+
+- **Setting it up.** The profile page gets an "Authenticator app" section with a QR code and the
+  key to type by hand. Once the user enters a code from the app, Tram saves the secret and shows
+  eight recovery codes, once. Each recovery code signs in one time when the phone is lost.
+- **Logging in.** A user with an app gives their password, then a code from the app or a
+  recovery code at `/admin/login/challenge`. Until they do, every panel sends them back to the
+  challenge (JSON requests get a `401`); signing out still works. "Remember me" sets its cookie
+  only once the code is right.
+- **Managing it.** With a code, the profile page makes new recovery codes or turns the app off.
+- **Safety.** The secret and the recovery codes' hashes are encrypted with `APP_KEY`. A code from
+  the app works once, and the challenge allows five tries a minute, counted in the cache.
+
+`.require_multi_factor_authentication()` also sends users without an app to their profile page
+to set one up before they use the panel, and keeps them from turning it off. The demo's support
+panel requires it.
+
+Because the user is logged in while the challenge waits, routes of your own outside Tram's
+panels should check `tram::mfa::awaiting_code(&request)` before trusting the login. In tests,
+`tram::mfa::current_code(&secret)` gives the code an app would show.
+
 ## Database notifications
 
 `.database_notifications()` puts a bell in the top bar, with the signed-in user's

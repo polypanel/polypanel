@@ -68,11 +68,12 @@ function Toast() {
 
     if (!visible) return null;
 
-    const success = visible.type === 'success';
+    const [icon, color] =
+        visible.type === 'success' ? ['check-circle', 'text-emerald-500'] : visible.type === 'warning' ? ['exclamation-triangle', 'text-amber-500'] : ['x-circle', 'text-rose-500'];
     return (
         <div className="pointer-events-none fixed inset-x-0 top-4 z-50 flex justify-center px-4 sm:justify-end">
             <div role="status" className="pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-xl bg-surface p-4 shadow-lg ring-1 ring-gray-950/5">
-                <Icon name={success ? 'check-circle' : 'x-circle'} className={`size-6 ${success ? 'text-emerald-500' : 'text-rose-500'}`} />
+                <Icon name={icon} className={`size-6 ${color}`} />
                 <p className="flex-1 text-sm font-medium text-gray-900">{visible.message}</p>
                 <button type="button" onClick={() => setVisible(null)} className="text-gray-400 hover:text-gray-500">
                     <span className="sr-only">{t('Close')}</span>

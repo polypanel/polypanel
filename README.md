@@ -148,6 +148,7 @@ cargo run -- make:tram-page SalesOverview            # a custom page and its Rea
 cargo run -- tram:notifications-table               # the migration for database notifications
 cargo run -- tram:imports-table                     # the migration for CSV imports
 cargo run -- tram:exports-table                     # the migration for queued exports
+cargo run -- tram:mfa-table                         # the users table's columns for multi-factor authentication
 ```
 
 Each command registers what it writes in `src/admin/mod.rs`: the `mod` line and a `.resource(..)`
@@ -230,8 +231,9 @@ you pass `--force`. Without the service provider, add the commands with
 - **Login and profile**: `Panel::make().login::<User>()` serves a login page at `/admin/login`,
   sends guests there (and back to the page they asked for), and adds a user menu with a profile
   page (name, email, and password) and sign-out. Add `.registration()` for a sign-up page,
-  `.password_reset()` for reset links by email, and `.email_verification()` to keep users out
-  until they open the link emailed to them.
+  `.password_reset()` for reset links by email, `.email_verification()` to keep users out
+  until they open the link emailed to them, and `.multi_factor_authentication()` for codes from an
+  authenticator app, with recovery codes, after the password.
 - **Several panels**: serve an admin panel and, say, a support panel from one application with
   `TramServiceProvider::new(admin).panel(support)`, each with its own id, path, resources, and
   colors. `.can_access(|viewer| ..)` keeps a panel to the users it's for, and handlers find their
@@ -386,7 +388,8 @@ The demo's HTTP tests (`demo/tests/admin.rs`) cover the dashboard, searching, so
 validation, creating, editing, deleting, bulk deleting, view pages, actions, policies, hooks,
 login, soft deletes, dashboard widgets, global search, table extras, custom pages, reactive fields,
 relation managers, plugins, file uploads, relationships, and Arabic localization;
-`demo/tests/tenancy.rs` covers multi-tenancy.
+`demo/tests/tenancy.rs` covers multi-tenancy, and `demo/tests/mfa.rs` multi-factor
+authentication.
 
 ## Roadmap
 

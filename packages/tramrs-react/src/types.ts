@@ -400,4 +400,15 @@ export type Stat = {
     prefix: string | null;
 };
 
-export type Notification = { type: 'success' | 'danger'; message: string };
+export type Notification = { type: 'success' | 'warning' | 'danger'; message: string };
+
+/** The profile page's authenticator app section. */
+export type AppAuthentication = {
+    enabled: boolean;
+    required: boolean;
+    setup: { secret: string; uri: string; qrCode: string } | null;
+    recoveryCodes: string[] | null;
+    recoveryCodesLeft: number;
+    url: string;
+    recoveryCodesUrl: string;
+};
