@@ -44,6 +44,7 @@ mod replicate;
 pub mod resource;
 pub mod tables;
 pub mod tenancy;
+pub mod testing;
 pub mod uploads;
 pub mod widgets;
 mod wizard;

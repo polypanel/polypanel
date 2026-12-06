@@ -262,7 +262,10 @@ you pass `--force`. Without the service provider, add the commands with
   and `after_restore` run async code with the record.
 - **Plugins**: a `Plugin` adds its resources, pages, widgets, translations, render hooks, routes,
   migrations, and theme (font, colors, stylesheets) with `Panel::make().plugin(..)`;
-  `make:tram-plugin Blog` writes one. `CustomField`, `CustomColumn`, and `CustomEntry` render React
+  `make:tram-plugin Blog` writes one.
+- **Testing helpers**: `tram::testing::ResourceTest` opens a resource's list, searches, filters,
+  and sorts it, fills its forms, and runs its actions, with assertions such as `assert_can_see`
+  and `assert_errors`. See [docs/testing.md](docs/testing.md). `CustomField`, `CustomColumn`, and `CustomEntry` render React
   components a plugin registers with `registerPlugin`, and render hooks place components in the
   sidebar, top bar, page content, and login page.
 - **Custom pages and navigation**: a `CustomPage` (slug, title, Inertia component, async props,
@@ -391,7 +394,8 @@ validation, creating, editing, deleting, bulk deleting, view pages, actions, pol
 login, soft deletes, dashboard widgets, global search, table extras, custom pages, reactive fields,
 relation managers, plugins, file uploads, relationships, and Arabic localization;
 `demo/tests/tenancy.rs` covers multi-tenancy, `demo/tests/mfa.rs` multi-factor
-authentication, and `demo/tests/plugins.rs` plugin routes, migrations, and themes.
+authentication, and `demo/tests/plugins.rs` plugin routes, migrations, and themes;
+`demo/tests/resource_testing.rs` uses Tram's testing helpers.
 
 ## Roadmap
 
