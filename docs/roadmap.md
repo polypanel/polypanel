@@ -36,6 +36,9 @@ Done:
 
 ## Phase 5: closing the gap with Filament
 
+The same items, with acceptance criteria for each, are a GitSynk plan at
+`.onsynk/gitsynk/plans/phase-5.text`, ready to become GitHub issues.
+
 | # | Item | Scope | Size |
 | --- | --- | --- | --- |
 | 20 | Panel chrome | Brand logo (with a dark mode logo), favicon, a sidebar that collapses on desktop, top navigation instead of the sidebar, user menu items, and navigation badges | M |
