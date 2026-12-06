@@ -521,6 +521,9 @@ impl FilterData {
 
     /// A column of the resource's table, qualified with its name, for conditions.
     pub fn column(&self, name: &str) -> Expr {
+        if self.table.is_empty() {
+            return col(name);
+        }
         col(format!("{}.{name}", self.table))
     }
 

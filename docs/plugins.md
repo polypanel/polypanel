@@ -113,6 +113,26 @@ impl StarRating {
 When no component is registered under a field's name, the form shows a notice in its place. An
 unregistered column or entry falls back to plain text.
 
+## Widgets
+
+A plugin's `register` can add dashboard widgets like the application does. A
+[`CustomWidget`](dashboard.md#custom-widgets) renders a component the React half registers under
+`widgets`:
+
+```rust
+fn register(&self, panel: PanelBuilder) -> PanelBuilder {
+    panel.widget(
+        CustomWidget::make("publishing-goal")
+            .heading("Publishing goal")
+            .prop("goal", 10)
+            .polling(15),
+    )
+}
+```
+
+The widget goes after the ones added before the plugin, so call `.plugin(..)` where it should
+appear.
+
 ## Render hooks
 
 A render hook shows a registered component at a place in the layout:
@@ -166,6 +186,7 @@ export default definePlugin({
     columns: { 'star-rating': StarRatingColumn },
     entries: { 'star-rating': StarRatingEntry },
     components: { 'store-status': StoreStatus },
+    widgets: { 'publishing-goal': PublishingGoal },
 });
 ```
 
@@ -189,7 +210,9 @@ What each component receives:
 - **Entry** (`CustomEntryProps`): `field`, `value`, the whole `record`, and `props`.
 - **Hook component** (`HookComponentProps`): the panel's props (`panel`) and the hook's `props`.
   On the login page, `panel` has only the brand name, primary color, and hooks.
+- **Widget** (`CustomWidgetProps`): the widget's `heading`, its `props` (with what `data` loaded),
+  and the dashboard's `filters`.
 
-`registerField`, `registerColumn`, `registerEntry`, and `registerComponent` register one
+`registerField`, `registerColumn`, `registerEntry`, `registerComponent`, and `registerWidget` register one
 component at a time, for an application's own components outside a plugin. Components can use
 `useT` for translations, so a plugin's Rust half can ship its strings with `.translations`.

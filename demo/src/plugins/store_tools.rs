@@ -6,11 +6,22 @@ use tram::prelude::*;
 /// What the panel takes: `Panel::make().plugin(StoreToolsPlugin::make().announcement(".."))`.
 pub struct StoreToolsPlugin {
     announcement: Option<String>,
+    publishing_goal: Option<u64>,
 }
 
 impl StoreToolsPlugin {
     pub fn make() -> Self {
-        Self { announcement: None }
+        Self {
+            announcement: None,
+            publishing_goal: None,
+        }
+    }
+
+    /// A dashboard widget with how many products are published, against this goal.
+    #[must_use]
+    pub fn publishing_goal(mut self, goal: u64) -> Self {
+        self.publishing_goal = Some(goal);
+        self
     }
 
     /// Show this message above the dashboard.
@@ -35,8 +46,27 @@ impl Plugin for StoreToolsPlugin {
                 (":count of :max stars", ":count من :max نجوم"),
                 ("Not rated", "بدون تقييم"),
                 ("Dismiss", "إخفاء"),
+                ("Publishing goal", "هدف النشر"),
+                (":count of :goal products published", "نُشر :count من :goal منتجات"),
+                ("Goal reached", "تحقّق الهدف"),
             ],
         );
+        if let Some(goal) = self.publishing_goal {
+            // A widget the plugin's React half draws, refreshed every 15 seconds.
+            panel = panel.widget(
+                CustomWidget::make("publishing-goal")
+                    .heading("Publishing goal")
+                    .prop("goal", goal)
+                    .data(|_context| async move {
+                        let published = laravel::db::table("products")
+                            .filter(laravel::db::col("status").eq("published"))
+                            .count()
+                            .await?;
+                        Ok(serde_json::Map::from_iter([("published".to_owned(), published.into())]))
+                    })
+                    .polling(15),
+            );
+        }
         if let Some(message) = &self.announcement {
             panel = panel.render_hook(
                 RenderHook::ContentStart,

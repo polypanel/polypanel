@@ -139,21 +139,46 @@ pub(crate) fn notify(message: impl Into<String>) -> laravel::Result<()> {
     inertia::flash("tram", json!({ "type": "success", "message": message.into() }))
 }
 
-/// `GET /{panel}`: the dashboard with the panel's widgets.
+#[laravel::query]
+pub struct DashboardQuery {
+    /// The dashboard filters' values, by field name.
+    #[default]
+    filters: HashMap<String, String>,
+}
+
+/// `GET /{panel}`: the dashboard with the panel's widgets, narrowed by its filters.
 pub async fn dashboard(panel: Inject<Panel>, request: Request) -> laravel::Result<Page> {
     let viewer = panel.viewer(&request).await?;
+    let query: DashboardQuery = request.query().await?;
+    let values = panel.dashboard_filter_values(&query.filters);
     let mut widgets = Vec::with_capacity(panel.widgets().len());
-    for widget in panel.widgets() {
-        widgets.extend(widget.resolve(&panel, &viewer).await?);
+    for (id, widget) in panel.widgets().iter().enumerate() {
+        widgets.extend(widget.resolve(id, &panel, &viewer, &values).await?);
     }
+    let filters = match panel.dashboard_filter_form() {
+        Some(form) => json!({ "form": form.to_json(false).await?, "values": values }),
+        None => Value::Null,
+    };
 
     Ok(inertia::render(
         "Tram/Dashboard",
         props! {
             panel => panel.shell(None, &viewer).await?,
             widgets,
+            filters,
         },
     ))
+}
+
+/// `GET /{panel}/widgets/{widget}`: one dashboard widget's JSON, with the dashboard's filters,
+/// for a widget that polls.
+pub async fn widget(panel: Inject<Panel>, Params(id): Params<usize>, request: Request) -> laravel::Result<Json<Value>> {
+    let viewer = panel.viewer(&request).await?;
+    let query: DashboardQuery = request.query().await?;
+    let values = panel.dashboard_filter_values(&query.filters);
+    let widget = panel.widgets().get(id).or_abort(404)?;
+    let value = widget.resolve(id, &panel, &viewer, &values).await?.or_abort(404)?;
+    Ok(Json(value))
 }
 
 /// `GET /{panel}/{page}` for a custom page: its component with the panel shell, its title, and

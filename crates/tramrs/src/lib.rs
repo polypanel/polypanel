@@ -77,7 +77,7 @@ pub mod prelude {
         Column, CustomColumn, DateFilter, Filter, FilterData, Group, IconColumn, ImageColumn, SelectColumn,
         SelectFilter, Summary, Table, TernaryFilter, TextColumn, TextInputColumn, ToggleColumn,
     };
-    pub use crate::widgets::{Chart, ChartType, Stat, TableWidget, Widget};
+    pub use crate::widgets::{Chart, ChartType, CustomWidget, Stat, TableWidget, Widget, WidgetContext};
 }
 
 /// Registers a panel's routes and makes the panel injectable as `Inject<Panel>`.
@@ -144,6 +144,7 @@ impl ServiceProvider for TramServiceProvider {
 fn routes(route: &mut Router) {
     route.get("/", handlers::dashboard);
     route.get("/search", handlers::global_search);
+    route.get("/widgets/{widget}", handlers::widget);
     route.get("/notifications", notifications::index);
     route.delete("/notifications", notifications::clear);
     route.get("/notifications/unread", notifications::unread);

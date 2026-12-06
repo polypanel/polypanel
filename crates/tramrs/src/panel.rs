@@ -45,6 +45,7 @@ struct PanelInner {
     navigation_items: Vec<NavigationItem>,
     navigation_groups: Vec<String>,
     widgets: Vec<Widget>,
+    dashboard_filters: Vec<crate::forms::Field>,
     locale: String,
     locales: Vec<String>,
     translations: Translations,
@@ -80,6 +81,7 @@ impl Panel {
                 navigation_items: Vec::new(),
                 navigation_groups: Vec::new(),
                 widgets: Vec::new(),
+                dashboard_filters: Vec::new(),
                 locale: "en".into(),
                 locales: Vec::new(),
                 translations: Translations::default(),
@@ -154,6 +156,34 @@ impl Panel {
 
     pub fn widgets(&self) -> &[Widget] {
         &self.inner.widgets
+    }
+
+    /// The form above the dashboard's widgets, if it has filters.
+    pub(crate) fn dashboard_filter_form(&self) -> Option<crate::forms::Form> {
+        (!self.inner.dashboard_filters.is_empty()).then(|| {
+            crate::forms::Form::make()
+                .columns(4)
+                .schema(self.inner.dashboard_filters.clone())
+        })
+    }
+
+    /// The dashboard filters' values in a request's `filters`, by field name: a value for each
+    /// field, `null` when it's empty.
+    pub(crate) fn dashboard_filter_values(
+        &self,
+        given: &std::collections::HashMap<String, String>,
+    ) -> serde_json::Map<String, Value> {
+        let mut values = serde_json::Map::new();
+        if let Some(form) = self.dashboard_filter_form() {
+            for field in form.visible(false) {
+                let value = given
+                    .get(field.name())
+                    .filter(|value| !value.is_empty())
+                    .map_or(Value::Null, |value| Value::String(value.clone()));
+                values.insert(field.name().to_owned(), value);
+            }
+        }
+        values
     }
 
     pub fn page(&self, slug: &str) -> Option<&Arc<dyn CustomPage>> {
@@ -554,8 +584,18 @@ impl PanelBuilder {
         self
     }
 
+    /// A form above the dashboard whose values narrow its widgets, such as a date range. Each
+    /// widget reads them with `.filtered(|filters| ..)`, or a [`CustomWidget`](crate::widgets::CustomWidget)
+    /// from its context. The values stay in the page's URL.
+    #[must_use]
+    pub fn dashboard_filters(mut self, fields: impl IntoIterator<Item = crate::forms::Field>) -> Self {
+        self.inner.dashboard_filters.extend(fields);
+        self
+    }
+
     /// Add one dashboard widget: a [`Stat`](crate::widgets::Stat), a
-    /// [`Chart`](crate::widgets::Chart), or a [`TableWidget`](crate::widgets::TableWidget).
+    /// [`Chart`](crate::widgets::Chart), a [`TableWidget`](crate::widgets::TableWidget), or a
+    /// [`CustomWidget`](crate::widgets::CustomWidget), which a plugin can add from its `register`.
     #[must_use]
     pub fn widget(mut self, widget: impl Into<Widget>) -> Self {
         self.inner.widgets.push(widget.into());

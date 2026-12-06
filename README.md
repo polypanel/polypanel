@@ -258,8 +258,10 @@ you pass `--force`. Without the service provider, add the commands with
   every resource's `globally_searchable_attributes` (the record title by default, related columns
   included), shows `global_search_details` under each result, and opens its view or edit page.
 - **Dashboard widgets**: `Stat::count`, `Stat::sum`, and `Stat::avg` cards; bar, line, pie, and
-  doughnut charts grouped by a column or by day or month; and short tables of a resource's records
-  that link to their view pages:
+  doughnut charts grouped by a column or by day or month; short tables of a resource's records
+  that link to their view pages; dashboard filters (`.dashboard_filters([..])`) that widgets read
+  with `.filtered(..)`; widgets that reload on their own (`.polling(10)`); and `CustomWidget`s
+  whose React component a plugin registers with `registerWidget`:
 
     ```rust
     Panel::make()

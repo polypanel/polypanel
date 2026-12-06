@@ -3,7 +3,7 @@ pub(crate) mod categories;
 mod collections;
 mod coupons;
 mod customers;
-mod products;
+pub(crate) mod products;
 mod reports;
 
 use laravel::db::col;
@@ -44,32 +44,47 @@ pub fn panel() -> Panel {
                 .open_in_new_tab(),
         )
         .navigation_groups(["Shop", "Insights"])
-        .plugin(StoreToolsPlugin::make().announcement("Free shipping on every order this week."))
+        // Above the widgets: a date range and a status, which the widgets below narrow by.
+        .dashboard_filters([
+            DatePicker::make("from").label("Created from"),
+            DatePicker::make("until").label("Created until"),
+            Select::make("status")
+                .label("Product status")
+                .options(products::STATUSES),
+        ])
         .widgets([
             Stat::count("Products", "products")
                 .icon("shopping-bag")
-                .description("In the catalog"),
+                .description("In the catalog")
+                .filtered(product_filters),
             Stat::count("Published", "products")
                 .filter(col("status").eq("published"))
                 .color("success")
-                .icon("check-circle"),
+                .icon("check-circle")
+                .filtered(created_between),
             Stat::sum("Units in stock", "products", "stock")
                 .color("info")
-                .icon("archive-box"),
+                .icon("archive-box")
+                .filtered(product_filters),
+            // Refreshes every 10 seconds, for sign-ups as they come.
             Stat::count("Customers", "customers")
                 .filter(col("deleted_at").is_null())
                 .color("warning")
-                .icon("users"),
+                .icon("users")
+                .filtered(created_between)
+                .polling(10),
         ])
         .widget(
             Chart::line("New customers", "customers")
                 .description("Sign-ups over the last two weeks")
-                .per_day("created_at", 14),
+                .per_day("created_at", 14)
+                .filtered(created_between),
         )
         .widget(
             Chart::doughnut("Products by status", "products")
                 .group_by("status")
-                .labels([("draft", "Draft"), ("published", "Published"), ("archived", "Archived")]),
+                .labels([("draft", "Draft"), ("published", "Published"), ("archived", "Archived")])
+                .filtered(created_between),
         )
         .widget(
             Chart::bar("Stock by category", "products")
@@ -77,7 +92,8 @@ pub fn panel() -> Panel {
                 .relationship("categories", "name")
                 .sum("stock")
                 .color("info")
-                .column_span_full(),
+                .column_span_full()
+                .filtered(product_filters),
         )
         .widget(
             TableWidget::make("Latest products", "products")
@@ -88,7 +104,15 @@ pub fn panel() -> Panel {
                     TextColumn::make("status").badge(),
                 ])
                 .sort("created_at", true)
-                .limit(5),
+                .limit(5)
+                .column_span_half()
+                .filtered(product_filters),
+        )
+        // After the widgets, so the plugin's widget comes last, beside the table.
+        .plugin(
+            StoreToolsPlugin::make()
+                .announcement("Free shipping on every order this week.")
+                .publishing_goal(10),
         )
         .build()
 }
@@ -100,4 +124,25 @@ pub(crate) fn sku_part(name: &str) -> String {
         .filter(|word| !word.is_empty())
         .collect::<Vec<_>>()
         .join("-")
+}
+
+/// The dashboard's date range, on a table's `created_at`. "Until" takes the whole day.
+fn created_between(filters: &FilterData) -> Vec<laravel::db::Condition> {
+    let mut conditions = Vec::new();
+    if let Some(from) = filters.str("from") {
+        conditions.push(filters.column("created_at").ge(from.to_owned()));
+    }
+    if let Some(until) = filters.str("until") {
+        conditions.push(filters.column("created_at").le(format!("{until}T23:59:59.999999")));
+    }
+    conditions
+}
+
+/// The date range, and the product status, for widgets on products.
+fn product_filters(filters: &FilterData) -> Vec<laravel::db::Condition> {
+    let mut conditions = created_between(filters);
+    if let Some(status) = filters.str("status") {
+        conditions.push(filters.column("status").eq(status.to_owned()));
+    }
+    conditions
 }

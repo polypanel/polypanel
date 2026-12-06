@@ -60,6 +60,7 @@ in your HTML template's `<head>`:
 | `Chart` | A chart from a chart widget's props |
 | `ThemeMenu`, `useTheme`, `applyTheme` | The theme menu, and the theme as state |
 | `useT`, `translate`, `useLanguage`, `Emphasis` | Translations (below) |
+| `registerWidget` | A React component for a [custom dashboard widget](dashboard.md#custom-widgets) |
 | `PanelProps`, `ChartWidget`, … | Types for the props Tram sends |
 
 ## Translations

@@ -1,22 +1,85 @@
 //! Dashboard widgets.
 
 use std::collections::HashMap;
+use std::fmt;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
 
 use laravel::db::{Condition, Value as DbValue, col};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::auth::Viewer;
 use crate::panel::Panel;
 use crate::query::{self, ListRequest};
 use crate::record::Record;
 use crate::relationships::OptionsSource;
-use crate::tables::{Column, Table};
+use crate::tables::{Column, FilterData, Table};
 
 #[derive(Clone, Debug)]
 enum Aggregate {
     Count,
     Sum(String),
     Avg(String),
+}
+
+/// The conditions a widget takes from the dashboard's filters.
+type FilterFn = dyn Fn(&FilterData) -> Vec<Condition> + Send + Sync;
+
+#[derive(Clone)]
+struct Filtered(Arc<FilterFn>);
+
+impl fmt::Debug for Filtered {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("Filtered")
+    }
+}
+
+/// The dashboard filters' values for a widget on `table`, and the conditions it takes from them.
+fn conditions(filtered: Option<&Filtered>, filters: &Map<String, Value>, table: &str) -> Vec<Condition> {
+    let Some(Filtered(filtered)) = filtered else {
+        return Vec::new();
+    };
+    filtered(&FilterData {
+        values: filters.clone(),
+        table: table.to_owned(),
+    })
+}
+
+/// `filtered` and `polling`, the same on every built-in widget.
+macro_rules! widget_options {
+    ($widget:ty) => {
+        impl $widget {
+            /// Narrow the widget by the dashboard's filters (see
+            /// [`PanelBuilder::dashboard_filters`](crate::PanelBuilder::dashboard_filters)): the
+            /// closure reads their values and returns conditions on the widget's table.
+            ///
+            /// ```ignore
+            /// .filtered(|filters| {
+            ///     let mut conditions = Vec::new();
+            ///     if let Some(from) = filters.str("from") {
+            ///         conditions.push(filters.column("created_at").ge(from.to_owned()));
+            ///     }
+            ///     conditions
+            /// })
+            /// ```
+            #[must_use]
+            pub fn filtered(
+                mut self,
+                filtered: impl Fn(&FilterData) -> Vec<Condition> + Send + Sync + 'static,
+            ) -> Self {
+                self.filtered = Some(Filtered(Arc::new(filtered)));
+                self
+            }
+
+            /// Refresh the widget every `seconds` while the dashboard is open.
+            #[must_use]
+            pub fn polling(mut self, seconds: u64) -> Self {
+                self.polling = (seconds > 0).then_some(seconds);
+                self
+            }
+        }
+    };
 }
 
 /// A stat card on the dashboard, computed from a table when the page loads.
@@ -30,7 +93,11 @@ pub struct Stat {
     color: String,
     icon: Option<String>,
     prefix: Option<String>,
+    filtered: Option<Filtered>,
+    polling: Option<u64>,
 }
+
+widget_options!(Stat);
 
 impl Stat {
     fn new(label: impl Into<String>, table: impl Into<String>, aggregate: Aggregate) -> Self {
@@ -43,6 +110,8 @@ impl Stat {
             color: "primary".into(),
             icon: None,
             prefix: None,
+            filtered: None,
+            polling: None,
         }
     }
 
@@ -91,10 +160,13 @@ impl Stat {
         self
     }
 
-    pub(crate) async fn resolve(&self) -> laravel::Result<Value> {
+    pub(crate) async fn resolve(&self, filters: &Map<String, Value>) -> laravel::Result<Value> {
         let mut query = crate::record::table(&self.table);
         if let Some(condition) = &self.condition {
             query = query.filter(condition.clone());
+        }
+        for condition in conditions(self.filtered.as_ref(), filters, &self.table) {
+            query = query.filter(condition);
         }
         let value = match &self.aggregate {
             Aggregate::Count => json!(query.count().await?),
@@ -148,6 +220,13 @@ pub enum Widget {
     Stat(Stat),
     Chart(Chart),
     Table(TableWidget),
+    Custom(CustomWidget),
+}
+
+impl From<CustomWidget> for Widget {
+    fn from(widget: CustomWidget) -> Self {
+        Self::Custom(widget)
+    }
 }
 
 impl From<Stat> for Widget {
@@ -169,20 +248,34 @@ impl From<TableWidget> for Widget {
 }
 
 impl Widget {
-    /// The widget's JSON for the dashboard, or `None` when `viewer` may not see it.
-    pub(crate) async fn resolve(&self, panel: &Panel, viewer: &Viewer) -> laravel::Result<Option<Value>> {
-        Ok(Some(match self {
+    /// The widget's JSON for the dashboard, with the dashboard's filter values, or `None` when
+    /// `viewer` may not see it. `id` is its place on the dashboard, which polling asks for it by.
+    pub(crate) async fn resolve(
+        &self,
+        id: usize,
+        panel: &Panel,
+        viewer: &Viewer,
+        filters: &Map<String, Value>,
+    ) -> laravel::Result<Option<Value>> {
+        let (mut value, polling) = match self {
             Self::Stat(stat) => {
-                let mut value = stat.resolve().await?;
+                let mut value = stat.resolve(filters).await?;
                 value["type"] = json!("stat");
-                value
+                (value, stat.polling)
             }
-            Self::Chart(chart) => chart.resolve().await?,
-            Self::Table(table) => match table.resolve(panel, viewer).await? {
-                Some(value) => value,
+            Self::Chart(chart) => (chart.resolve(filters).await?, chart.polling),
+            Self::Table(table) => match table.resolve(panel, viewer, filters).await? {
+                Some(value) => (value, table.polling),
                 None => return Ok(None),
             },
-        }))
+            Self::Custom(widget) => match widget.resolve(viewer, filters).await? {
+                Some(value) => (value, widget.polling),
+                None => return Ok(None),
+            },
+        };
+        value["id"] = json!(id);
+        value["polling"] = json!(polling);
+        Ok(Some(value))
     }
 }
 
@@ -242,7 +335,11 @@ pub struct Chart {
     relationship: Option<OptionsSource>,
     color: String,
     span: Span,
+    filtered: Option<Filtered>,
+    polling: Option<u64>,
 }
+
+widget_options!(Chart);
 
 impl Chart {
     pub fn make(kind: ChartType, heading: impl Into<String>, table: impl Into<String>) -> Self {
@@ -258,6 +355,8 @@ impl Chart {
             relationship: None,
             color: "primary".into(),
             span: Span::Half,
+            filtered: None,
+            polling: None,
         }
     }
 
@@ -372,7 +471,7 @@ impl Chart {
         self
     }
 
-    pub(crate) async fn resolve(&self) -> laravel::Result<Value> {
+    pub(crate) async fn resolve(&self, filters: &Map<String, Value>) -> laravel::Result<Value> {
         let group_column = match &self.grouping {
             Some(Grouping::Column(column) | Grouping::Trend { column, .. }) => Some(column.as_str()),
             None => None,
@@ -392,6 +491,9 @@ impl Chart {
         let mut query = crate::record::table(&self.table).select(selections);
         if let Some(condition) = &self.condition {
             query = query.filter(condition.clone());
+        }
+        for condition in conditions(self.filtered.as_ref(), filters, &self.table) {
+            query = query.filter(condition);
         }
         let buckets = match &self.grouping {
             Some(Grouping::Trend { column, period, count }) => {
@@ -531,7 +633,11 @@ pub struct TableWidget {
     limit: u64,
     condition: Option<Condition>,
     span: Span,
+    filtered: Option<Filtered>,
+    polling: Option<u64>,
 }
+
+widget_options!(TableWidget);
 
 impl TableWidget {
     /// A table of the resource with the slug `resource`.
@@ -544,6 +650,8 @@ impl TableWidget {
             limit: 5,
             condition: None,
             span: Span::Full,
+            filtered: None,
+            polling: None,
         }
     }
 
@@ -582,7 +690,12 @@ impl TableWidget {
         self
     }
 
-    async fn resolve(&self, panel: &Panel, viewer: &Viewer) -> laravel::Result<Option<Value>> {
+    async fn resolve(
+        &self,
+        panel: &Panel,
+        viewer: &Viewer,
+        dashboard: &Map<String, Value>,
+    ) -> laravel::Result<Option<Value>> {
         let Some(resource) = panel.resource(&self.resource) else {
             return Ok(None);
         };
@@ -606,6 +719,9 @@ impl TableWidget {
         let (mut builder, _) = query::build(resource.as_ref(), &table, &request);
         if let Some(condition) = &self.condition {
             builder = builder.filter(condition.clone());
+        }
+        for condition in conditions(self.filtered.as_ref(), dashboard, resource.model_table()) {
+            builder = builder.filter(condition);
         }
         let rows = builder.limit(self.limit).get::<Record>().await?;
 
@@ -639,6 +755,151 @@ impl TableWidget {
             "url": base,
             "columns": schema["columns"],
             "records": records,
+        })))
+    }
+}
+
+type VisibleFn = dyn Fn(&Viewer) -> bool + Send + Sync;
+
+type WidgetData = Arc<
+    dyn Fn(WidgetContext) -> Pin<Box<dyn Future<Output = laravel::Result<Map<String, Value>>> + Send>> + Send + Sync,
+>;
+
+/// What a [`CustomWidget`]'s data closure gets: the dashboard's filters and who is looking.
+pub struct WidgetContext {
+    filters: FilterData,
+    viewer: Viewer,
+}
+
+impl WidgetContext {
+    /// The dashboard's filter values. `column` qualifies nothing here: name columns yourself.
+    pub fn filters(&self) -> &FilterData {
+        &self.filters
+    }
+
+    pub fn viewer(&self) -> &Viewer {
+        &self.viewer
+    }
+}
+
+/// A widget drawn by your own React component, registered with `registerWidget` (or a plugin's
+/// `widgets`) under `component`:
+///
+/// ```ignore
+/// CustomWidget::make("sales-goal")
+///     .heading("Sales goal")
+///     .prop("goal", 10)
+///     .data(|context| async move {
+///         let published = db::table("products").filter(col("status").eq("published")).count().await?;
+///         Ok(Map::from_iter([("value".into(), json!(published))]))
+///     })
+///     .polling(15)
+/// ```
+///
+/// The component gets the props, then whatever `data` returns, in `props`.
+#[derive(Clone)]
+pub struct CustomWidget {
+    component: String,
+    heading: Option<String>,
+    props: Map<String, Value>,
+    data: Option<WidgetData>,
+    visible: Option<Arc<VisibleFn>>,
+    span: Span,
+    polling: Option<u64>,
+}
+
+impl fmt::Debug for CustomWidget {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("CustomWidget")
+            .field("component", &self.component)
+            .field("heading", &self.heading)
+            .finish_non_exhaustive()
+    }
+}
+
+impl CustomWidget {
+    /// A widget drawn by the React component registered as `component`.
+    pub fn make(component: impl Into<String>) -> Self {
+        Self {
+            component: component.into(),
+            heading: None,
+            props: Map::new(),
+            data: None,
+            visible: None,
+            span: Span::Half,
+            polling: None,
+        }
+    }
+
+    /// A title the dashboard shows over the component.
+    #[must_use]
+    pub fn heading(mut self, heading: impl Into<String>) -> Self {
+        self.heading = Some(heading.into());
+        self
+    }
+
+    /// A fixed setting for the component.
+    #[must_use]
+    pub fn prop(mut self, key: impl Into<String>, value: impl Into<Value>) -> Self {
+        self.props.insert(key.into(), value.into());
+        self
+    }
+
+    /// Load the component's data when the dashboard loads or the widget polls, with the
+    /// dashboard's filters.
+    #[must_use]
+    pub fn data<F, Fut>(mut self, data: F) -> Self
+    where
+        F: Fn(WidgetContext) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = laravel::Result<Map<String, Value>>> + Send + 'static,
+    {
+        self.data = Some(Arc::new(move |context| Box::pin(data(context))));
+        self
+    }
+
+    /// Show the widget only to viewers for whom `visible` returns `true`.
+    #[must_use]
+    pub fn visible(mut self, visible: impl Fn(&Viewer) -> bool + Send + Sync + 'static) -> Self {
+        self.visible = Some(Arc::new(visible));
+        self
+    }
+
+    /// Take the dashboard's full width.
+    #[must_use]
+    pub fn column_span_full(mut self) -> Self {
+        self.span = Span::Full;
+        self
+    }
+
+    /// Refresh the widget's data every `seconds` while the dashboard is open.
+    #[must_use]
+    pub fn polling(mut self, seconds: u64) -> Self {
+        self.polling = (seconds > 0).then_some(seconds);
+        self
+    }
+
+    async fn resolve(&self, viewer: &Viewer, filters: &Map<String, Value>) -> laravel::Result<Option<Value>> {
+        if self.visible.as_ref().is_some_and(|visible| !visible(viewer)) {
+            return Ok(None);
+        }
+        let mut props = self.props.clone();
+        if let Some(data) = &self.data {
+            let context = WidgetContext {
+                filters: FilterData {
+                    values: filters.clone(),
+                    table: String::new(),
+                },
+                viewer: viewer.clone(),
+            };
+            props.extend(data(context).await?);
+        }
+        Ok(Some(json!({
+            "type": "custom",
+            "component": self.component,
+            "heading": self.heading,
+            "span": self.span.as_str(),
+            "props": props,
         })))
     }
 }

@@ -1,4 +1,4 @@
-import { type CustomColumnProps, type CustomEntryProps, type CustomFieldProps, definePlugin, type HookComponentProps, useT } from '@tramrs/react';
+import { type CustomColumnProps, type CustomEntryProps, type CustomFieldProps, type CustomWidgetProps, definePlugin, type HookComponentProps, useT } from '@tramrs/react';
 import { useState } from 'react';
 
 /** The browser half of the demo's `StoreToolsPlugin`: the components its Rust half names. */
@@ -8,6 +8,7 @@ export default definePlugin({
     columns: { 'star-rating': StarRatingColumn },
     entries: { 'star-rating': StarRatingEntry },
     components: { 'store-status': StoreStatus, announcement: Announcement },
+    widgets: { 'publishing-goal': PublishingGoal },
 });
 
 function maxOf(props: Record<string, unknown>): number {
@@ -97,6 +98,26 @@ function Announcement({ props }: HookComponentProps) {
             <button type="button" onClick={() => setOpen(false)} className="font-medium hover:underline">
                 {t('Dismiss')}
             </button>
+        </div>
+    );
+}
+
+/** Published products against the goal the plugin was given, as a progress bar. */
+function PublishingGoal({ props }: CustomWidgetProps) {
+    const t = useT();
+    const goal = Math.max(1, Number(props.goal) || 1);
+    const published = Number(props.published) || 0;
+    const percent = Math.min(100, Math.round((published / goal) * 100));
+    return (
+        <div>
+            <div className="flex items-baseline justify-between gap-3">
+                <p className="text-3xl font-semibold tracking-tight text-gray-950">{percent}%</p>
+                {published >= goal && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700">{t('Goal reached')}</span>}
+            </div>
+            <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-gray-100" role="progressbar" aria-valuemin={0} aria-valuemax={goal} aria-valuenow={published}>
+                <div className="h-full rounded-full bg-emerald-500 transition-[width]" style={{ width: `${percent}%` }} />
+            </div>
+            <p className="mt-2 text-sm text-gray-500">{t(':count of :goal products published', { count: published, goal })}</p>
         </div>
     );
 }

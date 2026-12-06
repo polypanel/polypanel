@@ -351,7 +351,23 @@ export type TableWidget = {
     records: RecordData[];
 };
 
-export type Widget = (Stat & { type: 'stat' }) | ChartWidget | TableWidget;
+export type CustomWidget = {
+    type: 'custom';
+    /** The name the component is registered under with `registerWidget`. */
+    component: string;
+    heading: string | null;
+    span: 'half' | 'full';
+    /** Its fixed props, then what its `data` closure returned. */
+    props: Record<string, unknown>;
+};
+
+/** Every widget has its place on the dashboard, which polling asks for it by. */
+export type WidgetMeta = { id: number; polling: number | null };
+
+export type Widget = ((Stat & { type: 'stat' }) | ChartWidget | TableWidget | CustomWidget) & WidgetMeta;
+
+/** The dashboard's filter form and its values, when the panel has dashboard filters. */
+export type DashboardFilters = { form: FormSchema; values: Record<string, string | null> };
 
 export type Stat = {
     label: string;
