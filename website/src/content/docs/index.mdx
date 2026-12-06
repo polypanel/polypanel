@@ -1,0 +1,101 @@
+---
+title: Tram
+description: Filament-style admin panels for Laravel for Rust, served through Inertia and React.
+template: splash
+hero:
+    tagline: Describe your resources, forms, and tables in Rust. Tram serves a complete admin panel through Inertia and React, in English, Arabic, French, and Spanish.
+    image:
+        file: ../../assets/dashboard.png
+        alt: A Tram dashboard with stats and charts
+    actions:
+        - text: Get started
+          link: /tramrs/docs/getting-started/
+          icon: right-arrow
+        - text: View on GitHub
+          link: https://github.com/tramrs/tramrs
+          icon: external
+          variant: minimal
+---
+
+import { Card, CardGrid, Code } from '@astrojs/starlight/components';
+
+export const resource = `use tram::prelude::*;
+
+pub struct ProductResource;
+
+impl Resource for ProductResource {
+    fn model_table(&self) -> &str {
+        "products"
+    }
+
+    fn form(&self, form: Form) -> Form {
+        form.columns(2).schema([
+            TextInput::make("name").required().max_length(255),
+            TextInput::make("price").numeric().required().min_value(0.0).prefix("$"),
+            Select::make("status").options([("draft", "Draft"), ("published", "Published")]).required(),
+            Toggle::make("is_featured").label("Featured"),
+        ])
+    }
+
+    fn table(&self, table: Table) -> Table {
+        table
+            .columns([
+                TextColumn::make("name").searchable().sortable(),
+                TextColumn::make("price").money("USD").sortable(),
+                TextColumn::make("status").colors([("draft", "gray"), ("published", "success")]),
+                IconColumn::make("is_featured").boolean(),
+            ])
+            .filters([
+                SelectFilter::make("status").options([("draft", "Draft"), ("published", "Published")]),
+                TernaryFilter::make("is_featured"),
+            ])
+    }
+}`;
+
+## A panel from a few lines of Rust
+
+<Code code={resource} lang="rust" title="src/admin/products.rs" />
+
+<CardGrid stagger>
+    <Card title="Resources" icon="document">
+        Lists with search, sorting, filters, and exports; create, edit, and view pages; relation
+        managers, soft deletes, and policies per record.
+    </Card>
+    <Card title="Forms and tables" icon="pencil">
+        Dozens of fields with validation and reactive state, wizards, repeaters, and builders;
+        columns, summaries, groups, card layouts, and a query builder filter.
+    </Card>
+    <Card title="Dashboards" icon="seti:graphql">
+        Stats, line, bar, pie, radar, scatter, and bubble charts, and table widgets that follow the
+        dashboard's filters and refresh on their own.
+    </Card>
+    <Card title="Accounts and teams" icon="approve-check">
+        Login, registration, password reset, email verification, two-factor codes from an app or
+        by email, several panels, and teams with their own pages and domains.
+    </Card>
+    <Card title="Notifications" icon="rocket">
+        Notifications under a bell, pushed to open pages as they are saved, and toasts after every
+        save and action.
+    </Card>
+    <Card title="Every language" icon="translate">
+        English, Arabic, French, and Spanish built in, with right-to-left layouts that mirror the
+        whole panel, charts included.
+    </Card>
+</CardGrid>
+
+## Right-to-left, all the way
+
+![The panel in Arabic, laid out right to left](../../assets/rtl.png)
+
+## Next steps
+
+<CardGrid>
+    <Card title="Install Tram" icon="setting">
+        Add the crate and the React package, run `tram:install`, and generate your first resource
+        from a table. [Getting started](/tramrs/docs/getting-started/)
+    </Card>
+    <Card title="Read the guide" icon="open-book">
+        Panels, resources, forms, tables, actions, dashboards, plugins, and testing.
+        [Introduction](/tramrs/docs/introduction/)
+    </Card>
+</CardGrid>

@@ -1,0 +1,17 @@
+/* Tram's amber, as the demo's panels use it. */
+:root {
+    --sl-color-accent-low: #451a03;
+    --sl-color-accent: #d97706;
+    --sl-color-accent-high: #fde68a;
+}
+
+:root[data-theme='light'] {
+    --sl-color-accent-low: #fef3c7;
+    --sl-color-accent: #b45309;
+    --sl-color-accent-high: #78350f;
+}
+
+.hero img {
+    border-radius: 0.75rem;
+    box-shadow: 0 20px 40px -20px rgb(0 0 0 / 0.45);
+}

@@ -431,8 +431,8 @@ Filament, from panel logos and action groups to a query builder filter.
 Tram hasn't been published to crates.io or npm yet; until then, install it from GitHub as above.
 [CHANGELOG.md](CHANGELOG.md) records what changes in each version, and
 [docs/releasing.md](docs/releasing.md) is the release checklist. The documentation is also built
-into a site with [mdBook](https://rust-lang.github.io/mdBook/): run `mdbook serve` at the
-repository root.
+into a site with [Astro](https://astro.build/) in `website/`: run
+`npm run dev --workspace tramrs-website`.
 
 ## License
 

@@ -7,9 +7,9 @@ on:
     push:
         branches: [main]
         tags: ['v*']
-        paths: ['docs/**', 'book.toml', '.github/workflows/docs.yml']
+        paths: ['docs/**', 'website/**', 'package-lock.json', '.github/workflows/docs.yml']
     pull_request:
-        paths: ['docs/**', 'book.toml', '.github/workflows/docs.yml']
+        paths: ['docs/**', 'website/**', 'package-lock.json', '.github/workflows/docs.yml']
     workflow_dispatch:
 
 permissions:
@@ -19,18 +19,17 @@ jobs:
     build:
         name: Build
         runs-on: ubuntu-latest
-        env:
-            MDBOOK_VERSION: 0.4.52
         steps:
             - uses: actions/checkout@v4
-            - name: Install mdBook
-              run: |
-                  curl -sSL "https://github.com/rust-lang/mdBook/releases/download/v${MDBOOK_VERSION}/mdbook-v${MDBOOK_VERSION}-x86_64-unknown-linux-gnu.tar.gz" | tar -xz
-                  echo "$PWD" >> "$GITHUB_PATH"
-            - run: mdbook build
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+                  cache: npm
+            - run: npm ci
+            - run: npm run build --workspace tramrs-website
             - uses: actions/upload-pages-artifact@v3
               with:
-                  path: target/book
+                  path: website/dist
 
     deploy:
         name: Deploy

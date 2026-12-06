@@ -63,13 +63,15 @@ when it would harm people who install it.
 
 ## The documentation site
 
-The site is these documentation pages built with [mdBook](https://rust-lang.github.io/mdBook/).
-`book.toml` at the repository root sets it up, and `docs/SUMMARY.md` is its table of contents:
-add a new page there too. To preview it:
+The site is built with [Astro](https://astro.build/) and
+[Starlight](https://starlight.astro.build/) in `website/`. Its pages are these documentation
+files: `npm run sync --workspace tramrs-website` copies them into the site, and the build runs it
+first. A new page also needs a place in the sidebar, in `website/astro.config.mjs`. The landing
+pages are `website/src/content/docs/index.mdx` and its Arabic twin in `ar/`. To preview it:
 
 ```sh
-cargo install mdbook
-mdbook serve --open
+npm install
+npm run dev --workspace tramrs-website
 ```
 
 The docs workflow builds the site on every pull request that changes the docs, and deploys it to

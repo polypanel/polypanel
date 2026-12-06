@@ -1,0 +1,63 @@
+---
+title: Tram
+description: لوحات إدارة على طريقة Filament لإطار Laravel for Rust، تُعرض عبر Inertia وReact.
+template: splash
+hero:
+    tagline: صِف الموارد والنماذج والجداول بلغة Rust، ويقدّم Tram لوحة إدارة كاملة عبر Inertia وReact، بالعربية والإنجليزية والفرنسية والإسبانية.
+    image:
+        file: ../../../assets/rtl.png
+        alt: لوحة Tram بالعربية من اليمين إلى اليسار
+    actions:
+        - text: ابدأ الآن
+          link: /tramrs/ar/docs/getting-started/
+          icon: left-arrow
+        - text: المستودع على GitHub
+          link: https://github.com/tramrs/tramrs
+          icon: external
+          variant: minimal
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+## لوحة كاملة من بضعة أسطر
+
+<CardGrid stagger>
+    <Card title="الموارد" icon="document">
+        قوائم بالبحث والترتيب والفلاتر والتصدير، وصفحات للإنشاء والتعديل والعرض، ومديرو العلاقات،
+        والحذف المؤقت، وصلاحيات لكل سجل.
+    </Card>
+    <Card title="النماذج والجداول" icon="pencil">
+        عشرات الحقول مع التحقق والحالة التفاعلية، والمعالجات متعددة الخطوات، والمكررات؛ وأعمدة
+        وملخصات ومجموعات وعرض بطاقات وفلتر منشئ الاستعلامات.
+    </Card>
+    <Card title="لوحات المعلومات" icon="seti:graphql">
+        إحصاءات ومخططات خطية وأعمدة ودائرية ورادارية ومبعثرة وفقاعية، وجداول تتبع فلاتر اللوحة
+        وتتحدّث تلقائيًا.
+    </Card>
+    <Card title="الحسابات والفرق" icon="approve-check">
+        تسجيل الدخول والتسجيل واستعادة كلمة المرور وتأكيد البريد، ورموز التحقق الثنائي من تطبيق
+        أو عبر البريد، وعدة لوحات، وفرق لها صفحاتها ونطاقاتها.
+    </Card>
+    <Card title="الإشعارات" icon="rocket">
+        إشعارات تحت الجرس تصل إلى الصفحات المفتوحة لحظة حفظها، ورسائل تأكيد بعد كل حفظ وإجراء.
+    </Card>
+    <Card title="كل اللغات" icon="translate">
+        العربية والإنجليزية والفرنسية والإسبانية مدمجة، مع تخطيط من اليمين إلى اليسار يعكس اللوحة
+        كلها، والمخططات أيضًا.
+    </Card>
+</CardGrid>
+
+## الخطوة التالية
+
+التوثيق مكتوب بالإنجليزية حاليًا، وتظهر صفحاته هنا بلغتها الأصلية.
+
+<CardGrid>
+    <Card title="ثبّت Tram" icon="setting">
+        أضف الحزمة وحزمة React، وشغّل `tram:install`، وأنشئ أول مورد من جدول.
+        [البداية](/tramrs/ar/docs/getting-started/)
+    </Card>
+    <Card title="اقرأ الدليل" icon="open-book">
+        اللوحات والموارد والنماذج والجداول والإجراءات ولوحات المعلومات والإضافات والاختبار.
+        [المقدمة](/tramrs/ar/docs/introduction/)
+    </Card>
+</CardGrid>
