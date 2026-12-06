@@ -402,7 +402,8 @@ authentication, and `demo/tests/plugins.rs` plugin routes, migrations, and theme
 [docs/roadmap.md](docs/roadmap.md) records the four phases that brought Tram close to Filament:
 complete authentication and editable columns, advanced forms and tables, notifications and
 import, and the framework: several panels, multi-tenancy, multi-factor authentication, plugins,
-testing helpers, and publishing. All four are done.
+testing helpers, and publishing. All four are done; phase 5 lists what Tram still lacks next to
+Filament, from panel logos and action groups to a query builder filter.
 
 ## Releases
 

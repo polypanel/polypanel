@@ -1,8 +1,11 @@
 # Roadmap
 
-What Tram needed to match Filament, in four phases, each building on the one before it. All four
-phases are done. Each item shipped the same way: its own commits, HTTP tests, a browser check, an
-example in the demo, and documentation.
+What Tram still needs to match Filament, in phases, each building on the one before it. Phases 1
+to 4 are done; phase 5 lists what a comparison with Filament's own components and panel settings
+found still missing. Each item ships the same way: its own commits, HTTP tests, a browser check in
+English and right-to-left Arabic, an example in the demo, and documentation.
+
+Size is relative between items, not a time estimate: **S** small, **M** medium, **L** large.
 
 ## Phase 1: everyday essentials
 
@@ -30,6 +33,28 @@ Done:
 - ready to publish (item 19): package metadata for crates.io and npm, a changelog and a release
   checklist, a documentation site built with mdBook, and French and Spanish beside Arabic. The
   first release to crates.io and npm waits for the maintainers; see [Releasing](releasing.md).
+
+## Phase 5: closing the gap with Filament
+
+| # | Item | Scope | Size |
+| --- | --- | --- | --- |
+| 20 | Panel chrome | Brand logo (with a dark mode logo), favicon, a sidebar that collapses on desktop, top navigation instead of the sidebar, user menu items, and navigation badges | M |
+| 21 | Safer saving | Unsaved changes alerts, saving in a database transaction, passwords that can be revealed, and verifying a changed email address | M |
+| 22 | Resource structure | Clusters, sub-navigation between a record's pages, nested resources, pages that manage related records, and relation manager groups | L |
+| 23 | Associate and dissociate | Associate and dissociate actions for has-many relation managers, one record or in bulk | S |
+| 24 | Action presentation | Action groups (a dropdown of row actions), slide-overs, modal widths, link and icon button actions, and select actions | M |
+| 25 | More fields | Slider, ToggleButtons, CodeEditor, OneTimeCodeInput, MorphToSelect, and TableSelect | L |
+| 26 | Field options | Hints, prefix and suffix icons, read-only fields, autofocus, input masks, autocomplete, and repeaters that clone items, label them, and show as a table | M |
+| 27 | More columns | ColorColumn, CheckboxColumn, column groups, tooltips, alignment, and relative times | M |
+| 28 | Advanced filtering | A query builder filter with text, number, date, boolean, select, and relationship constraints; multi-select filters; and searching one column at a time | L |
+| 29 | Responsive tables | Split, stack, and grid layouts on small screens, deferred loading, and polling | M |
+| 30 | Layout and infolist components | CodeEntry, Callout, Flex, EmptyState, Html, Text, and Image components, tables embedded in view pages, and the open tab kept in the URL | M |
+| 31 | More charts | Radar, scatter, bubble, and polar area charts | S |
+| 32 | Tenant pages and email codes | Tenant profile and registration pages, tenants found by domain, a billing hook, and multi-factor codes sent by email | L |
+| 33 | Broadcast notifications | Notifications pushed to the browser as they are sent, without polling | M |
+
+Not planned: Filament's plugins for Spatie's PHP packages (media library, settings, tags), which
+belong to the PHP ecosystem, and SPA mode, which Inertia already gives every panel.
 
 ## Done
 
