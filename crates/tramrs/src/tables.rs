@@ -168,6 +168,9 @@ pub struct Column {
     /// The heading over this column and the next ones with the same group.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) group: Option<String>,
+    /// A search box of its own, under the column's heading.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) searchable_individually: bool,
 }
 
 /// Where a column's cells and heading sit: at the start (the default), the center, or the end,
@@ -199,6 +202,7 @@ impl Column {
             alignment: None,
             since: false,
             group: None,
+            searchable_individually: false,
         }
     }
 
@@ -385,6 +389,14 @@ impl Column {
     #[must_use]
     pub fn searchable(mut self) -> Self {
         self.searchable = true;
+        self
+    }
+
+    /// Give the column a search box of its own, under its heading, that looks only in this
+    /// column. It works alongside the table's search, and both have to match.
+    #[must_use]
+    pub fn searchable_individually(mut self) -> Self {
+        self.searchable_individually = true;
         self
     }
 
@@ -587,6 +599,13 @@ impl IconColumn {
 pub enum FilterKind {
     Select {
         options: Vec<SelectOption>,
+        /// Several options may be picked; rows match any of them.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        multiple: bool,
+    },
+    /// Rules users write about the [constraints](crate::query_builder::Constraint), sent as JSON.
+    QueryBuilder {
+        constraints: Vec<crate::query_builder::Constraint>,
     },
     Ternary,
     /// Fields of its own, such as a date range; the browser sends each as `filters[{filter}.{field}]`.
@@ -782,10 +801,52 @@ impl Filter {
 
     #[must_use]
     pub fn options<V: Into<String>, L: Into<String>>(mut self, list: impl IntoIterator<Item = (V, L)>) -> Self {
-        if let FilterKind::Select { options: existing } = &mut self.kind {
+        if let FilterKind::Select { options: existing, .. } = &mut self.kind {
             *existing = options(list);
         }
         self
+    }
+
+    /// Let users pick several of a select filter's options: rows match any of them. The
+    /// browser sends them separated by commas.
+    #[must_use]
+    pub fn multiple(mut self) -> Self {
+        if let FilterKind::Select { multiple, .. } = &mut self.kind {
+            *multiple = true;
+        }
+        self
+    }
+
+    /// The columns a [`QueryBuilder`](crate::query_builder::QueryBuilder) filter writes rules
+    /// about.
+    #[must_use]
+    pub fn constraints(mut self, constraints: impl IntoIterator<Item = crate::query_builder::Constraint>) -> Self {
+        if let FilterKind::QueryBuilder { constraints: existing } = &mut self.kind {
+            *existing = constraints.into_iter().collect();
+        }
+        self
+    }
+
+    pub(crate) fn query_builder(name: impl Into<String>) -> Self {
+        Self::new(
+            name,
+            FilterKind::QueryBuilder {
+                constraints: Vec::new(),
+            },
+        )
+    }
+
+    /// The values a filter's request value holds: a multiple select's, split at commas.
+    pub(crate) fn values(&self, value: &str) -> Vec<String> {
+        match &self.kind {
+            FilterKind::Select { multiple: true, .. } => value
+                .split(',')
+                .map(str::trim)
+                .filter(|item| !item.is_empty())
+                .map(str::to_owned)
+                .collect(),
+            _ => vec![value.to_owned()],
+        }
     }
 
     /// Load the options from another table, as `SelectFilter::make("category_id").relationship("categories", "name")`.
@@ -808,7 +869,13 @@ pub struct SelectFilter;
 
 impl SelectFilter {
     pub fn make(name: impl Into<String>) -> Filter {
-        Filter::new(name, FilterKind::Select { options: Vec::new() })
+        Filter::new(
+            name,
+            FilterKind::Select {
+                options: Vec::new(),
+                multiple: false,
+            },
+        )
     }
 }
 
@@ -1243,12 +1310,25 @@ impl Table {
             if matches!(filter.kind, FilterKind::Form) {
                 value["form"] = Form::make().schema(filter.form.clone()).to_json_preloaded().await?;
             }
+            if let FilterKind::QueryBuilder { constraints } = &filter.kind {
+                let mut list = Vec::new();
+                for constraint in constraints {
+                    let mut item = serde_json::to_value(constraint)?;
+                    item["label"] = json!(constraint.resolved_label());
+                    if let Some(source) = &constraint.relationship {
+                        item["options"] = serde_json::to_value(source.load().await?)?;
+                    }
+                    list.push(item);
+                }
+                value["constraints"] = Value::Array(list);
+            }
             filters.push(value);
         }
         Ok(json!({
             "columns": columns,
             "filters": filters,
             "searchable": self.columns.iter().any(|column| column.searchable),
+            "searchableIndividually": self.columns.iter().any(|column| column.searchable_individually),
             "perPageOptions": self.per_page_options,
             "bulkDelete": self.bulk_delete,
             "striped": self.striped,

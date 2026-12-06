@@ -275,4 +275,6 @@ pub const TRANSLATIONS: &[(&str, &str)] = &[
         "المنتجات المميزة تظهر أولًا في واجهة المتجر.",
     ),
     (":value% off the order", "خصم :value% من الطلب"),
+    // Advanced filtering
+    ("Advanced", "متقدم"),
 ];

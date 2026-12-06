@@ -81,4 +81,9 @@ pub const TRANSLATIONS: &[(&str, &str)] = &[
     ("Color", "Couleur"),
     ("Active", "Actif"),
     ("Featured", "Mis en avant"),
+    // Advanced filtering
+    ("Advanced", "Avancé"),
+    ("Publish date", "Date de publication"),
+    ("SKU", "Référence"),
+    ("Name", "Nom"),
 ];

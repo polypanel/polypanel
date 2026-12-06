@@ -400,6 +400,7 @@ pub async fn index(
             .clone()
             .map(|sort| (sort, query.direction.as_deref() == Some("desc"))),
         filters: &query.filters,
+        column_search: &query.column_search,
         // Relation manager tables aren't grouped.
         group: None,
     };

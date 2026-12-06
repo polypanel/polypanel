@@ -361,10 +361,15 @@ impl Resource for ProductResource {
             )
             .columns([
                 ImageColumn::make("image").label("").circular(),
-                TextColumn::make("name").searchable().sortable().description("sku"),
+                TextColumn::make("name")
+                    .searchable()
+                    .searchable_individually()
+                    .sortable()
+                    .description("sku"),
                 TextColumn::make("category.name")
                     .label("Category")
                     .searchable()
+                    .searchable_individually()
                     .sortable(),
                 TextColumn::make("price")
                     .money("USD")
@@ -400,12 +405,22 @@ impl Resource for ProductResource {
                     .toggleable(),
             ])
             .filters([
-                SelectFilter::make("status").options(STATUSES),
+                SelectFilter::make("status").options(STATUSES).multiple(),
                 SelectFilter::make("category_id")
                     .label("Category")
                     .relationship("categories", "name"),
                 TernaryFilter::make("is_featured").label("Featured"),
                 DateFilter::make("published_at").label("Published"),
+                QueryBuilder::make("rules").label("Advanced").constraints([
+                    TextConstraint::make("name"),
+                    TextConstraint::make("sku").label("SKU"),
+                    NumberConstraint::make("price"),
+                    NumberConstraint::make("stock"),
+                    DateConstraint::make("published_at").label("Publish date"),
+                    BooleanConstraint::make("is_featured").label("Featured"),
+                    SelectConstraint::make("status").options(STATUSES),
+                    RelationshipConstraint::make("category_id", "categories", "name").label("Category"),
+                ]),
                 Filter::make("price")
                     .form([
                         TextInput::make("min").label("Minimum price").numeric().prefix("$"),

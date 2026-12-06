@@ -46,6 +46,9 @@ function listParams(query: ListQuery, table: TableSchema, page?: number): Record
     for (const [name, value] of Object.entries(query.filters)) {
         if (value) params[`filters[${name}]`] = value;
     }
+    for (const [name, value] of Object.entries(query.columnSearch ?? {})) {
+        if (value) params[`column_search[${name}]`] = value;
+    }
     return params;
 }
 
@@ -61,6 +64,15 @@ export default function ListRecords({ panel, resource, table, records, summaries
     const label = t(resource.label);
     const pluralLabel = t(resource.pluralLabel);
     const [search, setSearch] = useState(query.search);
+    // Each column's own search box, sent a moment after typing stops.
+    const [columnSearch, setColumnSearch] = useState<Record<string, string>>(query.columnSearch ?? {});
+    const columnSearchTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+    function searchColumn(name: string, term: string) {
+        const next = { ...columnSearch, [name]: term };
+        setColumnSearch(next);
+        clearTimeout(columnSearchTimer.current);
+        columnSearchTimer.current = setTimeout(() => visit({ columnSearch: next, page: 1 }), 350);
+    }
     const [selected, setSelected] = useState<unknown[]>([]);
     const [pendingDelete, setPendingDelete] = useState<PendingDelete>(null);
     const [deleting, setDeleting] = useState(false);
@@ -493,6 +505,27 @@ export default function ListRecords({ panel, resource, table, records, summaries
                                     <span className="sr-only">{t('Actions')}</span>
                                 </th>
                             </tr>
+                            {table.searchableIndividually && (
+                                <tr>
+                                    {reordering && <td />}
+                                    {selectable && <td />}
+                                    {columns.map((column) => (
+                                        <td key={column.name} className="px-4 pb-3">
+                                            {column.searchableIndividually && (
+                                                <input
+                                                    type="search"
+                                                    aria-label={t('Search :column', { column: t(column.label) })}
+                                                    placeholder={t('Search :column', { column: t(column.label) })}
+                                                    value={columnSearch[column.name] ?? ''}
+                                                    onChange={(event) => searchColumn(column.name, event.target.value)}
+                                                    className="block w-full min-w-28 rounded-md border-0 px-2.5 py-1 text-xs font-normal text-gray-950 shadow-sm ring-1 ring-gray-300 ring-inset placeholder:text-gray-400 focus:ring-2 focus:ring-(--tram-primary-600)"
+                                                />
+                                            )}
+                                        </td>
+                                    ))}
+                                    <td className="sticky end-0 bg-gray-50" />
+                                </tr>
+                            )}
                         </thead>
                         <tbody className="divide-y divide-gray-200">
                             {records.data.length === 0 && (
@@ -502,10 +535,11 @@ export default function ListRecords({ panel, resource, table, records, summaries
                                             heading={table.emptyState?.heading ? t(table.emptyState.heading) : t('No :label', { label: lower(pluralLabel) })}
                                             description={table.emptyState?.description ? t(table.emptyState.description) : null}
                                             icon={table.emptyState?.icon ?? 'x-mark'}
-                                            filtered={Boolean(query.search) || activeFilters > 0}
+                                            filtered={Boolean(query.search) || activeFilters > 0 || Object.values(query.columnSearch ?? {}).some(Boolean)}
                                             onClear={() => {
                                                 setSearch('');
-                                                visit({ search: '', filters: {}, page: 1 });
+                                                setColumnSearch({});
+                                                visit({ search: '', filters: {}, columnSearch: {}, page: 1 });
                                             }}
                                         >
                                             {(table.emptyState?.actions.length ?? 0) > 0

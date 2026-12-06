@@ -36,6 +36,7 @@ pub mod params;
 pub mod pivots;
 pub mod plugins;
 mod query;
+pub mod query_builder;
 pub mod record;
 pub mod relation_managers;
 pub mod relationships;
@@ -80,6 +81,10 @@ pub mod prelude {
     pub use crate::pages::{CustomPage, NavigationItem, PropsFuture, UserMenuItem};
     pub use crate::panel::{CurrentPanel, Panel, PanelBuilder, Panels};
     pub use crate::plugins::Plugin;
+    pub use crate::query_builder::{
+        BooleanConstraint, DateConstraint, NumberConstraint, QueryBuilder, RelationshipConstraint, SelectConstraint,
+        TextConstraint,
+    };
     pub use crate::relation_managers::RelationManager;
     pub use crate::relationships::BelongsTo;
     pub use crate::render_hooks::{HookComponent, RenderHook};

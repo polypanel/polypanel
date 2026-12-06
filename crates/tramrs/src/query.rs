@@ -111,6 +111,8 @@ pub(crate) struct ListRequest<'a> {
     pub search: &'a str,
     pub sort: Option<(String, bool)>,
     pub filters: &'a HashMap<String, String>,
+    /// What each column's own search box holds, by column name.
+    pub column_search: &'a HashMap<String, String>,
     /// The column the rows are grouped by, one of the table's groups, and whether descending.
     pub group: Option<(String, bool)>,
 }
@@ -246,7 +248,28 @@ fn prepare(resource: &dyn Resource, table: &Table, request: &ListRequest<'_>) ->
         conditions.extend(matches);
     }
 
+    // Each column's own search box, for the columns that have one.
+    for column in table.columns.iter().filter(|column| column.searchable_individually) {
+        if let Some(term) = request
+            .column_search
+            .get(&column.name)
+            .map(|term| term.trim())
+            .filter(|term| !term.is_empty())
+        {
+            conditions.push(columns.expr(&column.name).contains(term));
+        }
+    }
+
     for filter in &table.filters {
+        if let FilterKind::QueryBuilder { .. } = &filter.kind {
+            if let Some(value) = request.filters.get(&filter.name)
+                && let Some(condition) =
+                    crate::query_builder::condition(filter, value, &mut |name: &str| columns.expr(name))
+            {
+                conditions.push(condition);
+            }
+            continue;
+        }
         if matches!(filter.kind, FilterKind::Form) {
             let data = filter.data(request.filters, resource.model_table());
             if data.is_empty() {
@@ -273,12 +296,26 @@ fn prepare(resource: &dyn Resource, table: &Table, request: &ListRequest<'_>) ->
         };
         let column = columns.expr(&filter.column);
         conditions.push(match &filter.kind {
+            FilterKind::Select { multiple: true, .. } => {
+                let keys: Vec<laravel::db::Value<'static>> = filter
+                    .values(value)
+                    .into_iter()
+                    .map(|value| match record::key_value(&Value::String(value.clone())) {
+                        Some(key) if filter.has_relationship() => key,
+                        _ => laravel::db::Value::Text(Some(value.into())),
+                    })
+                    .collect();
+                if keys.is_empty() {
+                    continue;
+                }
+                column.is_in(keys)
+            }
             FilterKind::Select { .. } => match record::key_value(&Value::String(value.clone())) {
                 Some(key) if filter.has_relationship() => column.eq(key),
                 _ => column.eq(value.clone()),
             },
             FilterKind::Ternary => column.eq(value == "true" || value == "1"),
-            FilterKind::Form => unreachable!("form filters are applied above"),
+            FilterKind::Form | FilterKind::QueryBuilder { .. } => unreachable!("applied above"),
         });
     }
 
@@ -344,14 +381,48 @@ pub(crate) fn indicators(
                 let shown = if filter["type"] == "ternary" {
                     translate(if value == "true" || value == "1" { "Yes" } else { "No" }, &[])
                 } else {
-                    filter["options"]
-                        .as_array()
-                        .and_then(|options| options.iter().find(|option| option["value"].as_str() == Some(value)))
-                        .and_then(|option| option["label"].as_str())
-                        .map_or_else(|| value.clone(), |text| translate(text, &[]))
+                    let label_of = |value: &str| {
+                        filter["options"]
+                            .as_array()
+                            .and_then(|options| options.iter().find(|option| option["value"].as_str() == Some(value)))
+                            .and_then(|option| option["label"].as_str())
+                            .map_or_else(|| value.to_owned(), |text| translate(text, &[]))
+                    };
+                    match table.filters.iter().find(|candidate| candidate.name == name) {
+                        Some(definition) => definition
+                            .values(value)
+                            .iter()
+                            .map(|value| label_of(value))
+                            .collect::<Vec<_>>()
+                            .join(", "),
+                        None => label_of(value),
+                    }
                 };
                 chips.push(Indicator {
                     label: translate(":label: :value", &[("label", &label), ("value", &shown)]),
+                    remove: vec![name.to_owned()],
+                });
+            }
+            Some("query_builder") => {
+                let (Some(value), Some(definition)) = (
+                    filters.get(name).filter(|value| !value.is_empty()),
+                    table.filters.iter().find(|candidate| candidate.name == name),
+                ) else {
+                    continue;
+                };
+                let count = crate::query_builder::count(definition, value);
+                if count == 0 {
+                    continue;
+                }
+                chips.push(Indicator {
+                    label: translate(
+                        if count == 1 {
+                            ":label: 1 rule"
+                        } else {
+                            ":label: :count rules"
+                        },
+                        &[("label", &label), ("count", &count.to_string())],
+                    ),
                     remove: vec![name.to_owned()],
                 });
             }

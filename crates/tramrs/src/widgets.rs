@@ -714,6 +714,7 @@ impl TableWidget {
             search: "",
             sort: None,
             filters: &filters,
+            column_search: &filters,
             group: None,
         };
         let (mut builder, _) = query::build(resource.as_ref(), &table, &request);

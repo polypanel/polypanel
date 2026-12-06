@@ -59,14 +59,16 @@ Done:
   read-only fields, autofocus, autocomplete, input masks, and repeaters that clone items, title
   them, and show as a table;
 - more columns (item 27, [#11](https://github.com/tramrs/tramrs/issues/11)): color and
-  checkbox columns, column groups, tooltips, alignment, and relative times.
+  checkbox columns, column groups, tooltips, alignment, and relative times;
+- advanced filtering (item 28, [#12](https://github.com/tramrs/tramrs/issues/12)): a query builder
+  filter with "and" rules in "or" groups, multi-select filters, and search boxes for single
+  columns.
 
 The same items, with acceptance criteria for each, are a GitSynk plan at
 `.onsynk/gitsynk/plans/phase-5.text`, and each is a GitHub issue.
 
 | # | Item | Scope | Size | Issue |
 | --- | --- | --- | --- | --- |
-| 28 | Advanced filtering | A query builder filter with text, number, date, boolean, select, and relationship constraints; multi-select filters; and searching one column at a time | L | [#12](https://github.com/tramrs/tramrs/issues/12) |
 | 29 | Responsive tables | Split, stack, and grid layouts on small screens, deferred loading, and polling | M | [#13](https://github.com/tramrs/tramrs/issues/13) |
 | 30 | Layout and infolist components | CodeEntry, Callout, Flex, EmptyState, Html, Text, and Image components, tables embedded in view pages, and the open tab kept in the URL | M | [#14](https://github.com/tramrs/tramrs/issues/14) |
 | 31 | More charts | Radar, scatter, bubble, and polar area charts | S | [#15](https://github.com/tramrs/tramrs/issues/15) |

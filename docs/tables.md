@@ -115,7 +115,9 @@ Editable columns can't use dotted names, and relation managers show their values
 
 ![Filters](screenshots/filters.png)
 
-- `SelectFilter::make(column)` with `.options([..])` or `.relationship(table, title_column)`.
+- `SelectFilter::make(column)` with `.options([..])` or `.relationship(table, title_column)`;
+  `.multiple()` lets users tick several options, and rows match any of them
+  (`filters[status]=draft,archived`).
 - `TernaryFilter::make(column)` for booleans: all, yes, or no.
 - A resource with [soft deletes](resources.md#soft-deletes) gets a "Trashed" filter.
 - `DateFilter::make(column)` adds "From" and "Until" date fields. It keeps rows from the start of
@@ -144,6 +146,44 @@ Filter::make("price")
 which names a column of the resource's table. A form filter's values arrive in the URL as
 `filters[price.min]=60`. Text and number fields wait for a pause in typing before the table
 reloads.
+
+### Query builder
+
+`QueryBuilder::make(name)` lets users write their own rules, such as "price is more than 100 and
+status is published, or stock is 0". Rules in a group must all match; a row shows when any group
+matches.
+
+```rust
+QueryBuilder::make("rules").label("Advanced").constraints([
+    TextConstraint::make("name"),
+    NumberConstraint::make("price"),
+    DateConstraint::make("published_at").label("Publish date"),
+    BooleanConstraint::make("is_featured").label("Featured"),
+    SelectConstraint::make("status").options(STATUSES),
+    RelationshipConstraint::make("category_id", "categories", "name").label("Category"),
+]),
+```
+
+| Constraint | Operators |
+| --- | --- |
+| `TextConstraint` | contains, does not contain, starts with, ends with, is, is not, is filled, is blank |
+| `NumberConstraint` | equals, does not equal, more than, at least, less than, at most, filled, blank |
+| `DateConstraint` | on, before, or after a day; filled; blank |
+| `BooleanConstraint` | true, false |
+| `SelectConstraint`, `RelationshipConstraint` | is any of, is none of, filled, blank |
+
+`.column(name)` compares another column, such as `category.name`. The rules travel in the URL, and
+in [kept state](#keeping-state-between-visits), as JSON in `filters[rules]`: a list of groups, each
+a list of `{ "constraint", "operator", "value" }`. Every value is bound as a query parameter, never
+written into the SQL. A rule with an unknown constraint or operator, or a value of the wrong
+shape (a number that isn't one, a date that isn't `2026-12-31`), is left out. The rules show as one
+chip, "Advanced: 2 rules".
+
+### Searching one column
+
+`searchable_individually()` gives a column a search box of its own under its heading, which looks
+only in that column. The boxes and the table's search all have to match. They arrive as
+`column_search[name]=mouse`; columns without a box ignore theirs.
 
 ### Active filters
 

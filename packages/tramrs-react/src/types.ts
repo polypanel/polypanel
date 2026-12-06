@@ -161,16 +161,26 @@ export type Column = {
     since?: boolean;
     /** The heading shared with the next columns of the same group. */
     group?: string;
+    /** A search box of its own, under the heading. */
+    searchableIndividually?: boolean;
 };
 
 /** `parent`: for a select that depends on another field, the value that field must have. */
 export type SelectOption = { value: string; label: string; parent?: string };
 
 export type Filter =
-    | { name: string; column: string; label: string; type: 'select'; options: SelectOption[]; placeholder?: string }
+    | { name: string; column: string; label: string; type: 'select'; options: SelectOption[]; placeholder?: string; multiple?: boolean }
+    /** Rules on its constraints, sent as JSON: groups joined by "or", each a list of rules joined by "and". */
+    | { name: string; column: string; label: string; type: 'query_builder'; constraints: QueryConstraint[] }
     | { name: string; column: string; label: string; type: 'ternary' }
     /** Fields of its own, sent as `filters[{name}.{field}]`. */
     | { name: string; column: string; label: string; type: 'form'; form: FormSchema };
+
+/** A column a query builder filter writes rules about. */
+export type QueryConstraint = { name: string; label: string; kind: 'text' | 'number' | 'date' | 'boolean' | 'select'; operators: string[]; options?: SelectOption[] };
+
+/** One rule of a query builder filter. */
+export type QueryRule = { constraint: string; operator: string; value?: string | string[] };
 
 /** A chip over the table for an active filter, and the `filters` keys removing it clears. */
 export type FilterIndicator = { label: string; remove: string[] };
@@ -219,6 +229,8 @@ export type TableSchema = {
     columns: Column[];
     filters: Filter[];
     searchable: boolean;
+    /** Some columns have a search box of their own. */
+    searchableIndividually?: boolean;
     perPageOptions: number[];
     bulkDelete: boolean;
     striped: boolean;
@@ -440,6 +452,8 @@ export type ListQuery = {
     direction: 'asc' | 'desc';
     perPage: number;
     filters: Record<string, string>;
+    /** What each column's own search box holds, by column name. */
+    columnSearch?: Record<string, string>;
     /** The column rows are grouped by, if any. */
     group?: string | null;
     groupDirection?: 'asc' | 'desc';

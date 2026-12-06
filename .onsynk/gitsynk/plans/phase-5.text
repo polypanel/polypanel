@@ -172,14 +172,14 @@
 - **Description**: Filters can't combine conditions the way Filament's QueryBuilder does, a select filter can't pick several values, and search can't target one column.
 - **Proposed Solution**: Add `QueryBuilder` with text, number, date, boolean, select, and relationship constraints, AND/OR groups, built safely with bound parameters; `SelectFilter::multiple()`; and `searchable_individually()` on columns.
 - **Acceptance Criteria**:
-  - [ ] Constraints compile to bound SQL (tested with injection-shaped input)
-  - [ ] Rules survive in the URL and saved state
-  - [ ] Multi-select and per-column search work
-  - [ ] HTTP tests in `demo/tests/` cover the new behavior
-  - [ ] Browser check passes in English and in right-to-left Arabic, with no console errors
-  - [ ] The demo uses the feature
-  - [ ] Docs updated, plus Arabic strings in `crates/tramrs/src/i18n.rs` (French and Spanish too)
-  - [ ] CI passes: fmt, clippy, tests, types:check, build
+  - [x] Constraints compile to bound SQL (tested with injection-shaped input)
+  - [x] Rules survive in the URL and saved state
+  - [x] Multi-select and per-column search work
+  - [x] HTTP tests in `demo/tests/` cover the new behavior
+  - [x] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [x] The demo uses the feature
+  - [x] Docs updated, plus Arabic strings in `crates/tramrs/src/i18n.rs` (French and Spanish too)
+  - [x] CI passes: fmt, clippy, tests, types:check, build
 
 ---
 

@@ -33,6 +33,9 @@ pub struct ListQuery {
     pub(crate) per_page: Option<u64>,
     #[default]
     pub(crate) filters: HashMap<String, String>,
+    /// What each column's own search box holds, by column name.
+    #[default]
+    pub(crate) column_search: HashMap<String, String>,
     /// The column to group rows by, or `none` for no grouping when the table has a default.
     pub(crate) group: Option<String>,
     pub(crate) group_direction: Option<String>,
@@ -243,6 +246,7 @@ pub async fn index(
             .clone()
             .map(|sort| (sort, query.direction.as_deref() == Some("desc"))),
         filters: &query.filters,
+        column_search: &query.column_search,
         group: query.group(&table),
     };
     let (builder, (sort, descending)) = query::build(resource.as_ref(), &table, &list);
@@ -353,6 +357,7 @@ pub async fn index(
                 "direction": if descending { "desc" } else { "asc" },
                 "perPage": per_page,
                 "filters": query.filters,
+                "columnSearch": query.column_search,
                 "group": list.group.as_ref().map(|(name, _)| name),
                 "groupDirection": if list.group.as_ref().is_some_and(|(_, descending)| *descending) { "desc" } else { "asc" },
             }),
@@ -1223,6 +1228,7 @@ pub async fn global_search(
             search,
             sort: None,
             filters: &filters,
+            column_search: &filters,
             group: None,
         };
         let (builder, _) = query::build(resource.as_ref(), &table, &list);
@@ -1322,6 +1328,7 @@ pub(crate) fn export_query(resource: &dyn Resource, table: &Table, query: &ListQ
             .clone()
             .map(|sort| (sort, query.direction.as_deref() == Some("desc"))),
         filters: &query.filters,
+        column_search: &query.column_search,
         group: query.group(table),
     };
     let (mut builder, _) = query::build(resource, table, &list);

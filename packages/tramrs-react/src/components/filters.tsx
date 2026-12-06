@@ -5,6 +5,7 @@ import { FieldInput } from './fields';
 import { useT } from './i18n';
 import { Icon } from './Icon';
 import { Components } from './Schema';
+import { QueryBuilder } from './queryBuilder';
 
 type Values = Record<string, string>;
 
@@ -43,7 +44,9 @@ export function FilterPanel({ filters, values, onChange, onReset }: PanelProps) 
     }
 
     return (
-        <div className="absolute top-full end-0 z-20 mt-2 max-h-[70vh] w-80 space-y-4 overflow-y-auto rounded-xl bg-surface p-4 shadow-lg ring-1 ring-gray-950/5">
+        <div
+            className={`absolute top-full end-0 z-20 mt-2 max-h-[70vh] space-y-4 overflow-y-auto rounded-xl bg-surface p-4 shadow-lg ring-1 ring-gray-950/5 ${filters.some((filter) => filter.type === 'query_builder') ? 'w-96' : 'w-80'}`}
+        >
             <div className="flex items-center justify-between">
                 <p className="text-sm font-semibold">{t('Filters')}</p>
                 <button type="button" onClick={onReset} className="text-sm font-medium text-rose-600">
@@ -51,7 +54,31 @@ export function FilterPanel({ filters, values, onChange, onReset }: PanelProps) 
                 </button>
             </div>
             {filters.map((filter) =>
-                filter.type === 'form' ? (
+                filter.type === 'query_builder' ? (
+                    <QueryBuilder key={filter.name} name={filter.name} label={filter.label} constraints={filter.constraints} value={draft[filter.name]} onChange={(value) => set(filter.name, value, false)} />
+                ) : filter.type === 'select' && filter.multiple ? (
+                    <fieldset key={filter.name}>
+                        <legend className="text-sm font-medium text-gray-700">{t(filter.label)}</legend>
+                        <div className="mt-1 space-y-1.5">
+                            {filter.options.map((option) => {
+                                const picked = (draft[filter.name] ?? '').split(',').filter(Boolean);
+                                return (
+                                    <label key={option.value} className="flex items-center gap-2 text-sm text-gray-950">
+                                        <input
+                                            type="checkbox"
+                                            checked={picked.includes(option.value)}
+                                            onChange={(event) =>
+                                                set(filter.name, (event.target.checked ? [...picked, option.value] : picked.filter((item) => item !== option.value)).join(','), false)
+                                            }
+                                            className="size-4 rounded border-gray-300 accent-(--tram-primary-600)"
+                                        />
+                                        {t(option.label)}
+                                    </label>
+                                );
+                            })}
+                        </div>
+                    </fieldset>
+                ) : filter.type === 'form' ? (
                     <fieldset key={filter.name} className="space-y-3">
                         <legend className="text-sm font-medium text-gray-700">{t(filter.label)}</legend>
                         <Components
