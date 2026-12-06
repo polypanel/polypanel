@@ -852,6 +852,7 @@ pub struct Table {
     pub(crate) filters: Vec<Filter>,
     pub(crate) default_sort: Option<(String, bool)>,
     pub(crate) exportable: bool,
+    pub(crate) importer: Option<crate::imports::Importer>,
     pub(crate) reorder_column: Option<String>,
     pub(crate) per_page: u64,
     pub(crate) per_page_options: Vec<u64>,
@@ -877,6 +878,7 @@ impl Table {
             filters: Vec::new(),
             default_sort: None,
             exportable: false,
+            importer: None,
             reorder_column: None,
             per_page: 10,
             per_page_options: vec![10, 25, 50, 100],
@@ -1002,6 +1004,14 @@ impl Table {
         self
     }
 
+    /// Add an Import button that creates and updates records from a CSV file, in a queued job. See
+    /// [`imports`](crate::imports).
+    #[must_use]
+    pub fn importer(mut self, importer: crate::imports::Importer) -> Self {
+        self.importer = Some(importer);
+        self
+    }
+
     /// Offer a CSV download of the table's columns, for the filtered rows or the selected ones.
     #[must_use]
     pub fn exportable(mut self) -> Self {
@@ -1092,6 +1102,7 @@ impl Table {
             "bulkDelete": self.bulk_delete,
             "striped": self.striped,
             "exportable": self.exportable,
+            "importer": self.importer.as_ref().map(crate::imports::Importer::to_json),
             "reorderColumn": self.reorder_column,
             "actions": actions::to_json(&self.actions).await?,
             "bulkActions": actions::to_json(&self.bulk_actions).await?,

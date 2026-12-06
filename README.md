@@ -146,6 +146,7 @@ cargo run -- make:tram-resource Product --generate   # build the form and table 
 cargo run -- make:tram-resource Person --table people
 cargo run -- make:tram-page SalesOverview            # a custom page and its React component
 cargo run -- tram:notifications-table               # the migration for database notifications
+cargo run -- tram:imports-table                     # the migration for CSV imports
 ```
 
 Each command registers what it writes in `src/admin/mod.rs`: the `mod` line and a `.resource(..)`
@@ -281,6 +282,11 @@ you pass `--force`. Without the service provider, add the commands with
         )
     ```
 
+- **Imports**: `table.importer(Importer::make().columns([..]))` adds an Import button. The user
+  uploads a CSV file and matches its columns, with guesses and an example file. A queued job
+  casts, validates, and saves each row (creating or updating, by `.update_existing("sku")`), and
+  reports the result in the bell with a CSV of the rows that failed. `tram:imports-table` writes
+  the tables' migration.
 - **Notifications**: success toasts through Inertia flash data, and database notifications under
   a bell in the top bar (`.database_notifications()`): an unread count that polls for new ones,
   read and unread state, and links or buttons in each notification. Send one with

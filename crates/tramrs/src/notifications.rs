@@ -49,6 +49,8 @@ pub struct Notification {
     color: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     actions: Vec<NotificationAction>,
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    params: Map<String, Value>,
 }
 
 impl Notification {
@@ -60,6 +62,15 @@ impl Notification {
     #[must_use]
     pub fn title(mut self, title: impl Into<String>) -> Self {
         self.title = title.into();
+        self
+    }
+
+    /// Values for `:name` placeholders in the title and body, filled in after they're translated,
+    /// as `.body(":count rows imported.").params([("count", 8)])`.
+    #[must_use]
+    pub fn params<K: Into<String>, V: Into<Value>>(mut self, params: impl IntoIterator<Item = (K, V)>) -> Self {
+        self.params
+            .extend(params.into_iter().map(|(name, value)| (name.into(), value.into())));
         self
     }
 
@@ -298,6 +309,7 @@ fn present(row: Record) -> Value {
         "icon": data.get("icon").cloned().unwrap_or(Value::Null),
         "color": data.get("color").cloned().unwrap_or(Value::Null),
         "actions": data.get("actions").cloned().unwrap_or_else(|| json!([])),
+        "params": data.get("params").cloned().unwrap_or_else(|| json!({})),
         "read": row.get("read_at").is_some_and(|value| !value.is_null()),
         "createdAt": row.get("created_at"),
     })

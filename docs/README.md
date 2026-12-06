@@ -11,6 +11,8 @@ components.
    lifecycle hooks, soft deletes, and global search.
 4. [Forms](forms.md): fields, validation, reactive fields, and layouts.
 5. [Tables](tables.md): columns, filters, summaries, export, and reordering.
+    - [Importing records](imports.md): CSV files matched to columns, validated row by row in a
+      queued job.
 6. [View pages and infolists](infolists.md): read-only record pages.
 7. [Actions](actions.md): record, bulk, and header actions with confirmation and modal forms.
 8. [Notifications](notifications.md): database notifications under a bell, with read state and

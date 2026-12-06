@@ -253,6 +253,55 @@ impl Resource for ProductResource {
     fn table(&self, table: Table) -> Table {
         table
             .exportable()
+            .importer(
+                Importer::make()
+                    .columns([
+                        ImportColumn::make("name")
+                            .required()
+                            .rules([Rule::max_length(255)])
+                            .guess(["product", "title"])
+                            .example("Desk Lamp"),
+                        ImportColumn::make("sku")
+                            .label("SKU")
+                            .required()
+                            .rules([Rule::max_length(64)])
+                            .guess(["code"])
+                            .example("DL-010"),
+                        ImportColumn::make("category_id")
+                            .label("Category")
+                            .relationship("categories", "name")
+                            .example("Accessories"),
+                        ImportColumn::make("price")
+                            .numeric()
+                            .required()
+                            .rules([Rule::min_value(0)])
+                            .example("39.90"),
+                        ImportColumn::make("stock")
+                            .integer()
+                            .rules([Rule::min_value(0)])
+                            .guess(["quantity", "qty"])
+                            .example("25"),
+                        ImportColumn::make("status")
+                            .rules([Rule::one_of(STATUSES.map(|(value, _)| value))])
+                            .example("draft"),
+                        ImportColumn::make("is_featured")
+                            .label("Featured")
+                            .boolean()
+                            .example("no"),
+                    ])
+                    // A row with a known SKU updates that product.
+                    .update_existing("sku")
+                    .max_rows(5000)
+                    // An empty status or stock cell means a draft that's out of stock.
+                    .before_save(|row| {
+                        if row.get("status").is_some_and(serde_json::Value::is_null) {
+                            row.insert("status".into(), "draft".into());
+                        }
+                        if row.get("stock").is_some_and(serde_json::Value::is_null) {
+                            row.insert("stock".into(), 0.into());
+                        }
+                    }),
+            )
             .columns([
                 ImageColumn::make("image").label("").circular(),
                 TextColumn::make("name").searchable().sortable().description("sku"),

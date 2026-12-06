@@ -33,6 +33,8 @@ export type DatabaseNotification = {
     body: string | null;
     icon: string | null;
     color: string | null;
+    /** Values for `:name` placeholders in the title and body. */
+    params: Record<string, string | number>;
     read: boolean;
     createdAt: string;
     actions: {
@@ -147,6 +149,12 @@ export type ActionSchema = {
     replicate?: boolean;
 };
 
+/** A column an import fills, matched to one of the uploaded file's columns. */
+export type ImporterColumn = { name: string; label: string; required: boolean; guesses: string[] };
+
+/** A table's CSV import. */
+export type Importer = { columns: ImporterColumn[]; maxRows: number | null };
+
 export type TableSchema = {
     columns: Column[];
     filters: Filter[];
@@ -155,6 +163,7 @@ export type TableSchema = {
     bulkDelete: boolean;
     striped: boolean;
     exportable: boolean;
+    importer?: Importer | null;
     reorderColumn: string | null;
     actions: ActionSchema[];
     bulkActions: ActionSchema[];

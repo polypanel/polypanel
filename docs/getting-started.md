@@ -64,6 +64,7 @@ and columns as described in [Forms](forms.md) and [Tables](tables.md).
 | `make:tram-resource Tag --simple` | A [simple resource](resources.md#simple-resources), managed in modals |
 | `make:tram-page SalesOverview` | `src/admin/sales_overview.rs` and `resources/js/pages/Admin/SalesOverview.tsx` |
 | `tram:notifications-table` | A migration for the `notifications` table of [database notifications](notifications.md) |
+| `tram:imports-table` | A migration for the `imports` and `failed_import_rows` tables of [imports](imports.md) |
 
 `--generate` picks toggles for booleans, numeric inputs for numbers, date pickers for dates,
 text areas for long text, and a relationship select with a `category.name` column for a

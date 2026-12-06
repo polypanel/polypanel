@@ -226,7 +226,7 @@ function NotificationsPanel({ url, polling, onUnread, onClose }: PanelProps) {
                                         <div className="flex items-start justify-between gap-2">
                                             <p className={`text-sm text-gray-950 ${item.read ? 'font-medium' : 'font-semibold'}`}>
                                                 {!item.read && <span className="me-1.5 inline-block size-2 rounded-full bg-(--tram-primary-600) align-middle" aria-label={t('Unread')} />}
-                                                {t(item.title)}
+                                                {t(item.title, item.params)}
                                             </p>
                                             <div className="flex shrink-0 gap-0.5 text-gray-400">
                                                 <button
@@ -244,7 +244,7 @@ function NotificationsPanel({ url, polling, onUnread, onClose }: PanelProps) {
                                                 </button>
                                             </div>
                                         </div>
-                                        {item.body && <p className="mt-0.5 text-sm whitespace-pre-line text-gray-600">{t(item.body)}</p>}
+                                        {item.body && <p className="mt-0.5 text-sm whitespace-pre-line text-gray-600">{t(item.body, item.params)}</p>}
                                         <p className="mt-1 text-xs text-gray-500">
                                             <time dateTime={item.createdAt}>{ago(item.createdAt, listing.now, locale)}</time>
                                         </p>

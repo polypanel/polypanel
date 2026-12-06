@@ -202,6 +202,11 @@ TextColumn::make("stock").numeric(0).summarize(Summary::sum().label("Total")),
 `table.exportable()` adds an Export button that downloads the filtered rows as CSV, and an
 "Export selected" bulk action. Values that look like spreadsheet formulas are escaped.
 
+## Import
+
+`table.importer(Importer::make().columns([..]))` adds an Import button that creates and updates
+records from a CSV file, in a queued job. See [Importing records](imports.md).
+
 ## Reordering
 
 `table.reorderable("sort_order")` adds a Reorder button that lets users drag rows into order. It

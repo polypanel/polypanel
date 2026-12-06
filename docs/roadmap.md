@@ -18,11 +18,10 @@ resources with more actions (item 8), and live fields and uploads in repeaters a
 
 ## Phase 3: notifications, dashboard, and import
 
-Done: database notifications (item 10) and a stronger dashboard (item 11).
+Done: database notifications (item 10), a stronger dashboard (item 11), and CSV imports (item 12).
 
 | # | Item | Scope | Size |
 | --- | --- | --- | --- |
-| 12 | Import action | CSV upload, column mapping, validation per row, a queued job, a result report | L |
 | 13 | Queued export | For large tables | S |
 
 ## Phase 4: the framework
@@ -40,7 +39,7 @@ Done: database notifications (item 10) and a stronger dashboard (item 11).
 
 Resources, forms with layouts and reactive fields (live fields and uploads work inside repeaters, blocks, and modals too), a rich text editor and block builders, wizards, tables with filters (including filters with their own forms and
 active filter chips), grouping, clickable rows, empty states, saved state, editable columns,
-summaries, export, and reordering, view pages and infolists, simple resources managed in modals, actions (including
+summaries, export, queued CSV imports, and reordering, view pages and infolists, simple resources managed in modals, actions (including
 replicating a record and keyboard shortcuts), policies and lifecycle hooks, soft
 deletes, database notifications under a bell, login and profile, registration, password reset by email, email verification, dashboard
 widgets with filters, polling, and custom widgets, global search, custom pages, Arabic and right-to-left layouts, dark mode, relation

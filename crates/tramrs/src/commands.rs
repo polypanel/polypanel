@@ -1,5 +1,5 @@
 //! Console commands: `tram:install`, `make:tram-resource`, `make:tram-page`, and
-//! `tram:notifications-table`.
+//! `tram:notifications-table`, and `tram:imports-table`.
 //!
 //! [`TramServiceProvider`](crate::TramServiceProvider) registers them. The generators write plain
 //! source files under the application's base path and never overwrite a file unless `--force` is
@@ -36,7 +36,8 @@ pub fn register(commands: &mut Commands) {
         .add::<Install>()
         .add::<MakeResource>()
         .add::<MakePage>()
-        .add::<NotificationsTable>();
+        .add::<NotificationsTable>()
+        .add::<ImportsTable>();
 }
 
 /// Write Tram's Inertia pages and an admin panel module.
@@ -202,6 +203,39 @@ impl NotificationsTable {
             "Next steps",
             "Run `migrate`, then call `.database_notifications()` on the panel.",
         );
+        Ok(())
+    }
+}
+
+/// Write a migration for the `imports` and `failed_import_rows` tables that imports use.
+#[derive(clap::Parser)]
+#[command(name = "tram:imports-table")]
+struct ImportsTable;
+
+#[laravel::console::command]
+impl ImportsTable {
+    async fn handle(self, console: &mut Console) -> Result<()> {
+        let base = laravel::config().app.base_path.clone();
+        let existing = fs::read_dir(base.join("database/migrations"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .any(|entry| {
+                entry
+                    .file_name()
+                    .to_string_lossy()
+                    .ends_with("_create_imports_table.rs")
+            });
+        if existing {
+            console.warn("A migration for the `imports` table already exists.");
+            return Ok(());
+        }
+        let path = format!(
+            "database/migrations/{}_create_imports_table.rs",
+            laravel::now().strftime("%Y_%m_%d_%H%M%S")
+        );
+        write(&base, &path, crate::imports::MIGRATION, false, console)?;
+        console.note("Next steps", "Run `migrate`, then give a table an `.importer(..)`.");
         Ok(())
     }
 }

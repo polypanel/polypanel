@@ -23,6 +23,7 @@ pub mod forms;
 pub mod handlers;
 pub mod has_one;
 pub mod i18n;
+pub mod imports;
 pub mod infolists;
 mod login;
 pub mod notifications;
@@ -62,6 +63,7 @@ pub mod prelude {
         RichEditor, Section, Select, Step, Tab, Tabs, TagsInput, TextInput, TextInputExt as _, Textarea, TimePicker,
         Toggle, Wizard,
     };
+    pub use crate::imports::{ImportColumn, Importer};
     pub use crate::infolists::{
         ColorEntry, CustomEntry, Entry, FileEntry, IconEntry, ImageEntry, Infolist, KeyValueEntry, RepeatableEntry,
         TextEntry,
@@ -145,6 +147,7 @@ fn routes(route: &mut Router) {
     route.get("/", handlers::dashboard);
     route.get("/search", handlers::global_search);
     route.get("/widgets/{widget}", handlers::widget);
+    route.get("/imports/{import}/failed-rows", imports::failed_rows);
     route.get("/notifications", notifications::index);
     route.delete("/notifications", notifications::clear);
     route.get("/notifications/unread", notifications::unread);
@@ -156,6 +159,8 @@ fn routes(route: &mut Router) {
     route.post("/{resource}", handlers::store);
     route.get("/{resource}/create", handlers::create);
     route.get("/{resource}/export", handlers::export);
+    route.post("/{resource}/import", imports::store);
+    route.get("/{resource}/import/example", imports::example);
     route.post("/{resource}/bulk-delete", handlers::bulk_destroy);
     route.post("/{resource}/reorder", handlers::reorder);
     route.post("/{resource}/form-state", handlers::form_state);

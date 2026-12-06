@@ -55,9 +55,12 @@ several users. In an action, `context.viewer().id()` is the user who ran it.
 | `icon(name)`, `color(color)` | A [Heroicon](https://heroicons.com) and its color |
 | `success()`, `warning()`, `danger()`, `info()` | An icon and color for the kind of message |
 | `actions([..])` | Buttons and links under the body |
+| `params([("count", 8)])` | Values for `:name` placeholders, filled in after the title and body are translated |
 
 Titles, bodies, and labels go through the panel's [translations](panels.md#languages), so a
-notification saved in English shows in Arabic when its text has a translation.
+notification saved in English shows in Arabic when its text has a translation. Keep numbers and
+names out of the text with `params`, so it still matches its translation:
+`.body(":count rows imported.").params([("count", 8)])`.
 
 ### Actions
 

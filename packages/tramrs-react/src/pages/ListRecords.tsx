@@ -7,6 +7,7 @@ import { EditableCell, isEditable } from '../components/EditableCell';
 import { countActive, FilterIndicators, FilterPanel } from '../components/filters';
 import { CellValue, get, pageLabel } from '../components/format';
 import { Icon } from '../components/Icon';
+import { ImportButton } from '../components/importer';
 import { Emphasis, useLanguage, useT } from '../components/i18n';
 import { Layout } from '../components/Layout';
 import { ConfirmModal } from '../components/Modal';
@@ -281,6 +282,7 @@ export default function ListRecords({ panel, resource, table, records, summaries
                     {table.headerActions.map((action) => (
                         <ActionButton key={action.name} action={action} url={resource.url} scope="header" bindKeys />
                     ))}
+                    {table.importer && resource.canCreate && <ImportButton importer={table.importer} url={resource.url} label={pluralLabel} />}
                     {table.exportable && (
                         <ButtonAnchor variant="secondary" icon="arrow-down-tray" href={exportUrl()}>
                             {t('Export')}

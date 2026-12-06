@@ -1279,7 +1279,7 @@ pub async fn export(
 
 /// One CSV field: quoted when it holds a comma, quote, or line break, and with a leading `'` when
 /// it starts like a spreadsheet formula, so opening the file can't run it.
-fn csv_field(text: &str) -> String {
+pub(crate) fn csv_field(text: &str) -> String {
     let text = if text.starts_with(['=', '+', '-', '@', '\t', '\r']) && text.parse::<f64>().is_err() {
         format!("'{text}")
     } else {
