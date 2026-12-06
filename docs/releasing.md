@@ -63,19 +63,23 @@ when it would harm people who install it.
 
 ## The documentation site
 
-The site is built with [Astro](https://astro.build/) and
-[Starlight](https://starlight.astro.build/) in `website/`. Its pages are these documentation
-files: `npm run sync --workspace polypanel-website` copies them into the site, and the build runs it
-first. A new page also needs a place in the sidebar, in `website/astro.config.mjs`. The landing
-pages are `website/src/content/docs/index.mdx` and its Arabic twin in `ar/`. To preview it:
+The site, at [polypanel.github.io](https://polypanel.github.io), has its own repository:
+[polypanel/polypanel.github.io](https://github.com/polypanel/polypanel.github.io), built with
+[Astro](https://astro.build/) and [Starlight](https://starlight.astro.build/). Its documentation
+pages are these files, which it copies in before each build, so a docs page is changed here, in the
+same pull request as the code it describes. A new page also needs a place in the sidebar, in the
+site's `astro.config.mjs`; the landing pages are kept there too. To preview the site, clone it next
+to this repository:
 
 ```sh
+git clone https://github.com/polypanel/polypanel.github.io.git ../polypanel.github.io
+cd ../polypanel.github.io
 npm install
-npm run dev --workspace polypanel-website
+npm run dev
 ```
 
-The docs workflow builds the site on every pull request that changes the docs, and deploys it to
-GitHub Pages for every `v*` tag, or when it is run by hand from the Actions tab.
+The docs workflow builds the site with a pull request's pages, so broken links fail it, and asks the
+site to deploy again when the docs change on `main`.
 
 ## Translations
 
