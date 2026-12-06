@@ -162,7 +162,9 @@ you pass `--force`. Without the service provider, add the commands with
 
 ## Features
 
-- **Panel**: path, brand, primary color, sidebar navigation with groups, optional authentication.
+- **Panel**: path, brand name, logo (with a dark mode logo) and favicon, primary color, sidebar
+  navigation with groups and badges, a sidebar that folds to icons or navigation in the top bar,
+  user menu items, optional authentication.
 - **Resources**: list, create, edit, delete and bulk delete, with labels and slugs derived from the
   table name.
 - **Forms**: `TextInput` (text, email, password, numeric), `Textarea`, `Select`, `Toggle`,

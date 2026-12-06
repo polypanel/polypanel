@@ -40,6 +40,33 @@ Register it with `Panel::make().resource(ProductResource)`, or generate one with
 | `navigation_icon` | `rectangle-stack` | A Heroicons outline name |
 | `navigation_group` | none | The sidebar group |
 | `navigation_sort` | `0` | The order in the sidebar |
+| `navigation_badge` | none | A short text next to the link; see below |
+| `navigation_badge_color` | `primary` | `primary`, `gray`, `success`, `warning`, `danger`, or `info` |
+| `navigation_badge_tooltip` | none | Shown when the badge is hovered; translated like labels |
+
+### Navigation badges
+
+`navigation_badge` runs on every page load and returns the text of a badge, or `None` for none.
+`tram::resource::query(self)` is a query on the resource's table that keeps to the current
+tenant's records and leaves out trashed ones:
+
+```rust
+use laravel::db::col;
+
+fn navigation_badge<'a>(&'a self, _viewer: &'a Viewer) -> BadgeFuture<'a> {
+    Box::pin(async move {
+        let drafts = tram::resource::query(self).filter(col("status").eq("draft")).count().await?;
+        Ok((drafts > 0).then(|| drafts.to_string()))
+    })
+}
+
+fn navigation_badge_color(&self) -> &str {
+    "warning"
+}
+```
+
+Keep it to one quick query: it runs for every resource the user can see, on every page. Custom
+pages have `navigation_badge` and `navigation_badge_color` too.
 
 ## Simple resources
 

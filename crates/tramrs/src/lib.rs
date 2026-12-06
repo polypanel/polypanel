@@ -73,13 +73,13 @@ pub mod prelude {
         ColorEntry, CustomEntry, Entry, FileEntry, IconEntry, ImageEntry, Infolist, KeyValueEntry, RepeatableEntry,
         TextEntry,
     };
-    pub use crate::pages::{CustomPage, NavigationItem, PropsFuture};
+    pub use crate::pages::{CustomPage, NavigationItem, PropsFuture, UserMenuItem};
     pub use crate::panel::{CurrentPanel, Panel, PanelBuilder, Panels};
     pub use crate::plugins::Plugin;
     pub use crate::relation_managers::RelationManager;
     pub use crate::relationships::BelongsTo;
     pub use crate::render_hooks::{HookComponent, RenderHook};
-    pub use crate::resource::Resource;
+    pub use crate::resource::{BadgeFuture, Resource};
     pub use crate::tables::{
         Column, CustomColumn, DateFilter, Filter, FilterData, Group, IconColumn, ImageColumn, SelectColumn,
         SelectFilter, Summary, Table, TernaryFilter, TextColumn, TextInputColumn, ToggleColumn,

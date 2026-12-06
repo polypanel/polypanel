@@ -65,6 +65,7 @@ fn member_routes<U: Authenticatable + Serialize + Send + Sync + 'static>(route: 
 pub(crate) fn guest_panel(panel: &Panel, request: &Request, scope: &str) -> Value {
     json!({
         "brandName": panel.brand_name(),
+        "brand": panel.brand(),
         "primaryColor": panel.primary_color(),
         "theme": panel.theme(),
         "language": panel.language(&panel.locale_for(request)),

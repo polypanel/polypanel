@@ -15,6 +15,8 @@ pub const TRANSLATIONS: &[(&str, &str)] = &[
     ("Shop", "Boutique"),
     ("Insights", "Analyses"),
     ("Reports", "Rapports"),
+    ("Drafts", "Brouillons"),
+    ("Documentation", "Documentation"),
     ("Storefront", "Vitrine"),
     ("Support panel", "Panneau de support"),
 ];

@@ -21,6 +21,8 @@ The first release, 0.1.0. Nothing has been published to crates.io or npm yet.
 - Multi-tenancy: records split between teams, the team in the URL, a team switcher, and scoped
   queries.
 - Navigation groups, global search, dark mode, and keyboard shortcuts.
+- Brand logos (with a dark mode logo) and favicons, a sidebar that folds to icons, navigation in
+  the top bar, user menu items, and navigation badges.
 - Languages: English, Arabic, French, and Spanish built in, right-to-left layouts, and the app's
   own translations.
 

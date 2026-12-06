@@ -1,7 +1,8 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { type ReactNode, useEffect, useState } from 'react';
 
-import type { NavigationItem, Notification, PanelProps } from '../types';
+import type { NavigationBadge, NavigationItem, Notification, PanelProps } from '../types';
+import { BrandHead, BrandMark, NavigationBadgePill } from './Brand';
 import { GlobalSearch } from './GlobalSearch';
 import { RenderHook } from './RenderHook';
 import { useDocumentLanguage, useLanguage, useT } from './i18n';
@@ -31,27 +32,100 @@ function groups(items: NavigationItem[]): [string | null, NavigationItem[]][] {
     return [...grouped.entries()];
 }
 
-function NavLink({ href, icon, label, active, external = false, newTab = false }: { href: string; icon: string; label: string; active: boolean; external?: boolean; newTab?: boolean }) {
-    const className = `flex items-center gap-x-3 rounded-lg px-2 py-2 text-sm font-medium ${active ? 'bg-gray-100 text-(--tram-primary-600)' : 'text-gray-700 hover:bg-gray-50'}`;
+type NavLinkProps = {
+    href: string;
+    icon: string;
+    label: string;
+    active: boolean;
+    external?: boolean;
+    newTab?: boolean;
+    badge?: NavigationBadge | null;
+    /** Only the icon, for a folded sidebar. */
+    compact?: boolean;
+};
+
+function NavLink({ href, icon, label, active, external = false, newTab = false, badge, compact = false }: NavLinkProps) {
+    const className = `flex items-center gap-x-3 rounded-lg px-2 py-2 text-sm font-medium ${compact ? 'justify-center' : ''} ${active ? 'bg-gray-100 text-(--tram-primary-600)' : 'text-gray-700 hover:bg-gray-50'}`;
     const content = (
         <>
-            <Icon name={icon} className={`size-5 shrink-0 ${active ? 'text-(--tram-primary-600)' : 'text-gray-400'}`} />
-            <span className="flex-1">{label}</span>
-            {newTab && <Icon name="arrow-top-right-on-square" className="size-4 text-gray-400" />}
+            <span className="relative shrink-0">
+                <Icon name={icon} className={`size-5 ${active ? 'text-(--tram-primary-600)' : 'text-gray-400'}`} />
+                {compact && badge && <NavigationBadgePill badge={badge} dot />}
+            </span>
+            {compact ? (
+                <span className="sr-only">{badge ? `${label} (${badge.text})` : label}</span>
+            ) : (
+                <>
+                    <span className="flex-1">{label}</span>
+                    {badge && <NavigationBadgePill badge={badge} />}
+                    {newTab && <Icon name="arrow-top-right-on-square" className="size-4 text-gray-400" />}
+                </>
+            )}
         </>
     );
+    const title = compact ? label : undefined;
     if (external) {
         return (
-            <a href={href} className={className} {...(newTab ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
+            <a href={href} title={title} aria-current={active ? 'page' : undefined} className={className} {...(newTab ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
                 {content}
             </a>
         );
     }
     return (
-        <Link href={href} className={className}>
+        <Link href={href} title={title} aria-current={active ? 'page' : undefined} className={className}>
             {content}
         </Link>
     );
+}
+
+/** A navigation group in the top bar: a button that opens the group's links. */
+function TopNavGroup({ label, items }: { label: string; items: NavigationItem[] }) {
+    const t = useT();
+    const [open, setOpen] = useState(false);
+    const active = items.some((item) => item.active);
+    const badges = items.filter((item) => item.badge).length;
+    return (
+        <div className="relative" onKeyDown={(event) => event.key === 'Escape' && setOpen(false)}>
+            <button
+                type="button"
+                onClick={() => setOpen(!open)}
+                aria-haspopup="menu"
+                aria-expanded={open}
+                className={`flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-medium ${active ? 'bg-gray-100 text-(--tram-primary-600)' : 'text-gray-700 hover:bg-gray-50'}`}
+            >
+                {t(label)}
+                {badges > 0 && <span aria-hidden className="size-1.5 rounded-full bg-(--tram-primary-600)" />}
+                <Icon name="chevron-down" className="size-4 text-gray-400" />
+            </button>
+            {open && (
+                <>
+                    <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+                    <div role="menu" className="absolute start-0 z-50 mt-2 w-64 space-y-1 rounded-lg bg-surface p-1 shadow-lg ring-1 ring-gray-950/10">
+                        {items.map((item) => (
+                            <NavLink key={item.url} href={item.url} icon={item.icon} label={t(item.label)} active={item.active} external={item.external} newTab={item.newTab} badge={item.badge} />
+                        ))}
+                    </div>
+                </>
+            )}
+        </div>
+    );
+}
+
+/** Whether the sidebar is folded, kept in the browser per panel. */
+function useCollapsed(panel: PanelProps): [boolean, (collapsed: boolean) => void] {
+    const key = `tram.sidebar.${panel.id}`;
+    const allowed = panel.layout?.sidebarCollapsible === true && panel.layout?.topNavigation !== true;
+    const [collapsed, setCollapsed] = useState(() => {
+        if (!allowed || typeof window === 'undefined') return false;
+        return window.localStorage.getItem(key) === 'collapsed';
+    });
+    return [
+        allowed && collapsed,
+        (value: boolean) => {
+            setCollapsed(value);
+            window.localStorage.setItem(key, value ? 'collapsed' : 'open');
+        },
+    ];
 }
 
 function Toast() {
@@ -149,6 +223,25 @@ function UserMenu({ account }: { account: NonNullable<PanelProps['account']> }) 
                             <Icon name="user-circle" className="size-4 text-gray-400" />
                             {t('Profile')}
                         </Link>
+                        {(account.items ?? []).map((item) => {
+                            const className = 'flex items-center gap-2 rounded-md px-3 py-2 text-sm text-gray-700 hover:bg-gray-50';
+                            const content = (
+                                <>
+                                    <Icon name={item.icon} className="size-4 text-gray-400" />
+                                    <span className="flex-1">{t(item.label)}</span>
+                                    {item.newTab && <Icon name="arrow-top-right-on-square" className="size-4 text-gray-400" />}
+                                </>
+                            );
+                            return item.external ? (
+                                <a key={item.url} href={item.url} role="menuitem" className={className} {...(item.newTab ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
+                                    {content}
+                                </a>
+                            ) : (
+                                <Link key={item.url} href={item.url} role="menuitem" className={className}>
+                                    {content}
+                                </Link>
+                            );
+                        })}
                         <Link href={account.logoutUrl} method="post" as="button" role="menuitem" className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-gray-700 hover:bg-gray-50">
                             <Icon name="arrow-right-start-on-rectangle" className="size-4 text-gray-400" />
                             {t('Sign out')}
@@ -165,16 +258,20 @@ export function Layout({ panel, title, breadcrumbs = [], actions, children }: Pr
     const t = useT();
     useDocumentLanguage();
     usePrimaryColor(panel.primaryColor, panel.theme);
+    const [collapsed, setCollapsed] = useCollapsed(panel);
+    const topNavigation = panel.layout?.topNavigation === true;
+    const collapsible = panel.layout?.sidebarCollapsible === true && !topNavigation;
+    const grouped = groups(panel.navigation);
 
-    const sidebar = (
-        <nav className="flex flex-1 flex-col gap-y-6">
+    const sidebar = (compact: boolean) => (
+        <nav className={`flex flex-1 flex-col ${compact ? 'gap-y-3' : 'gap-y-6'}`}>
             <RenderHook name="sidebar.nav.start" panel={panel} />
-            <NavLink href={panel.dashboardUrl} icon="home" label={t('Dashboard')} active={panel.dashboardActive} />
-            {groups(panel.navigation).map(([group, items]) => (
+            <NavLink href={panel.dashboardUrl} icon="home" label={t('Dashboard')} active={panel.dashboardActive} compact={compact} />
+            {grouped.map(([group, items]) => (
                 <div key={group ?? '_'} className="space-y-1">
-                    {group && <p className="px-2 pb-1 text-xs font-semibold tracking-wide text-gray-500 uppercase">{t(group)}</p>}
+                    {group && (compact ? <hr className="mx-2 mb-3 border-gray-200" /> : <p className="px-2 pb-1 text-xs font-semibold tracking-wide text-gray-500 uppercase">{t(group)}</p>)}
                     {items.map((item) => (
-                        <NavLink key={item.url} href={item.url} icon={item.icon} label={t(item.label)} active={item.active} external={item.external} newTab={item.newTab} />
+                        <NavLink key={item.url} href={item.url} icon={item.icon} label={t(item.label)} active={item.active} external={item.external} newTab={item.newTab} badge={item.badge} compact={compact} />
                     ))}
                 </div>
             ))}
@@ -182,49 +279,91 @@ export function Layout({ panel, title, breadcrumbs = [], actions, children }: Pr
         </nav>
     );
 
+    const brandLink = (compact: boolean) => (
+        <Link href={panel.dashboardUrl} title={compact ? panel.brandName : undefined} className={`flex items-center gap-2 text-lg font-bold tracking-tight ${compact ? 'justify-center' : 'px-2'}`}>
+            <BrandMark name={panel.brandName} brand={panel.brand} compact={compact} />
+        </Link>
+    );
+
     return (
         <div style={primaryStyle(panel.primaryColor, panel.theme)} className="tram-root min-h-screen bg-gray-50 font-sans text-gray-950">
             <Head title={`${title} - ${panel.brandName}`} />
+            <BrandHead brand={panel.brand} />
             <ThemeHead theme={panel.theme} />
             <Toast />
 
             {open && (
                 <div className="fixed inset-0 z-40 lg:hidden">
                     <div className="absolute inset-0 bg-black/50" onClick={() => setOpen(false)} />
-                    <aside className="relative flex h-full w-72 flex-col gap-y-6 bg-surface px-4 py-6">
-                        <span className="px-2 text-lg font-bold">{panel.brandName}</span>
+                    <aside className="relative flex h-full w-72 flex-col gap-y-6 overflow-y-auto bg-surface px-4 py-6">
+                        {brandLink(false)}
                         {panel.tenant && <TenantMenu tenant={panel.tenant} />}
-                        {sidebar}
+                        {sidebar(false)}
                     </aside>
                 </div>
             )}
 
-            <aside className="fixed inset-y-0 start-0 hidden w-72 flex-col gap-y-6 border-e border-gray-200 bg-surface px-4 py-6 lg:flex">
-                <Link href={panel.dashboardUrl} className="flex items-center gap-2 px-2 text-lg font-bold tracking-tight">
-                    <span className="grid size-8 place-items-center rounded-lg bg-(--tram-primary-600) text-sm text-white">
-                        {panel.brandName.charAt(0)}
-                    </span>
-                    {panel.brandName}
-                </Link>
-                {panel.tenant && <TenantMenu tenant={panel.tenant} />}
-                {sidebar}
-            </aside>
+            {!topNavigation && (
+                <aside
+                    data-collapsed={collapsed || undefined}
+                    className={`fixed inset-y-0 start-0 hidden flex-col gap-y-6 overflow-y-auto border-e border-gray-200 bg-surface py-6 lg:flex ${collapsed ? 'w-20 px-3' : 'w-72 px-4'}`}
+                >
+                    {brandLink(collapsed)}
+                    {panel.tenant && !collapsed && <TenantMenu tenant={panel.tenant} />}
+                    {sidebar(collapsed)}
+                    {collapsible && (
+                        <button
+                            type="button"
+                            onClick={() => setCollapsed(!collapsed)}
+                            aria-expanded={!collapsed}
+                            title={collapsed ? t('Expand sidebar') : t('Collapse sidebar')}
+                            className={`flex items-center gap-x-3 rounded-lg px-2 py-2 text-sm font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-700 ${collapsed ? 'justify-center' : ''}`}
+                        >
+                            <Icon name={collapsed ? 'chevron-double-right' : 'chevron-double-left'} className="size-5 shrink-0 rtl:-scale-x-100" />
+                            <span className={collapsed ? 'sr-only' : ''}>{collapsed ? t('Expand sidebar') : t('Collapse sidebar')}</span>
+                        </button>
+                    )}
+                </aside>
+            )}
 
-            <div className="lg:ps-72">
+            <div className={topNavigation ? '' : collapsed ? 'lg:ps-20' : 'lg:ps-72'}>
                 <header className="sticky top-0 z-30 flex h-16 items-center gap-x-4 border-b border-gray-200 bg-surface/80 px-4 backdrop-blur sm:px-6 lg:px-8">
                     <button type="button" className="-m-2.5 p-2.5 text-gray-700 lg:hidden" onClick={() => setOpen(true)}>
                         <span className="sr-only">{t('Open sidebar')}</span>
                         <Icon name="bars-3" className="size-6" />
                     </button>
+                    {topNavigation && (
+                        <>
+                            <div className="hidden shrink-0 lg:block">{brandLink(false)}</div>
+                            <nav aria-label={t('Navigation')} className="hidden items-center gap-1 lg:flex">
+                                <NavLink href={panel.dashboardUrl} icon="home" label={t('Dashboard')} active={panel.dashboardActive} />
+                                {grouped.map(([group, items]) =>
+                                    group ? (
+                                        <TopNavGroup key={group} label={group} items={items} />
+                                    ) : (
+                                        items.map((item) => (
+                                            <NavLink key={item.url} href={item.url} icon={item.icon} label={t(item.label)} active={item.active} external={item.external} newTab={item.newTab} badge={item.badge} />
+                                        ))
+                                    ),
+                                )}
+                            </nav>
+                            {panel.tenant && (
+                                <div className="hidden w-56 lg:block">
+                                    <TenantMenu tenant={panel.tenant} />
+                                </div>
+                            )}
+                        </>
+                    )}
                     <RenderHook name="topbar.start" panel={panel} />
-                    <div className="flex flex-1 items-center">{panel.searchUrl ? <GlobalSearch url={panel.searchUrl} /> : <span className="text-sm text-gray-500">{panel.brandName}</span>}</div>
+                    <div className="flex flex-1 items-center justify-end">
+                        {panel.searchUrl ? <GlobalSearch url={panel.searchUrl} /> : !topNavigation && <span className="me-auto text-sm text-gray-500">{panel.brandName}</span>}
+                    </div>
                     <RenderHook name="topbar.end" panel={panel} />
                     {panel.notifications && <NotificationBell config={panel.notifications} />}
                     <LanguageMenu />
                     <ThemeMenu labels={{ theme: t('Theme'), light: t('Light'), dark: t('Dark'), system: t('System') }} />
                     {panel.account && <UserMenu account={panel.account} />}
                 </header>
-
                 <main className="px-4 py-8 sm:px-6 lg:px-8">
                     <div className="mx-auto max-w-7xl space-y-6">
                         <RenderHook name="content.start" panel={panel} />

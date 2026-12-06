@@ -10,15 +10,15 @@
 - **Description**: Panels can't show a brand logo or favicon, the sidebar can't collapse on desktop, there is no top navigation layout, the user menu can't take extra items, and navigation links can't show a count badge. Filament has all of these.
 - **Proposed Solution**: Add `brand_logo`, `dark_mode_brand_logo`, `brand_logo_height`, `favicon`, `sidebar_collapsible_on_desktop`, `top_navigation`, and `user_menu_item` to `PanelBuilder`. Add `navigation_badge` to `Resource` (and to custom pages), computed per request. Share them in the panel props and render them in `Layout.tsx`.
 - **Acceptance Criteria**:
-  - [ ] Logo (light and dark) and favicon render on panel and login pages
-  - [ ] Sidebar collapses to icons on desktop, and the choice survives a reload
-  - [ ] `top_navigation()` puts the navigation in the top bar
-  - [ ] User menu items and navigation badges render
-  - [ ] HTTP tests in `demo/tests/` cover the new behavior
-  - [ ] Browser check passes in English and in right-to-left Arabic, with no console errors
-  - [ ] The demo uses the feature
-  - [ ] Docs updated, plus Arabic strings in `crates/tramrs/src/i18n.rs` (French and Spanish too)
-  - [ ] CI passes: fmt, clippy, tests, types:check, build
+  - [x] Logo (light and dark) and favicon render on panel and login pages
+  - [x] Sidebar collapses to icons on desktop, and the choice survives a reload
+  - [x] `top_navigation()` puts the navigation in the top bar
+  - [x] User menu items and navigation badges render
+  - [x] HTTP tests in `demo/tests/` cover the new behavior
+  - [x] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [x] The demo uses the feature
+  - [x] Docs updated, plus Arabic strings in `crates/tramrs/src/i18n.rs` (French and Spanish too)
+  - [x] CI passes: fmt, clippy, tests, types:check, build
 
 ---
 

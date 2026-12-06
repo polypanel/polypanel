@@ -34,6 +34,25 @@ impl Resource for ProductResource {
         Some("Shop")
     }
 
+    // The number of drafts, next to "Products" in the navigation.
+    fn navigation_badge<'a>(&'a self, _viewer: &'a Viewer) -> BadgeFuture<'a> {
+        Box::pin(async move {
+            let drafts = tram::resource::query(self)
+                .filter(col("status").eq("draft"))
+                .count()
+                .await?;
+            Ok((drafts > 0).then(|| drafts.to_string()))
+        })
+    }
+
+    fn navigation_badge_color(&self) -> &str {
+        "warning"
+    }
+
+    fn navigation_badge_tooltip(&self) -> Option<String> {
+        Some("Drafts".into())
+    }
+
     fn record_title_attribute(&self) -> Option<&str> {
         Some("name")
     }

@@ -16,6 +16,8 @@ pub fn panel() -> Panel {
         .id("workspace")
         .path("/workspace")
         .brand_name("Tram Workspace")
+        // The navigation sits in the top bar instead of a sidebar.
+        .top_navigation()
         .login::<User>()
         .plugin(crate::plugins::workspace_theme::WorkspaceThemePlugin)
         .tenant(Tenancy::make("teams").label("Team"))
@@ -35,12 +37,14 @@ pub fn panel() -> Panel {
                 ("Done", "منجزة"),
                 ("Open tasks", "المهام المفتوحة"),
                 ("Admin panel", "لوحة الإدارة"),
+                ("Links", "روابط"),
             ],
         )
         .resource(TaskResource)
         .navigation_item(
             NavigationItem::make("Admin panel", "/admin")
                 .icon("cog-6-tooth")
+                .group("Links")
                 .sort(10),
         )
         .widgets([

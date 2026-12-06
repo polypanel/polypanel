@@ -20,6 +20,7 @@ Panel::make()
 | `id` | `admin` | Tells [several panels](#several-panels) apart |
 | `path` | `/admin` | Where the panel is served |
 | `brand_name` | `Admin` | The name in the sidebar and page titles |
+| `brand_logo` | none | An image shown instead of the brand name; see [Branding](#branding) |
 | `primary_color` | `amber` | `amber`, `orange`, `rose`, `emerald`, `teal`, `sky`, `blue`, `indigo`, `violet`, or a hex color such as `#0f766e` |
 | `resource` | | Add a [resource](resources.md) |
 | `page` | | Add a [custom page](custom-pages.md) |
@@ -140,6 +141,61 @@ Panel::make()
 ```
 
 `navigation_groups` sets the groups' order; groups it doesn't list come after, by name. Ungrouped items come first.
+
+A resource or custom page can show a badge next to its link, such as the number of records
+waiting for review; see [Navigation badges](resources.md#navigation-badges).
+
+### Folding the sidebar, or navigation on top
+
+`.sidebar_collapsible_on_desktop()` adds a button at the bottom of the sidebar that folds it down
+to its icons on wide screens; each icon keeps its label as a tooltip, and a badge becomes a dot.
+The browser remembers the choice, per panel.
+
+`.top_navigation()` puts the navigation in the top bar instead: the dashboard and ungrouped links
+side by side, and each group as a menu. Small screens keep the menu button and the sliding
+sidebar either way.
+
+### The user menu
+
+The menu under the user's name holds the profile and signing out. Add your own links between
+them:
+
+```rust
+Panel::make()
+    .user_menu_item(UserMenuItem::make("Reports", "reports").icon("chart-bar"))
+    .user_menu_item(
+        UserMenuItem::make("Documentation", "https://example.com/docs")
+            .icon("document-text")
+            .open_in_new_tab()
+            .sort(10)
+            .visible(|viewer| viewer.email().is_some_and(|email| email.ends_with("@acme.com"))),
+    )
+```
+
+A URL without a leading `/` or a scheme, such as `reports`, is a page of the panel:
+`/admin/reports`, under the tenant in a [tenant panel](tenancy.md). Items show in order of
+`sort`, then in the order they were added.
+
+## Branding
+
+```rust
+Panel::make()
+    .brand_name("Acme")
+    .brand_logo("/images/logo.svg")
+    .dark_mode_brand_logo("/images/logo-dark.svg")
+    .brand_logo_height("2.5rem")
+    .favicon("/favicon.svg")
+```
+
+| Method | Default | |
+| --- | --- | --- |
+| `brand_name` | `Admin` | The page titles, and the sidebar when there's no logo |
+| `brand_logo` | none | An image in the sidebar, the top bar, and the pages guests see; its alt text is the brand name |
+| `dark_mode_brand_logo` | `brand_logo` | The logo in dark mode |
+| `brand_logo_height` | `2rem` | Any CSS length |
+| `favicon` | none | The tab's icon, on every page of the panel and its login; a folded sidebar shows it in place of a wide logo |
+
+Without a logo, the panel shows its name next to its first letter.
 
 ## Theme and dark mode
 

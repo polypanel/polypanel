@@ -1,7 +1,8 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
-import type { Notification, PanelTheme } from '../types';
+import type { Brand, Notification, PanelTheme } from '../types';
+import { BrandHead, BrandMark } from './Brand';
 import { inputClasses } from './fields';
 import { useDocumentLanguage } from './i18n';
 import { Icon } from './Icon';
@@ -9,7 +10,7 @@ import { ThemeHead } from './ThemeHead';
 import { useTheme } from './ThemeMenu';
 import { primaryStyle, usePrimaryColor } from './theme';
 
-export type GuestPanel = { brandName: string; primaryColor: string; theme?: PanelTheme };
+export type GuestPanel = { brandName: string; brand?: Brand; primaryColor: string; theme?: PanelTheme };
 
 type Props = {
     panel: GuestPanel;
@@ -34,10 +35,11 @@ export function AuthLayout({ panel, title, heading, description, before, after, 
     return (
         <div style={primaryStyle(panel.primaryColor, panel.theme)} className="tram-root flex min-h-screen items-center justify-center bg-gray-50 px-4 py-12 font-sans text-gray-950">
             <Head title={`${title} - ${panel.brandName}`} />
+            <BrandHead brand={panel.brand} />
             <ThemeHead theme={panel.theme} />
             <div className="w-full max-w-sm">
                 <div className="mb-8 flex flex-col items-center gap-3 text-center">
-                    <span className="grid size-12 place-items-center rounded-xl bg-(--tram-primary-600) text-lg font-bold text-white">{panel.brandName.charAt(0)}</span>
+                    <BrandMark name={panel.brandName} brand={panel.brand} size="lg" />
                     <h1 className="text-2xl font-bold tracking-tight">{heading}</h1>
                     {description && <p className="text-sm text-gray-600">{description}</p>}
                 </div>

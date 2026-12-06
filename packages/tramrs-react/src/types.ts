@@ -9,7 +9,16 @@ export type NavigationItem = {
     /** A link outside the panel, opened with a full page load. */
     external: boolean;
     newTab?: boolean;
+    /** A short text next to the item, such as a count. */
+    badge?: NavigationBadge | null;
 };
+
+export type NavigationBadge = { text: string; color: string; tooltip?: string | null };
+
+/** The panel's logo and favicon. */
+export type Brand = { logo: string | null; darkLogo: string | null; logoHeight: string; favicon: string | null };
+
+export type UserMenuItem = { label: string; icon: string; url: string; external: boolean; newTab: boolean };
 
 export type Language = {
     locale: string;
@@ -62,14 +71,16 @@ export type PanelProps = {
     language?: Language;
     id: string;
     brandName: string;
+    brand?: Brand;
     primaryColor: string;
     /** The panel's font, stylesheets, and CSS variables. */
     theme?: PanelTheme;
+    layout?: { sidebarCollapsible: boolean; topNavigation: boolean };
     dashboardUrl: string;
     dashboardActive: boolean;
     navigation: NavigationItem[];
     searchUrl: string | null;
-    account: { name: string | null; email: string | null; profileUrl: string; logoutUrl: string } | null;
+    account: { name: string | null; email: string | null; profileUrl: string; logoutUrl: string; items?: UserMenuItem[] } | null;
     /** The bell of database notifications, when the panel has them and someone is signed in. */
     notifications?: NotificationsConfig | null;
     /** The tenant menu, in a panel whose records belong to tenants. */

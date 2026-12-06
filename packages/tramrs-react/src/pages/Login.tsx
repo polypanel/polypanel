@@ -1,13 +1,13 @@
 import { useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 
-import { AuthButton, AuthField, AuthLayout, AuthLink } from '../components/AuthLayout';
+import { AuthButton, AuthField, AuthLayout, AuthLink, type GuestPanel } from '../components/AuthLayout';
 import { useT } from '../components/i18n';
 import { RenderHook } from '../components/RenderHook';
 import type { PanelProps } from '../types';
 
 type Props = {
-    panel: { brandName: string; primaryColor: string; hooks?: PanelProps['hooks'] };
+    panel: GuestPanel & { hooks?: PanelProps['hooks'] };
     loginUrl: string;
     registerUrl?: string | null;
     passwordRequestUrl?: string | null;

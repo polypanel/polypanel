@@ -54,6 +54,16 @@ pub trait CustomPage: Send + Sync + 'static {
         0
     }
 
+    /// A short text next to the page in the navigation, as [`Resource::navigation_badge`](crate::Resource::navigation_badge).
+    fn navigation_badge<'a>(&'a self, _viewer: &'a Viewer) -> crate::resource::BadgeFuture<'a> {
+        crate::resource::no_badge()
+    }
+
+    /// The badge's color: `primary`, `gray`, `success`, `warning`, `danger`, or `info`.
+    fn navigation_badge_color(&self) -> &str {
+        "primary"
+    }
+
     /// Whether the page is listed in the navigation (it's served either way).
     fn show_in_navigation(&self) -> bool {
         true
@@ -116,5 +126,65 @@ impl NavigationItem {
     pub fn open_in_new_tab(mut self) -> Self {
         self.new_tab = true;
         self
+    }
+}
+
+type VisibleFn = dyn Fn(&Viewer) -> bool + Send + Sync;
+
+/// A link in the user menu, between the profile and signing out, such as the user's settings.
+#[derive(Clone)]
+pub struct UserMenuItem {
+    pub(crate) label: String,
+    pub(crate) url: String,
+    pub(crate) icon: String,
+    pub(crate) sort: i32,
+    pub(crate) new_tab: bool,
+    pub(crate) visible: Option<std::sync::Arc<VisibleFn>>,
+}
+
+impl UserMenuItem {
+    /// A link to `url`: a full URL or a path such as `/docs`, or, without a leading `/`, a page
+    /// of the panel, such as `reports`, which stays under the tenant in a tenant panel.
+    pub fn make(label: impl Into<String>, url: impl Into<String>) -> Self {
+        Self {
+            label: label.into(),
+            url: url.into(),
+            icon: "link".into(),
+            sort: 0,
+            new_tab: false,
+            visible: None,
+        }
+    }
+
+    /// A Heroicons outline name.
+    #[must_use]
+    pub fn icon(mut self, icon: impl Into<String>) -> Self {
+        self.icon = icon.into();
+        self
+    }
+
+    /// Items show in order of `sort`, then in the order they were added.
+    #[must_use]
+    pub fn sort(mut self, sort: i32) -> Self {
+        self.sort = sort;
+        self
+    }
+
+    /// Open the link in a new browser tab.
+    #[must_use]
+    pub fn open_in_new_tab(mut self) -> Self {
+        self.new_tab = true;
+        self
+    }
+
+    /// Show the item only to users for whom `visible` is true.
+    #[must_use]
+    pub fn visible(mut self, visible: impl Fn(&Viewer) -> bool + Send + Sync + 'static) -> Self {
+        self.visible = Some(std::sync::Arc::new(visible));
+        self
+    }
+
+    pub(crate) fn is_panel_page(&self) -> bool {
+        !self.url.starts_with('/') && !self.url.contains("://")
     }
 }

@@ -1,12 +1,12 @@
 import { router, useForm } from '@inertiajs/react';
 import { type FormEvent, useState } from 'react';
 
-import { AuthButton, AuthField, AuthLayout } from '../components/AuthLayout';
+import { AuthButton, AuthField, AuthLayout, type GuestPanel } from '../components/AuthLayout';
 import { useT } from '../components/i18n';
 import type { PanelProps } from '../types';
 
 type Props = {
-    panel: { brandName: string; primaryColor: string; hooks?: PanelProps['hooks'] };
+    panel: GuestPanel & { hooks?: PanelProps['hooks'] };
     challengeUrl: string;
     logoutUrl: string;
 };

@@ -24,6 +24,10 @@ pub fn panel() -> Panel {
     Panel::make()
         .path("/admin")
         .brand_name("Tram Store")
+        .brand_logo("/images/logo.svg")
+        .dark_mode_brand_logo("/images/logo-dark.svg")
+        .favicon("/favicon.svg")
+        .sidebar_collapsible_on_desktop()
         .primary_color("amber")
         .login::<crate::models::User>()
         .registration()
@@ -40,6 +44,14 @@ pub fn panel() -> Panel {
         .resource(CouponResource)
         .resource(CustomerResource)
         .page(ReportsPage)
+        // In the user menu: the reports page, and Tram's documentation in a new tab.
+        .user_menu_item(UserMenuItem::make("Reports", "reports").icon("chart-bar"))
+        .user_menu_item(
+            UserMenuItem::make("Documentation", "https://github.com/tramrs/tramrs/tree/main/docs")
+                .icon("document-text")
+                .open_in_new_tab()
+                .sort(10),
+        )
         .navigation_item(
             NavigationItem::make("Storefront", "/")
                 .icon("globe-alt")

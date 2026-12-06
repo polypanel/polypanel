@@ -1,5 +1,7 @@
 //! The `Resource` trait: one database table managed through a list, create, and edit page.
 
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 
 use serde_json::{Map, Value};
@@ -10,6 +12,27 @@ use crate::infolists::Infolist;
 use crate::relation_managers::RelationManager;
 use crate::relationships::BelongsTo;
 use crate::tables::Table;
+
+/// A future returned by [`Resource::navigation_badge`] and
+/// [`CustomPage::navigation_badge`](crate::pages::CustomPage::navigation_badge).
+pub type BadgeFuture<'a> = Pin<Box<dyn Future<Output = laravel::Result<Option<String>>> + Send + 'a>>;
+
+/// No badge, the default of [`Resource::navigation_badge`].
+pub fn no_badge<'a>() -> BadgeFuture<'a> {
+    Box::pin(async { Ok(None) })
+}
+
+/// A query on the resource's table, with only the current tenant's records in a tenant panel,
+/// and without trashed records when the resource [soft deletes](Resource::soft_deletes).
+pub fn query(resource: &(impl Resource + ?Sized)) -> laravel::db::Builder {
+    let table = resource.model_table();
+    let builder = crate::record::table(table);
+    if resource.soft_deletes() {
+        builder.filter(laravel::db::col(format!("{table}.deleted_at")).is_null())
+    } else {
+        builder
+    }
+}
 
 /// A table that a panel manages. Implement [`form`](Self::form) and [`table`](Self::table); every
 /// other method has a default derived from [`model_table`](Self::model_table).
@@ -140,6 +163,32 @@ pub trait Resource: Send + Sync + 'static {
 
     fn navigation_sort(&self) -> i32 {
         0
+    }
+
+    /// A short text next to the resource in the navigation, such as a count of records waiting
+    /// for review, worked out on every page load; `None` shows no badge. Count with
+    /// [`query`], which keeps to the current tenant's records:
+    ///
+    /// ```ignore
+    /// fn navigation_badge<'a>(&'a self, _viewer: &'a Viewer) -> BadgeFuture<'a> {
+    ///     Box::pin(async move {
+    ///         let drafts = tram::resource::query(self).filter(col("status").eq("draft")).count().await?;
+    ///         Ok((drafts > 0).then(|| drafts.to_string()))
+    ///     })
+    /// }
+    /// ```
+    fn navigation_badge<'a>(&'a self, _viewer: &'a Viewer) -> BadgeFuture<'a> {
+        no_badge()
+    }
+
+    /// The badge's color: `primary`, `gray`, `success`, `warning`, `danger`, or `info`.
+    fn navigation_badge_color(&self) -> &str {
+        "primary"
+    }
+
+    /// A tooltip on the badge, such as "Drafts waiting for review".
+    fn navigation_badge_tooltip(&self) -> Option<String> {
+        None
     }
 
     /// Whether `viewer` may see the list page and the resource in the navigation.

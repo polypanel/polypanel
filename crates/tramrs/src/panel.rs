@@ -10,7 +10,7 @@ use laravel::prelude::Request;
 use crate::auth::{UserLoader, Viewer};
 use crate::i18n::{self, Translations};
 use crate::login::{self, Routes};
-use crate::pages::{CustomPage, NavigationItem};
+use crate::pages::{CustomPage, NavigationItem, UserMenuItem};
 use crate::plugins::Plugin;
 use crate::render_hooks::{HookComponent, RenderHook, RenderHooks};
 use crate::resource::Resource;
@@ -139,6 +139,32 @@ struct PanelInner {
     /// Routes anyone reaches.
     public_routes: Vec<Arc<RoutesFn>>,
     theme: Theme,
+    brand: Brand,
+    /// Whether the sidebar folds down to icons on wide screens.
+    sidebar_collapsible: bool,
+    /// Whether the navigation sits in the top bar instead of a sidebar.
+    top_navigation: bool,
+    user_menu_items: Vec<UserMenuItem>,
+}
+
+/// The panel's logo and favicon.
+#[derive(Clone, Default)]
+struct Brand {
+    logo: Option<String>,
+    dark_logo: Option<String>,
+    logo_height: Option<String>,
+    favicon: Option<String>,
+}
+
+impl Brand {
+    fn props(&self) -> Value {
+        json!({
+            "logo": self.logo,
+            "darkLogo": self.dark_logo.as_ref().or(self.logo.as_ref()),
+            "logoHeight": self.logo_height.as_deref().unwrap_or("2rem"),
+            "favicon": self.favicon,
+        })
+    }
 }
 
 type AccessFn = dyn Fn(&Viewer) -> bool + Send + Sync;
@@ -207,6 +233,10 @@ impl Panel {
                 routes: Vec::new(),
                 public_routes: Vec::new(),
                 theme: Theme::default(),
+                brand: Brand::default(),
+                sidebar_collapsible: false,
+                top_navigation: false,
+                user_menu_items: Vec::new(),
             },
         }
     }
@@ -246,6 +276,36 @@ impl Panel {
     /// The `theme` prop of every page: the font, stylesheets, and CSS variables.
     pub(crate) fn theme(&self) -> Value {
         self.inner.theme.props()
+    }
+
+    /// The `brand` prop of every page: the logo, its dark mode version, its height, and the
+    /// favicon.
+    pub(crate) fn brand(&self) -> Value {
+        self.inner.brand.props()
+    }
+
+    /// The user menu's own items `viewer` may see, in order.
+    fn user_menu_items(&self, viewer: &Viewer) -> Vec<Value> {
+        let mut items: Vec<&UserMenuItem> = self
+            .inner
+            .user_menu_items
+            .iter()
+            .filter(|item| item.visible.as_ref().is_none_or(|visible| visible(viewer)))
+            .collect();
+        items.sort_by_key(|item| item.sort);
+        items
+            .into_iter()
+            .map(|item| {
+                let page = item.is_panel_page();
+                json!({
+                    "label": item.label,
+                    "icon": item.icon,
+                    "url": if page { self.url(&[item.url.as_str()]) } else { item.url.clone() },
+                    "external": !page,
+                    "newTab": item.new_tab,
+                })
+            })
+            .collect()
     }
 
     /// The routes the panel's members reach, from [`PanelBuilder::routes`].
@@ -455,6 +515,7 @@ impl Panel {
         let mut entries: Vec<(Option<String>, i32, Value)> = Vec::new();
         for resource in &resources {
             let slug = resource.slug();
+            let badge = resource.navigation_badge(viewer).await?;
             entries.push((
                 resource.navigation_group().map(str::to_owned),
                 resource.navigation_sort(),
@@ -464,6 +525,11 @@ impl Panel {
                     "url": self.url(&[&slug]),
                     "active": active == Some(slug.as_str()),
                     "external": false,
+                    "badge": badge.map(|text| json!({
+                        "text": text,
+                        "color": resource.navigation_badge_color(),
+                        "tooltip": resource.navigation_badge_tooltip(),
+                    })),
                 }),
             ));
         }
@@ -471,6 +537,7 @@ impl Panel {
             if !page.show_in_navigation() || !page.can_access(viewer) {
                 continue;
             }
+            let badge = page.navigation_badge(viewer).await?;
             entries.push((
                 page.navigation_group().map(str::to_owned),
                 page.navigation_sort(),
@@ -480,6 +547,7 @@ impl Panel {
                     "url": self.url(&[page.slug()]),
                     "active": active == Some(page.slug()),
                     "external": false,
+                    "badge": badge.map(|text| json!({ "text": text, "color": page.navigation_badge_color() })),
                 }),
             ));
         }
@@ -529,8 +597,13 @@ impl Panel {
             "language": language,
             "id": self.inner.id,
             "brandName": self.inner.brand_name,
+            "brand": self.brand(),
             "primaryColor": self.inner.primary_color,
             "theme": self.theme(),
+            "layout": {
+                "sidebarCollapsible": self.inner.sidebar_collapsible,
+                "topNavigation": self.inner.top_navigation,
+            },
             "dashboardUrl": self.inner.path,
             "dashboardActive": active.is_none(),
             "navigation": navigation,
@@ -544,6 +617,7 @@ impl Panel {
                 "email": viewer.email(),
                 "profileUrl": self.url(&["profile"]),
                 "logoutUrl": self.url(&["logout"]),
+                "items": self.user_menu_items(viewer),
             })),
             "notifications": notifications,
             "tenant": crate::tenancy::menu(self, viewer).await?,
@@ -577,6 +651,58 @@ impl PanelBuilder {
     #[must_use]
     pub fn primary_color(mut self, color: impl Into<String>) -> Self {
         self.inner.primary_color = color.into();
+        self
+    }
+
+    /// Show an image instead of the brand name in the sidebar, the top bar, and the pages guests
+    /// see, such as `/images/logo.svg`. Its height is 2rem; see [`brand_logo_height`](Self::brand_logo_height).
+    #[must_use]
+    pub fn brand_logo(mut self, url: impl Into<String>) -> Self {
+        self.inner.brand.logo = Some(url.into());
+        self
+    }
+
+    /// The logo to show in dark mode, such as a light version of [`brand_logo`](Self::brand_logo).
+    #[must_use]
+    pub fn dark_mode_brand_logo(mut self, url: impl Into<String>) -> Self {
+        self.inner.brand.dark_logo = Some(url.into());
+        self
+    }
+
+    /// The logo's height, as a CSS length such as `2.5rem`.
+    #[must_use]
+    pub fn brand_logo_height(mut self, height: impl Into<String>) -> Self {
+        self.inner.brand.logo_height = Some(height.into());
+        self
+    }
+
+    /// The icon browsers show in the tab, such as `/favicon.svg`.
+    #[must_use]
+    pub fn favicon(mut self, url: impl Into<String>) -> Self {
+        self.inner.brand.favicon = Some(url.into());
+        self
+    }
+
+    /// Let users fold the sidebar down to its icons on wide screens. The choice is kept in the
+    /// browser.
+    #[must_use]
+    pub fn sidebar_collapsible_on_desktop(mut self) -> Self {
+        self.inner.sidebar_collapsible = true;
+        self
+    }
+
+    /// Put the navigation in the top bar instead of a sidebar, with each group as a menu. Small
+    /// screens keep the menu button.
+    #[must_use]
+    pub fn top_navigation(mut self) -> Self {
+        self.inner.top_navigation = true;
+        self
+    }
+
+    /// Add a link to the user menu, between the profile and signing out.
+    #[must_use]
+    pub fn user_menu_item(mut self, item: UserMenuItem) -> Self {
+        self.inner.user_menu_items.push(item);
         self
     }
 
