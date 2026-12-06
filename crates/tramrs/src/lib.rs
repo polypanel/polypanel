@@ -31,6 +31,7 @@ pub mod notifications;
 pub mod options;
 pub mod pages;
 pub mod panel;
+pub mod params;
 pub mod pivots;
 pub mod plugins;
 mod query;
@@ -41,6 +42,7 @@ pub mod render_hooks;
 mod replicate;
 pub mod resource;
 pub mod tables;
+pub mod tenancy;
 pub mod uploads;
 pub mod widgets;
 mod wizard;
@@ -80,6 +82,7 @@ pub mod prelude {
         Column, CustomColumn, DateFilter, Filter, FilterData, Group, IconColumn, ImageColumn, SelectColumn,
         SelectFilter, Summary, Table, TernaryFilter, TextColumn, TextInputColumn, ToggleColumn,
     };
+    pub use crate::tenancy::{Tenancy, Tenant};
     pub use crate::widgets::{Chart, ChartType, CustomWidget, Stat, TableWidget, Widget, WidgetContext};
 }
 
@@ -151,28 +154,49 @@ fn serve(app: &mut Registrar, panel: Panel) {
                         route.prefix(&path).group(login_routes.password_reset);
                     }
                     route.prefix(&path).middleware(guard()).group(login_routes.account);
-                    let member = |member: &mut Router| {
-                        (login_routes.member)(member);
-                        routes(member);
-                    };
                     if panel.has_email_verification() {
                         route
                             .prefix(&path)
                             .middleware(guard())
                             .group(login_routes.email_verification);
-                        let verified = accounts::PanelVerified { panel: panel.clone() };
-                        route
-                            .prefix(&path)
-                            .middleware(guard())
-                            .middleware(verified)
-                            .middleware(access())
-                            .group(member);
+                    }
+                    let verified = || accounts::PanelVerified { panel: panel.clone() };
+                    let verify = panel.has_email_verification();
+                    // The routes for members: behind the login, the email verification, and
+                    // `can_access`, and inside a tenant for a tenant panel.
+                    macro_rules! members {
+                        ($prefix:expr, $group:expr $(, $extra:expr)*) => {
+                            if verify {
+                                route
+                                    .prefix($prefix)
+                                    .middleware(guard())
+                                    .middleware(verified())
+                                    .middleware(access())
+                                    $(.middleware($extra))*
+                                    .group($group);
+                            } else {
+                                route
+                                    .prefix($prefix)
+                                    .middleware(guard())
+                                    .middleware(access())
+                                    $(.middleware($extra))*
+                                    .group($group);
+                            }
+                        };
+                    }
+                    if panel.tenancy().is_some() {
+                        // The profile is the user's, in no tenant; the panel's path goes to one.
+                        members!(&path, |member: &mut Router| {
+                            (login_routes.member)(member);
+                            member.get("/", tenancy::choose);
+                        });
+                        let scoped = format!("{path}/{{{}}}", params::TENANT);
+                        members!(&scoped, routes, tenancy::TenantScope { panel: panel.clone() });
                     } else {
-                        route
-                            .prefix(&path)
-                            .middleware(guard())
-                            .middleware(access())
-                            .group(member);
+                        members!(&path, |member: &mut Router| {
+                            (login_routes.member)(member);
+                            routes(member);
+                        });
                     }
                 }
                 None if panel.requires_authentication() => route

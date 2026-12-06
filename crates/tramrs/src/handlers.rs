@@ -15,6 +15,7 @@ use crate::forms::{FieldKind, Form};
 use crate::infolists::{self, Infolist};
 use crate::pages::CustomPage;
 use crate::panel::{CurrentPanel, Panel};
+use crate::params::Params;
 use crate::query::{self, ListRequest};
 use crate::record::{self, Record};
 use crate::relation_managers;
@@ -411,7 +412,10 @@ pub async fn store(panel: CurrentPanel, Params(slug): Params<String>, request: R
         values = values.set(column.as_str(), last + 1);
     }
     let id = record::table(resource.model_table())
-        .insert_get_id(values, resource.primary_key())
+        .insert_get_id(
+            crate::tenancy::owned(values, resource.model_table()),
+            resource.primary_key(),
+        )
         .await?;
     pivots::sync(
         &form,

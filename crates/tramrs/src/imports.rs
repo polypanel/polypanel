@@ -37,6 +37,7 @@ use serde_json::{Map, Value, json};
 use crate::handlers;
 use crate::notifications::{Notification, NotificationAction};
 use crate::panel::{CurrentPanel, Panel, Panels};
+use crate::params::Params;
 use crate::record::{self, Record};
 use crate::tables::Table;
 
@@ -695,7 +696,10 @@ async fn import_row(
             if resource.timestamps() {
                 row = row.set("created_at", record::now()).set("updated_at", record::now());
             }
-            record::table(resource.model_table()).insert(row).await.map(drop)
+            record::table(resource.model_table())
+                .insert(crate::tenancy::owned(row, resource.model_table()))
+                .await
+                .map(drop)
         }
     };
     Ok(saved.map_err(|_| "The row couldn't be saved.".to_owned()))

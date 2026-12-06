@@ -72,7 +72,9 @@ pub(crate) async fn run(
             .unwrap_or(0);
         values = values.set(column.as_str(), last + 1);
     }
-    let new_id = record::table(table).insert_get_id(values, key).await?;
+    let new_id = record::table(table)
+        .insert_get_id(crate::tenancy::owned(values, table), key)
+        .await?;
 
     // Many-to-many choices and has one records, read from the original and saved for the copy.
     // Only values the original has are written, as an edit writes only what it was sent, so an

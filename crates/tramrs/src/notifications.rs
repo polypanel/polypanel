@@ -25,6 +25,7 @@ use serde_json::{Map, Value, json};
 
 use crate::handlers::deny;
 use crate::panel::{CurrentPanel, Panel};
+use crate::params::Params;
 use crate::record::{self, Record};
 
 /// The table notifications are saved in.

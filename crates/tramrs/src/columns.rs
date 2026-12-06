@@ -8,6 +8,7 @@ use serde_json::{Map, Number, Value, json};
 
 use crate::handlers::{deny, find, find_record, permissions};
 use crate::panel::CurrentPanel;
+use crate::params::Params;
 use crate::record;
 use crate::tables::{ColumnFormat, Table};
 

@@ -7,6 +7,7 @@ import { RenderHook } from './RenderHook';
 import { useDocumentLanguage, useLanguage, useT } from './i18n';
 import { Icon } from './Icon';
 import { NotificationBell } from './notifications';
+import { TenantMenu } from './TenantMenu';
 import { ThemeMenu } from './ThemeMenu';
 import { primaryStyle, usePrimaryColor } from './theme';
 
@@ -189,6 +190,7 @@ export function Layout({ panel, title, breadcrumbs = [], actions, children }: Pr
                     <div className="absolute inset-0 bg-black/50" onClick={() => setOpen(false)} />
                     <aside className="relative flex h-full w-72 flex-col gap-y-6 bg-surface px-4 py-6">
                         <span className="px-2 text-lg font-bold">{panel.brandName}</span>
+                        {panel.tenant && <TenantMenu tenant={panel.tenant} />}
                         {sidebar}
                     </aside>
                 </div>
@@ -201,6 +203,7 @@ export function Layout({ panel, title, breadcrumbs = [], actions, children }: Pr
                     </span>
                     {panel.brandName}
                 </Link>
+                {panel.tenant && <TenantMenu tenant={panel.tenant} />}
                 {sidebar}
             </aside>
 

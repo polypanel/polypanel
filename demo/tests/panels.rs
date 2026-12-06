@@ -54,7 +54,7 @@ async fn one_application_serves_two_panels_with_their_own_resources(app: Applica
 
     // Both panels, by path and by id.
     let panels = laravel::resolve::<Panels>().await.unwrap();
-    assert_eq!(panels.all().len(), 2);
+    assert_eq!(panels.all().len(), 3);
     assert_eq!(panels.for_path("/support/customers").unwrap().id(), "support");
     assert_eq!(panels.for_path("/admin").unwrap().id(), "admin");
     assert!(panels.for_path("/supporting").is_none());

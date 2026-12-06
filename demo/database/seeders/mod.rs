@@ -16,6 +16,56 @@ pub async fn database() -> laravel::Result<()> {
 
     let now = laravel::now();
 
+    // The workspace panel's teams: the test user is in both, Omar only in Dubai.
+    let omar = create!(User::factory() {
+        name: "Omar Saleh",
+        email: "dubai@example.com",
+    })
+    .await?;
+    // Each task: its title, status, and due date.
+    type Tasks = &'static [(&'static str, &'static str, &'static str)];
+    let tasks: [(&str, &str, Tasks); 2] = [
+        (
+            "Cairo Store",
+            "cairo",
+            &[
+                ("Restock keyboards", "doing", "2026-12-20"),
+                ("Photograph new monitors", "todo", "2026-12-24"),
+                ("Reply to supplier", "done", "2026-12-15"),
+            ],
+        ),
+        (
+            "Dubai Store",
+            "dubai",
+            &[
+                ("Plan the opening sale", "todo", "2027-01-05"),
+                ("Hire a cashier", "doing", "2026-12-28"),
+            ],
+        ),
+    ];
+    for (name, slug, team_tasks) in tasks {
+        let team = db::table("teams")
+            .insert_get_id(
+                values! { name: name, slug: slug, created_at: &now, updated_at: &now },
+                "id",
+            )
+            .await?;
+        let mut members = vec![user.id];
+        if slug == "dubai" {
+            members.push(omar.id);
+        }
+        for member in members {
+            db::table("team_user")
+                .insert(values! { team_id: team, user_id: member })
+                .await?;
+        }
+        for (title, status, due_on) in team_tasks {
+            db::table("tasks")
+                .insert(values! { team_id: team, title: *title, status: *status, due_on: *due_on, created_at: &now, updated_at: &now })
+                .await?;
+        }
+    }
+
     for (sort_order, name, slug) in [
         (1, "Keyboards", "keyboards"),
         (2, "Mice", "mice"),

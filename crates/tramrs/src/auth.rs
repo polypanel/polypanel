@@ -88,6 +88,11 @@ impl Viewer {
     }
 
     /// Whether nobody is logged in (or the panel has no user type).
+    /// The tenant the viewer is working in, in a [tenant panel](crate::tenancy).
+    pub fn tenant(&self) -> Option<crate::tenancy::Tenant> {
+        crate::tenancy::current()
+    }
+
     pub fn is_guest(&self) -> bool {
         self.user.is_none()
     }

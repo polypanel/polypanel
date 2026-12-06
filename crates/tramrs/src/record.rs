@@ -174,8 +174,16 @@ pub(crate) fn now() -> DbValue<'static> {
     DbValue::Timestamp(Some(laravel::now().timestamp()))
 }
 
+/// A query on `name`, with only the current tenant's rows when the table belongs to tenants.
 pub(crate) fn table(name: &str) -> db::Builder {
-    db::table(name.to_owned())
+    let builder = db::table(name.to_owned());
+    match crate::tenancy::current() {
+        Some(tenant) if tenant.scopes(name) => {
+            let (column, key) = tenant.ownership();
+            builder.filter(db::col(format!("{name}.{column}")).eq(key))
+        }
+        _ => builder,
+    }
 }
 
 /// Parse JSON stored as text back into lists and objects, for fields that hold JSON.

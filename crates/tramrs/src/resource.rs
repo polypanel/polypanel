@@ -119,6 +119,12 @@ pub trait Resource: Send + Sync + 'static {
     }
 
     /// Whether to fill `created_at` and `updated_at` on writes.
+    /// Whether the table's rows belong to the panel's tenants, in a [tenant panel](crate::tenancy).
+    /// Defaults to `true`; a table shared by every tenant returns `false`.
+    fn scoped_to_tenant(&self) -> bool {
+        true
+    }
+
     fn timestamps(&self) -> bool {
         true
     }

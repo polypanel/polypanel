@@ -1,0 +1,94 @@
+//! A third panel, shared by teams: each team (a tenant) sees only its own tasks, at
+//! `/workspace/{team}`.
+//!
+//! Users belong to teams through `team_user`, and tasks to teams through their `team_id`. Tram
+//! scopes every list, record page, widget, and export to the team in the URL, and gives new tasks
+//! its key.
+
+use tram::prelude::*;
+
+use crate::models::User;
+
+pub(crate) const STATUSES: [(&str, &str); 3] = [("todo", "To do"), ("doing", "In progress"), ("done", "Done")];
+
+pub fn panel() -> Panel {
+    Panel::make()
+        .id("workspace")
+        .path("/workspace")
+        .brand_name("Tram Workspace")
+        .primary_color("violet")
+        .login::<User>()
+        .tenant(Tenancy::make("teams").label("Team"))
+        .database_notifications()
+        .locales(["en", "ar"])
+        .translations("ar", crate::admin::TRANSLATIONS.iter().copied())
+        .translations(
+            "ar",
+            [
+                ("Team", "الفريق"),
+                ("Task", "مهمة"),
+                ("Tasks", "المهام"),
+                ("Title", "العنوان"),
+                ("Due on", "تاريخ الاستحقاق"),
+                ("To do", "للتنفيذ"),
+                ("In progress", "قيد التنفيذ"),
+                ("Done", "منجزة"),
+                ("Open tasks", "المهام المفتوحة"),
+                ("Admin panel", "لوحة الإدارة"),
+            ],
+        )
+        .resource(TaskResource)
+        .navigation_item(
+            NavigationItem::make("Admin panel", "/admin")
+                .icon("cog-6-tooth")
+                .sort(10),
+        )
+        .widgets([
+            Stat::count("Tasks", "tasks").icon("clipboard-document-list"),
+            Stat::count("Open tasks", "tasks")
+                .filter(laravel::db::col("status").ne("done"))
+                .icon("clock")
+                .color("warning"),
+        ])
+        .build()
+}
+
+/// A team's tasks.
+pub struct TaskResource;
+
+impl Resource for TaskResource {
+    fn model_table(&self) -> &str {
+        "tasks"
+    }
+
+    fn record_title_attribute(&self) -> Option<&str> {
+        Some("title")
+    }
+
+    fn navigation_icon(&self) -> &str {
+        "clipboard-document-list"
+    }
+
+    fn form(&self, form: Form) -> Form {
+        form.columns(2).schema([
+            TextInput::make("title").required().max_length(255).column_span_full(),
+            Select::make("status").options(STATUSES).required().default("todo"),
+            DatePicker::make("due_on").label("Due on"),
+        ])
+    }
+
+    fn table(&self, table: Table) -> Table {
+        table
+            .columns([
+                TextColumn::make("title").searchable().sortable(),
+                TextColumn::make("status")
+                    .colors([("todo", "gray"), ("doing", "warning"), ("done", "success")])
+                    .sortable(),
+                TextColumn::make("due_on").label("Due on").date().sortable(),
+            ])
+            .filters([SelectFilter::make("status").options(STATUSES)])
+            .default_sort("due_on", false)
+            // Teams with more than two tasks get their export by notification.
+            .queue_exports_over(2)
+    }
+}

@@ -23,11 +23,10 @@ queued exports for large tables (item 13).
 
 ## Phase 4: the framework
 
-Done: several panels in one application (item 16).
+Done: several panels in one application (item 16), and multi-tenancy (item 14).
 
 | # | Item | Scope | Size |
 | --- | --- | --- | --- |
-| 14 | Multi-tenancy | A tenant in the URL, a tenant switcher, queries and policies scoped to the tenant | XL |
 | 15 | Multi-factor authentication | TOTP with recovery codes | M |
 | 17 | Plugins, round two | `make:tram-plugin`, plugin routes and migrations, a theme API (CSS, fonts, colors) | M |
 | 18 | Testing helpers | Helpers for testing your own resources | M |
@@ -39,7 +38,8 @@ Resources, forms with layouts and reactive fields (live fields and uploads work 
 active filter chips), grouping, clickable rows, empty states, saved state, editable columns,
 summaries, export (queued for large tables), queued CSV imports, and reordering, view pages and infolists, simple resources managed in modals, actions (including
 replicating a record and keyboard shortcuts), policies and lifecycle hooks, soft
-deletes, database notifications under a bell, login and profile, registration, password reset by email, email verification, dashboard
+deletes, database notifications under a bell, several panels in one application, multi-tenancy with a
+tenant switcher, login and profile, registration, password reset by email, email verification, dashboard
 widgets with filters, polling, and custom widgets, global search, custom pages, Arabic and right-to-left layouts, dark mode, relation
 managers, plugins with render hooks and custom components, file uploads with image columns and
 entries, and stronger relationships: selects that search on the server or preload, creating options

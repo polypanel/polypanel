@@ -236,6 +236,9 @@ you pass `--force`. Without the service provider, add the commands with
   `TramServiceProvider::new(admin).panel(support)`, each with its own id, path, resources, and
   colors. `.can_access(|viewer| ..)` keeps a panel to the users it's for, and handlers find their
   panel with the `CurrentPanel` argument.
+- **Multi-tenancy**: `.tenant(Tenancy::make("teams"))` puts the team's slug in every URL
+  (`/workspace/cairo/tasks`), adds a team switcher to the sidebar, and scopes lists, record
+  pages, widgets, exports, and new records to the team. See [docs/tenancy.md](docs/tenancy.md).
 - **Authorization**: give the panel your user type with `.login::<User>()` or `.user::<User>()`, then
   decide per viewer and per record with `can_view_any`, `can_create`, `can_view`, `can_edit`, and
   `can_delete`. Buttons the viewer may not use are hidden, the routes answer 403, and bulk deletes
@@ -356,7 +359,8 @@ t('Showing :count products', { count: 5 });
 ```
 crates/tramrs/            The Rust crate: panel, resources, forms, tables, widgets, handlers
 packages/tramrs-react/    The React pages and components
-demo/                  A Laravel for Rust app (SQLite) with Products, Categories and Customers
+demo/                  A Laravel for Rust app (SQLite) with an admin panel (products, categories,
+                       customers), a support panel, and a workspace panel with teams
 ```
 
 ## Running the demo
@@ -381,7 +385,8 @@ npm run types:check --workspace demo
 The demo's HTTP tests (`demo/tests/admin.rs`) cover the dashboard, searching, sorting, filtering,
 validation, creating, editing, deleting, bulk deleting, view pages, actions, policies, hooks,
 login, soft deletes, dashboard widgets, global search, table extras, custom pages, reactive fields,
-relation managers, plugins, file uploads, relationships, and Arabic localization.
+relation managers, plugins, file uploads, relationships, and Arabic localization;
+`demo/tests/tenancy.rs` covers multi-tenancy.
 
 ## Roadmap
 

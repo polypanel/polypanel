@@ -16,6 +16,7 @@ use crate::auth::Viewer;
 use crate::handlers::{self, ListQuery};
 use crate::notifications::{Notification, NotificationAction};
 use crate::panel::{CurrentPanel, Panel, Panels};
+use crate::params::Params;
 use crate::record::{self, Record};
 use crate::tables::Table;
 

@@ -13,6 +13,7 @@ use crate::auth::Viewer;
 use crate::forms::Form;
 use crate::handlers::{self, ListQuery};
 use crate::panel::{CurrentPanel, Panel};
+use crate::params::Params;
 use crate::query::{self, ListRequest};
 use crate::record::{self, Record};
 use crate::relationships::BelongsTo;
@@ -484,7 +485,10 @@ pub async fn store(
         values = values.set("created_at", record::now()).set("updated_at", record::now());
     }
     let created = record::table(related.model_table())
-        .insert_get_id(values, related.primary_key())
+        .insert_get_id(
+            crate::tenancy::owned(values, related.model_table()),
+            related.primary_key(),
+        )
         .await?;
     // A new record of a many-to-many relationship is linked to the owner.
     if let Some(pivot) = manager.pivot_table() {

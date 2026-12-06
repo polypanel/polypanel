@@ -15,6 +15,7 @@ use serde_json::{Map, Value, json};
 use crate::forms::{Field, FieldKind, Form};
 use crate::handlers;
 use crate::panel::CurrentPanel;
+use crate::params::Params;
 
 /// The session key holding the paths this session uploaded, as `disk:path`.
 const UPLOADS: &str = "tram.uploads";

@@ -8,6 +8,7 @@ use serde_json::{Map, Value, json};
 use crate::forms::{Field, FieldKind, Form, SelectOption};
 use crate::handlers;
 use crate::panel::{CurrentPanel, Panel};
+use crate::params::Params;
 use crate::record::{self, Record};
 
 /// What a searchable select asks for.
@@ -118,7 +119,9 @@ pub(crate) async fn create(
     if owner.is_some_and(|owner| owner.timestamps()) {
         values = values.set("created_at", record::now()).set("updated_at", record::now());
     }
-    let id = record::table(&source.table).insert_get_id(values, &source.key).await?;
+    let id = record::table(&source.table)
+        .insert_get_id(crate::tenancy::owned(values, &source.table), &source.key)
+        .await?;
     let row = record::table(&source.table)
         .filter(col(source.key.clone()).eq(id))
         .first::<Record>()

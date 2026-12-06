@@ -49,6 +49,15 @@ export type DatabaseNotification = {
     }[];
 };
 
+/** The current tenant, and the others the user can switch to. */
+export type TenantMenu = {
+    /** What a tenant is called, such as "Team". */
+    label: string;
+    name: string;
+    url: string;
+    tenants: { name: string; url: string; current: boolean }[];
+};
+
 export type PanelProps = {
     language?: Language;
     id: string;
@@ -61,6 +70,8 @@ export type PanelProps = {
     account: { name: string | null; email: string | null; profileUrl: string; logoutUrl: string } | null;
     /** The bell of database notifications, when the panel has them and someone is signed in. */
     notifications?: NotificationsConfig | null;
+    /** The tenant menu, in a panel whose records belong to tenants. */
+    tenant?: TenantMenu | null;
     /** The components to show at each render hook, such as `topbar.end`. */
     hooks?: Record<string, { component: string; props: Record<string, unknown> }[]>;
 };

@@ -90,7 +90,10 @@ pub(crate) async fn save(
             owned.update(values).await?;
         } else {
             record::table(&spec.table)
-                .insert(values.set(foreign_key.as_str(), key.clone()))
+                .insert(crate::tenancy::owned(
+                    values.set(foreign_key.as_str(), key.clone()),
+                    &spec.table,
+                ))
                 .await?;
         }
     }

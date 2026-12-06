@@ -16,6 +16,18 @@ use crate::render_hooks::{HookComponent, RenderHook, RenderHooks};
 use crate::resource::Resource;
 use crate::widgets::Widget;
 
+/// The first segments of a tenant panel's URLs that aren't under a tenant: the user's own pages.
+const UNSCOPED: &[&str] = &[
+    "login",
+    "logout",
+    "profile",
+    "register",
+    "forgot-password",
+    "reset-password",
+    "email-verification",
+    "locale",
+];
+
 /// The session key holding the language chosen in the language menu.
 pub(crate) const LOCALE: &str = "tram.locale";
 
@@ -119,6 +131,7 @@ struct PanelInner {
     render_hooks: RenderHooks,
     /// Which logged-in users may use the panel.
     access: Option<Arc<AccessFn>>,
+    tenancy: Option<crate::tenancy::Tenancy>,
 }
 
 type AccessFn = dyn Fn(&Viewer) -> bool + Send + Sync;
@@ -158,6 +171,7 @@ impl Panel {
                 plugins: Vec::new(),
                 render_hooks: RenderHooks::default(),
                 access: None,
+                tenancy: None,
             },
         }
     }
@@ -169,6 +183,11 @@ impl Panel {
     /// The URL path the panel is served at, such as `/admin`.
     pub fn path(&self) -> &str {
         &self.inner.path
+    }
+
+    /// How the panel's records belong to tenants, if they do.
+    pub fn tenancy(&self) -> Option<&crate::tenancy::Tenancy> {
+        self.inner.tenancy.as_ref()
     }
 
     /// Whether `viewer` may use the panel. Guests are let through here; the login decides about
@@ -293,6 +312,14 @@ impl Panel {
 
     pub(crate) fn url(&self, segments: &[&str]) -> String {
         let mut url = self.inner.path.clone();
+        // In a tenant panel, everything but the user's own pages is under the tenant.
+        if self.inner.tenancy.is_some()
+            && !segments.first().is_some_and(|first| UNSCOPED.contains(first))
+            && let Some(tenant) = crate::tenancy::current()
+        {
+            url.push('/');
+            url.push_str(&tenant.slug);
+        }
         for segment in segments {
             url.push('/');
             url.push_str(segment);
@@ -453,6 +480,7 @@ impl Panel {
                 "logoutUrl": self.url(&["logout"]),
             })),
             "notifications": notifications,
+            "tenant": crate::tenancy::menu(self, viewer).await?,
         }))
     }
 }
@@ -553,6 +581,15 @@ impl PanelBuilder {
     pub fn user_table(mut self, table: impl Into<String>, key: impl Into<String>) -> Self {
         self.inner.user_table = table.into();
         self.inner.user_key = key.into();
+        self
+    }
+
+    /// Scope the panel to tenants, such as teams: its URLs hold the tenant, users reach only the
+    /// tenants they belong to, and its resources' tables only show the current tenant's rows.
+    /// Needs a [`login`](Self::login). See [`tenancy`](crate::tenancy).
+    #[must_use]
+    pub fn tenant(mut self, tenancy: crate::tenancy::Tenancy) -> Self {
+        self.inner.tenancy = Some(tenancy);
         self
     }
 
