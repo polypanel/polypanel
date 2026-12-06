@@ -66,9 +66,10 @@ pub(crate) async fn store(
     file: &UploadedFile,
     request: &Request,
 ) -> laravel::Result<Value> {
+    // `name` is a field's name, or its path into repeaters and blocks, as `variants.image`.
     let field = form
-        .visible(editing)
-        .find(|field| field.name() == name && field.kind() == FieldKind::FileUpload)
+        .field_at(editing, name)
+        .filter(|field| field.kind() == FieldKind::FileUpload)
         .or_abort(404)?;
     let spec = field.upload.as_ref().or_abort(404)?;
     let label = field.resolved_label();
@@ -134,6 +135,22 @@ fn accepts(accept: &[String], file: &UploadedFile) -> bool {
 }
 
 /// The paths a file value holds: one path, a list of paths, or that list as JSON text.
+/// `POST /{panel}/{resource}/actions/{scope}/{action}/upload`: store a file for one of an action
+/// form's upload fields. `record` names the record a record action runs on.
+pub async fn upload_for_action(
+    panel: Inject<Panel>,
+    Params((slug, scope, name)): Params<(String, String, String)>,
+    input: ValidRequest<UploadInput>,
+) -> laravel::Result<Json<Value>> {
+    let resource = handlers::find(&panel, &slug)?;
+    let request = input.request();
+    let viewer = panel.viewer(request).await?;
+    let record = input.record.clone().map(Value::String);
+    let (action, _, _) = handlers::find_action(resource.as_ref(), &viewer, &scope, &name, record.as_ref()).await?;
+    let form = action.form_schema();
+    Ok(Json(store(&form, false, &input.field, &input.file, request).await?))
+}
+
 pub(crate) fn paths(value: Option<&Value>) -> Vec<String> {
     match value {
         Some(Value::String(text)) if text.trim_start().starts_with('[') => {
@@ -150,11 +167,12 @@ pub(crate) fn paths(value: Option<&Value>) -> Vec<String> {
     }
 }
 
-/// Fail unless every path the active upload fields submit was uploaded in this session or is
-/// already the record's (`current`).
+/// Fail unless every path the upload fields submit, inside repeater items and builder blocks
+/// too, was uploaded in this session or is already the record's (`current`). Run it after hidden
+/// fields are cleared.
 pub(crate) fn check(
     form: &Form,
-    editing: bool,
+    _editing: bool,
     data: &Map<String, Value>,
     current: Option<&Map<String, Value>>,
     request: &Request,
@@ -164,50 +182,196 @@ pub(crate) fn check(
         .ok()
         .and_then(|session| session.get(UPLOADS))
         .unwrap_or_default();
+    let kept: Vec<String> = current
+        .map(|record| files(form.components(), record).iter().map(FileRef::id).collect())
+        .unwrap_or_default();
     let mut errors = InvalidInput::new();
-    for field in upload_fields(form.active(editing, data)) {
-        let disk = field.upload_disk().unwrap_or_default();
-        let kept = current
-            .map(|record| paths(record.get(field.name())))
-            .unwrap_or_default();
-        let foreign = paths(data.get(field.name()))
-            .iter()
-            .any(|path| !kept.contains(path) && !issued.contains(&format!("{disk}:{path}")));
-        if foreign {
-            errors.add(
-                field.name(),
-                format!("The {} upload is invalid.", field.resolved_label()),
-            );
+    let mut refused: Vec<String> = Vec::new();
+    for file in files(form.components(), data) {
+        let id = file.id();
+        if !kept.contains(&id) && !issued.contains(&id) && !refused.contains(&file.key) {
+            errors.add(file.key.clone(), format!("The {} upload is invalid.", file.label));
+            refused.push(file.key);
         }
     }
     if errors.is_empty() { Ok(()) } else { Err(errors.into()) }
 }
 
-/// Delete the files `before` held that `after` no longer does, for the form's upload fields.
+/// Delete the files `before` held that `after` no longer does, for the form's upload fields,
+/// inside repeater items and builder blocks too.
 pub(crate) async fn clean_up(form: &Form, before: &Map<String, Value>, after: &Map<String, Value>) {
-    for field in upload_fields(form.fields().into_iter()) {
-        let kept = paths(after.get(field.name()));
-        let Some(Ok(disk)) = field.upload_disk().map(laravel::storage::disk) else {
+    let kept: Vec<String> = files(form.components(), after).iter().map(FileRef::id).collect();
+    for file in files(form.components(), before) {
+        if kept.contains(&file.id()) {
             continue;
-        };
-        for path in paths(before.get(field.name())) {
-            if !kept.contains(&path) {
-                // A file that's already gone needs no deleting.
-                let _ = disk.delete(&path).await;
-            }
+        }
+        if let Ok(disk) = laravel::storage::disk(&file.disk) {
+            // A file that's already gone needs no deleting.
+            let _ = disk.delete(&file.path).await;
         }
     }
 }
 
-fn upload_fields<'a>(fields: impl Iterator<Item = &'a Field>) -> impl Iterator<Item = &'a Field> {
-    fields.filter(|field| field.kind() == FieldKind::FileUpload)
+/// One file an upload field holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct FileRef {
+    pub(crate) disk: String,
+    pub(crate) path: String,
+    /// Where the value is in the form's values, as `image` or `variants.0.image`.
+    pub(crate) key: String,
+    label: String,
 }
 
-/// The form's upload fields as (name, disk) pairs, for [`urls`].
-pub(crate) fn form_files(form: &Form) -> Vec<(String, String)> {
-    upload_fields(form.fields().into_iter())
-        .filter_map(|field| Some((field.name().to_owned(), field.upload_disk()?.to_owned())))
-        .collect()
+impl FileRef {
+    fn id(&self) -> String {
+        format!("{}:{}", self.disk, self.path)
+    }
+}
+
+/// Every file the upload fields among `fields` hold in `values`, inside repeater items and
+/// builder blocks too, whether their lists arrive as JSON or as JSON text.
+pub(crate) fn files(fields: &[Field], values: &Map<String, Value>) -> Vec<FileRef> {
+    let mut found = Vec::new();
+    collect_files(fields, values, "", &mut found);
+    found
+}
+
+fn collect_files(fields: &[Field], values: &Map<String, Value>, prefix: &str, found: &mut Vec<FileRef>) {
+    for field in leaves(fields) {
+        let key = format!("{prefix}{}", field.name());
+        match field.kind() {
+            FieldKind::FileUpload => {
+                let disk = field.upload_disk().unwrap_or("public").to_owned();
+                for path in paths(values.get(field.name())) {
+                    found.push(FileRef {
+                        disk: disk.clone(),
+                        path,
+                        key: key.clone(),
+                        label: field.resolved_label(),
+                    });
+                }
+            }
+            FieldKind::Repeater => {
+                for (index, item) in items(values.get(field.name())).iter().enumerate() {
+                    if let Value::Object(item) = item {
+                        collect_files(&field.children, item, &format!("{key}.{index}."), found);
+                    }
+                }
+            }
+            FieldKind::Builder => {
+                for (index, item) in items(values.get(field.name())).iter().enumerate() {
+                    if let Some((children, Value::Object(data))) = block_of(field, item) {
+                        collect_files(children, data, &format!("{key}.{index}.data."), found);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Replace each file path in `values` with what `renamed` gives it, dropping paths it maps to
+/// `None` and keeping those it doesn't know, through repeater items and builder blocks. Lists keep
+/// their shape: JSON stays JSON, and JSON text stays text.
+pub(crate) fn rename_files(
+    fields: &[Field],
+    values: &mut Map<String, Value>,
+    renamed: &std::collections::HashMap<String, Option<String>>,
+) {
+    for field in leaves(fields) {
+        let Some(value) = values.get_mut(field.name()) else {
+            continue;
+        };
+        match field.kind() {
+            FieldKind::FileUpload => {
+                let rename = |path: &str| renamed.get(path).cloned().unwrap_or_else(|| Some(path.to_owned()));
+                let list = || {
+                    paths(Some(value))
+                        .iter()
+                        .filter_map(|path| rename(path))
+                        .collect::<Vec<_>>()
+                };
+                let next = match &*value {
+                    Value::String(text) if text.trim_start().starts_with('[') => {
+                        Value::String(serde_json::to_string(&list()).unwrap_or_default())
+                    }
+                    Value::String(text) if !text.is_empty() => rename(text).map_or(Value::Null, Value::String),
+                    Value::Array(_) => Value::from(list()),
+                    other => other.clone(),
+                };
+                *value = next;
+            }
+            FieldKind::Repeater | FieldKind::Builder => {
+                let text = value.is_string();
+                let mut list = items(Some(value));
+                for item in &mut list {
+                    if field.kind() == FieldKind::Repeater {
+                        if let Value::Object(item) = item {
+                            rename_files(&field.children, item, renamed);
+                        }
+                    } else if let Some(children) = block_of(field, item).map(|(children, _)| children.to_vec())
+                        && let Some(Value::Object(data)) = item.get_mut("data")
+                    {
+                        rename_files(&children, data, renamed);
+                    }
+                }
+                *value = if text {
+                    Value::String(Value::Array(list).to_string())
+                } else {
+                    Value::Array(list)
+                };
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The fields holding values among `fields`, through layouts.
+fn leaves(fields: &[Field]) -> Vec<&Field> {
+    let mut found = Vec::new();
+    for field in fields {
+        field.collect_leaves(false, None, &mut found);
+    }
+    found
+}
+
+/// A repeater's or builder's items, from a list or a list stored as JSON text.
+fn items(value: Option<&Value>) -> Vec<Value> {
+    match value {
+        Some(Value::Array(items)) => items.clone(),
+        Some(Value::String(text)) => match serde_json::from_str(text) {
+            Ok(Value::Array(items)) => items,
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    }
+}
+
+/// A builder item's block fields and data.
+fn block_of<'a>(builder: &'a Field, item: &'a Value) -> Option<(&'a [Field], &'a Value)> {
+    let kind = item.get("type")?.as_str()?;
+    let block = builder.blocks.iter().find(|block| block.name == kind)?;
+    Some((&block.children, item.get("data")?))
+}
+
+/// Add `_files` to a form's `values`: the URL of each file its upload fields hold, inside
+/// repeater items and builder blocks too.
+pub(crate) async fn attach_form_urls(form: &Form, values: &mut Map<String, Value>) {
+    let mut found = Map::new();
+    for file in files(form.components(), values) {
+        if found.contains_key(&file.path) {
+            continue;
+        }
+        let Ok(disk) = laravel::storage::disk(&file.disk) else {
+            continue;
+        };
+        if let Some(url) = url(&disk, &file.path).await {
+            found.insert(file.path, Value::String(url));
+        }
+    }
+    if !found.is_empty() {
+        values.insert("_files".to_owned(), Value::Object(found));
+    }
 }
 
 /// The URL of each file `record` holds in the `files` columns, keyed by path: a public URL, or a
@@ -257,5 +421,47 @@ mod tests {
         assert!(paths(Some(&json!(""))).is_empty());
         assert!(paths(Some(&Value::Null)).is_empty());
         assert!(paths(None).is_empty());
+    }
+
+    #[test]
+    fn files_are_found_and_renamed_inside_repeaters_and_blocks() {
+        use crate::forms::{Block, Builder, FileUpload, Repeater};
+
+        let form = Form::make().schema([
+            FileUpload::make("image"),
+            Repeater::make("variants").schema([FileUpload::make("photo").disk("local")]),
+            Builder::make("content").blocks([Block::make("gallery").schema([FileUpload::make("images").multiple()])]),
+        ]);
+        // As the database holds them: lists as JSON text.
+        let stored = json!({
+            "image": "a.png",
+            "variants": r#"[{"photo":"v1.png"},{"photo":null}]"#,
+            "content": r#"[{"type":"gallery","data":{"images":["g1.png","g2.png"]}}]"#,
+        });
+        let mut stored = stored.as_object().unwrap().clone();
+        let found: Vec<(String, String, String)> = files(form.components(), &stored)
+            .into_iter()
+            .map(|file| (file.disk, file.path, file.key))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("public".into(), "a.png".into(), "image".into()),
+                ("local".into(), "v1.png".into(), "variants.0.photo".into()),
+                ("public".into(), "g1.png".into(), "content.0.data.images".into()),
+                ("public".into(), "g2.png".into(), "content.0.data.images".into()),
+            ]
+        );
+
+        let renamed = std::collections::HashMap::from([
+            ("v1.png".to_owned(), Some("v1-copy.png".to_owned())),
+            ("g2.png".to_owned(), None),
+        ]);
+        rename_files(form.components(), &mut stored, &renamed);
+        assert_eq!(stored["image"], "a.png");
+        let variants: Value = serde_json::from_str(stored["variants"].as_str().unwrap()).unwrap();
+        assert_eq!(variants[0]["photo"], "v1-copy.png");
+        let content: Value = serde_json::from_str(stored["content"].as_str().unwrap()).unwrap();
+        assert_eq!(content[0]["data"]["images"], json!(["g1.png"]));
     }
 }

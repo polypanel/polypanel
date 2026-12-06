@@ -41,7 +41,12 @@ async fn the_form_describes_the_editor_and_the_blocks(app: Application) {
     let blocks = builder["blocks"].as_array().unwrap();
     assert_eq!(
         blocks.iter().map(|block| block["name"].clone()).collect::<Vec<_>>(),
-        [json!("heading"), json!("paragraph"), json!("call_to_action")]
+        [
+            json!("heading"),
+            json!("paragraph"),
+            json!("call_to_action"),
+            json!("image")
+        ]
     );
     assert_eq!(blocks[2]["label"], "Call to action");
     assert_eq!(blocks[0]["icon"], "bars-3");

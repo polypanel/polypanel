@@ -139,7 +139,21 @@ impl Resource for ProductResource {
                     .add_action_label("Add variant")
                     .max_items(20)
                     .schema([
-                        TextInput::make("name").required().max_length(64),
+                        TextInput::make("name")
+                            .required()
+                            .max_length(64)
+                            .live_on_blur()
+                            .after_state_updated(|state| {
+                                // A variant without a SKU gets the product's, with its name:
+                                // "KB-001" and "Red" make "KB-001-RED". `../` reaches the product.
+                                let blank = state.text("sku").is_none_or(|sku| sku.trim().is_empty());
+                                if let (true, Some(name), Some(product)) =
+                                    (blank, state.text("name"), state.text("../sku"))
+                                {
+                                    let sku = format!("{product}-{}", crate::admin::sku_part(name));
+                                    state.set("sku", sku);
+                                }
+                            }),
                         TextInput::make("sku").label("SKU").required().max_length(64),
                         TextInput::make("price").numeric().min_value(0.0).prefix("$"),
                         Toggle::make("on_sale").label("On sale"),
@@ -149,6 +163,11 @@ impl Resource for ProductResource {
                             .min_value(0.0)
                             .prefix("$")
                             .visible_when("on_sale", true),
+                        FileUpload::make("photo")
+                            .image()
+                            .directory("variants")
+                            .max_size(2048)
+                            .column_span_full(),
                     ])]),
                 Tab::make("Attributes")
                     .schema([KeyValue::make("attributes").helper_text("Shown in the product's specification table.")]),
@@ -309,11 +328,23 @@ impl Resource for ProductResource {
                     .icon("archive-box")
                     .color("gray")
                     .modal_submit_label("Restock")
-                    .form([TextInput::make("quantity")
-                        .numeric()
-                        .required()
-                        .min_value(1.0)
-                        .max_value(10000.0)])
+                    .form([
+                        // A live field in an action's form: picking a box size fills the quantity.
+                        Select::make("box")
+                            .label("Box size")
+                            .options([("12", "Box of 12"), ("24", "Box of 24"), ("100", "Pallet of 100")])
+                            .live()
+                            .after_state_updated(|state| {
+                                if let Some(size) = state.text("box").and_then(|size| size.parse::<i64>().ok()) {
+                                    state.set("quantity", size);
+                                }
+                            }),
+                        TextInput::make("quantity")
+                            .numeric()
+                            .required()
+                            .min_value(1.0)
+                            .max_value(10000.0),
+                    ])
                     .success_notification("Stock updated.")
                     .action(|context| async move {
                         let current = context
@@ -325,6 +356,35 @@ impl Resource for ProductResource {
                             .query()
                             .update(Values::new().set("stock", current + added))
                             .await?;
+                        Ok(())
+                    }),
+                // An upload in an action's form: the file joins the product's attachments.
+                Action::make("attach_file")
+                    .label("Attach file")
+                    .icon("paper-clip")
+                    .color("gray")
+                    .modal_submit_label("Add file")
+                    .visible(|record| record.get("status").and_then(|status| status.as_str()) != Some("archived"))
+                    .form([FileUpload::make("file")
+                        .directory("product-files")
+                        .accepted_file_types(["application/pdf", ".pdf"])
+                        .max_size(5120)
+                        .required()
+                        .helper_text("A manual or spec sheet, as a PDF file.")])
+                    .success_notification("File attached.")
+                    .action(|context| async move {
+                        let Some(file) = context.get("file").and_then(|file| file.as_str()).map(str::to_owned) else {
+                            return Ok(());
+                        };
+                        let mut files: Vec<serde_json::Value> =
+                            match context.record().and_then(|record| record.get("attachments")) {
+                                Some(serde_json::Value::Array(items)) => items.clone(),
+                                Some(serde_json::Value::String(text)) => serde_json::from_str(text).unwrap_or_default(),
+                                _ => Vec::new(),
+                            };
+                        files.push(file.into());
+                        let files = serde_json::Value::Array(files).to_string();
+                        context.query().update(Values::new().set("attachments", files)).await?;
                         Ok(())
                     }),
                 // A copy for a variant: a new name and SKU, unpublished, with the same details,

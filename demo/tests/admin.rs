@@ -449,7 +449,10 @@ async fn record_actions_respect_visibility_and_validate_their_forms(app: Applica
         .assert_inertia()
         .equals("table.actions.0.name", "publish")
         .equals("table.actions.0.requiresConfirmation", true)
-        .equals("table.actions.1.form.fields.0.name", "quantity")
+        .equals("table.actions.1.form.fields.0.name", "box")
+        .equals("table.actions.1.form.fields.0.live", "change")
+        .equals("table.actions.1.form.fields.1.name", "quantity")
+        .equals("table.actions.2.name", "attach_file")
         .equals("table.headerActions.0.name", "quick_add")
         .equals("table.headerActions.1.color", "danger")
         // "4K Monitor" is a draft; "Gaming Mouse" (third by name) is published, so it can't be published again.

@@ -170,8 +170,9 @@ you pass `--force`. Without the service provider, add the commands with
   JSON text, and rich text is cleaned on the server to formatting only. Passwords are hashed, and
   left unchanged when blank on edit.
 - **File uploads**: `FileUpload` stores one file or a list on a storage disk, with image previews,
-  accepted types, and a maximum size. Saving accepts only paths the session uploaded, and deletes
-  replaced files. `ImageColumn`, `ImageEntry`, and `FileEntry` show what it stored.
+  accepted types, and a maximum size, in any form: inside repeater items and builder blocks, and
+  in relation manager and action modals. Saving accepts only paths the session uploaded, and
+  deletes replaced files. `ImageColumn`, `ImageEntry`, and `FileEntry` show what it stored.
 - **Relationships**: relationship selects search the related table as the user types, or
   `preload()` their options, and `create_option_form` creates a related row from a modal.
   `pivot(table)` saves a multiple select's choices in a many-to-many pivot table, and a layout's
@@ -179,7 +180,8 @@ you pass `--force`. Without the service provider, add the commands with
 - **Reactive fields**: `visible_when("status", "published")` shows a field from another field's
   value, in the browser and on the server, where hidden fields are neither validated nor saved.
   `after_state_updated` runs a Rust hook when a live field changes, to fill or work out other
-  fields, and `depends_on("country")` limits a select's options to those of another field.
+  fields, in any form and inside repeater items (where `../` reaches the outer form), and
+  `depends_on("country")` limits a select's options to those of another field.
 - **Relation managers**: a `RelationManager` lists an owner record's has-many records below its
   edit form and on its view page, with search, filters, sorting, and pages, and creates, edits,
   and deletes them in a modal form that keeps the foreign key pointing at the owner. Over a pivot

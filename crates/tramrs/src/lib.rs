@@ -163,6 +163,10 @@ fn routes(route: &mut Router) {
         "/{resource}/{record}/relations/{relation}/upload",
         relation_managers::upload,
     );
+    route.post(
+        "/{resource}/{record}/relations/{relation}/form-state",
+        relation_managers::form_state,
+    );
     route.get(
         "/{resource}/{record}/relations/{relation}/attachable",
         relation_managers::attachable,
@@ -197,6 +201,14 @@ fn routes(route: &mut Router) {
     );
     route.delete("/{resource}/{record}/force", handlers::force_destroy);
     route.post("/{resource}/actions/{scope}/{action}", handlers::run_action);
+    route.post(
+        "/{resource}/actions/{scope}/{action}/upload",
+        uploads::upload_for_action,
+    );
+    route.post(
+        "/{resource}/actions/{scope}/{action}/form-state",
+        handlers::action_form_state,
+    );
     route.get("/{resource}/{record}", handlers::view);
     route.get("/{resource}/{record}/edit", handlers::edit);
     route.get("/{resource}/{record}/form", handlers::edit_form);

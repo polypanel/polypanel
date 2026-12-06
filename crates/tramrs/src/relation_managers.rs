@@ -446,7 +446,7 @@ pub async fn show(
     let form = related.form(Form::make());
     pivots::load(&form, related.model_table(), record::key_from_str(&key), &mut found.0).await?;
     let mut values = handlers::form_values(&form, &mut found, related.primary_key());
-    uploads::attach_urls(&uploads::form_files(&form), &mut values).await;
+    uploads::attach_form_urls(&form, &mut values).await;
     Ok(Json(json!({ "record": values })))
 }
 
@@ -602,6 +602,44 @@ pub async fn upload(
     Ok(Json(
         uploads::store(&form, editing, &input.field, &input.file, request).await?,
     ))
+}
+
+/// `POST /{panel}/{resource}/{record}/relations/{relation}/form-state`: run a live field's
+/// `after_state_updated` hook on the relation manager form's values.
+pub async fn form_state(
+    panel: Inject<Panel>,
+    Params((slug, id, relationship)): Params<(String, String, String)>,
+    request: Request,
+) -> laravel::Result<Json<Value>> {
+    let viewer = panel.viewer(&request).await?;
+    let Target {
+        owner,
+        owner_key,
+        manager,
+        ..
+    } = resolve(&panel, (&slug, &id, &relationship), &viewer, true).await?;
+    let related = Related(manager.clone());
+    let body: Map<String, Value> = request.parse()?;
+    let editing = match body.get("record") {
+        Some(Value::Null) | None => {
+            handlers::deny(manager.can_create(&viewer, &owner.0))?;
+            false
+        }
+        Some(key) => {
+            let key = match key {
+                Value::String(text) => text.clone(),
+                other => other.to_string(),
+            };
+            let found = find_related(&related, owner_key, &key).await?;
+            handlers::deny(manager.can_edit(&viewer, &owner.0, &found.0))?;
+            true
+        }
+    };
+    let Some(Value::Object(data)) = body.get("data") else {
+        return Err(laravel::abort(422));
+    };
+    let form = related.form(Form::make());
+    Ok(Json(handlers::live_changes(&form, editing, &body, data)))
 }
 
 /// `GET /{panel}/{resource}/{record}/relations/{relation}/options/{field}`: the options of one

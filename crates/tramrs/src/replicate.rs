@@ -1,5 +1,7 @@
 //! The [replicate action](crate::actions::Action::replicate): copy a record into a new one.
 
+use std::collections::HashMap;
+
 use laravel::db::{Value as DbValue, Values, col};
 use serde_json::{Map, Value};
 
@@ -39,15 +41,15 @@ pub(crate) async fn run(
     }
     let form = resource.form(Form::make());
     // Files the copy keeps get copies of their own, so deleting one record's file leaves the
-    // other's in place.
-    for (name, disk) in uploads::form_files(&form) {
-        if data.contains_key(&name) {
+    // other's in place: in its upload fields, and in those of its repeater items and blocks.
+    let mut renamed = HashMap::new();
+    for file in uploads::files(form.components(), &copy) {
+        if data.contains_key(file.key.split('.').next().unwrap_or_default()) || renamed.contains_key(&file.path) {
             continue;
         }
-        if let Some(value) = copy.get(&name).cloned() {
-            copy.insert(name, copy_files(&disk, &value).await?);
-        }
+        renamed.insert(file.path.clone(), copy_file(&file.disk, &file.path).await);
     }
+    uploads::rename_files(form.components(), &mut copy, &renamed);
     copy.extend(data);
     if let Some(mutate) = &replica.mutate {
         mutate(&mut copy, &original);
@@ -82,29 +84,13 @@ pub(crate) async fn run(
     Ok(Value::from(new_id))
 }
 
-/// A copy of each file a value holds, under a new name in the same folder, as a value of the
-/// same shape: one path, a list, or a list as JSON text.
-async fn copy_files(disk: &str, value: &Value) -> laravel::Result<Value> {
-    let paths = uploads::paths(Some(value));
-    if paths.is_empty() {
-        return Ok(value.clone());
-    }
-    let disk = laravel::storage::disk(disk)?;
-    let mut copies = Vec::with_capacity(paths.len());
-    for path in paths {
-        let copy = copy_name(&path, &laravel::str::random(40));
-        // A file that's gone can't be copied; the copy keeps no path for it.
-        if disk.copy(&path, &copy).await.is_ok() {
-            copies.push(copy);
-        }
-    }
-    Ok(match value {
-        Value::String(text) if text.trim_start().starts_with('[') => {
-            Value::String(serde_json::to_string(&copies).unwrap_or_default())
-        }
-        Value::String(_) => copies.into_iter().next().map_or(Value::Null, Value::String),
-        _ => Value::from(copies),
-    })
+/// A copy of the file at `path` under a new name in the same folder, or `None` when it can't be
+/// copied, such as when it's gone.
+async fn copy_file(disk: &str, path: &str) -> Option<String> {
+    let disk = laravel::storage::disk(disk).ok()?;
+    let copy = copy_name(path, &laravel::str::random(40));
+    disk.copy(path, &copy).await.ok()?;
+    Some(copy)
 }
 
 /// `products/a.png` → `products/{name}.png`.

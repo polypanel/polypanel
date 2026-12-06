@@ -8,6 +8,8 @@ import { Icon } from './Icon';
 type Props = {
     id: string;
     field: Field;
+    /** The field's place in the form's schema, such as `variants.color`. */
+    schemaPath?: string;
     value: unknown;
     describedBy?: string;
     invalid: boolean;
@@ -33,11 +35,11 @@ async function fetchOptions(url: string, params: Record<string, string | undefin
  * A select with a search box: filters its options in the browser, or asks the server as the user
  * types when the field is `remote`. With `multiple`, the chosen options show as removable chips.
  */
-export function Combobox({ id, field, value, describedBy, invalid, onChange, url }: Props) {
+export function Combobox({ id, field, schemaPath, value, describedBy, invalid, onChange, url }: Props) {
     const t = useT();
     const endpoint = useContext(FormContext);
     const multiple = Boolean(field.multiple);
-    const source = url ?? (endpoint ? `${endpoint.url}/options/${encodeURIComponent(field.name)}` : null);
+    const source = url ?? (endpoint && endpoint.options !== false ? `${endpoint.url}/options/${encodeURIComponent(schemaPath ?? field.name)}` : null);
     const record = endpoint?.record === undefined || endpoint.record === null ? undefined : String(endpoint.record);
     const remote = Boolean(field.remote) && source !== null;
     const selected = multiple ? (Array.isArray(value) ? value.map(String) : []) : value === null || value === undefined || value === '' ? [] : [String(value)];

@@ -177,21 +177,52 @@ pub enum Live {
 /// The form's values while a [live](Field::live) field's
 /// [`after_state_updated`](Field::after_state_updated) hook runs. Fields it [`set`](Self::set)s
 /// change in the browser.
+///
+/// In a repeater item or a builder block, `get` and `set` reach the fields of the same item, and
+/// a name that starts with `../` reaches the fields around the repeater, as `get("../name")`.
 #[derive(Debug)]
 pub struct FormState {
     data: serde_json::Map<String, Value>,
+    /// The values around the item, innermost last, when the field is in a repeater or a block.
+    parents: Vec<serde_json::Map<String, Value>>,
     old: Value,
     creating: bool,
 }
 
 impl FormState {
     pub(crate) fn new(data: serde_json::Map<String, Value>, old: Value, creating: bool) -> Self {
-        Self { data, old, creating }
+        Self {
+            data,
+            parents: Vec::new(),
+            old,
+            creating,
+        }
+    }
+
+    /// The values `field` is among, and its name there: `../name` climbs out of an item.
+    fn scope(&self, field: &str) -> (Option<&serde_json::Map<String, Value>>, String) {
+        let (levels, name) = Self::climb(field);
+        let data = match levels {
+            0 => Some(&self.data),
+            levels => self.parents.len().checked_sub(levels).map(|index| &self.parents[index]),
+        };
+        (data, name)
+    }
+
+    fn climb(field: &str) -> (usize, String) {
+        let mut name = field;
+        let mut levels = 0;
+        while let Some(rest) = name.strip_prefix("../") {
+            name = rest;
+            levels += 1;
+        }
+        (levels, name.to_owned())
     }
 
     /// A field's current value.
     pub fn get(&self, field: &str) -> Option<&Value> {
-        self.data.get(field).filter(|value| !value.is_null())
+        let (data, name) = self.scope(field);
+        data?.get(&name).filter(|value| !value.is_null())
     }
 
     /// A field's value as text, when it's text and not blank.
@@ -212,7 +243,18 @@ impl FormState {
 
     /// Change a field's value in the form.
     pub fn set(&mut self, field: impl Into<String>, value: impl Into<Value>) {
-        self.data.insert(field.into(), value.into());
+        let (levels, name) = Self::climb(&field.into());
+        let data = match levels {
+            0 => Some(&mut self.data),
+            levels => self
+                .parents
+                .len()
+                .checked_sub(levels)
+                .map(|index| &mut self.parents[index]),
+        };
+        if let Some(data) = data {
+            data.insert(name, value.into());
+        }
     }
 
     /// The changed field's value before the change.
@@ -224,10 +266,104 @@ impl FormState {
     pub fn is_creating(&self) -> bool {
         self.creating
     }
+}
 
-    pub(crate) fn into_data(self) -> serde_json::Map<String, Value> {
-        self.data
+/// Run the `after_state_updated` hook of the field at `path` in `data`, such as `name`, or
+/// `variants.0.sku` in a repeater item, or `content.2.data.title` in a builder block, and return
+/// the top-level values it changed. A field that doesn't show for the values, or isn't there,
+/// changes nothing.
+pub(crate) fn update_live(
+    form: &Form,
+    editing: bool,
+    data: &serde_json::Map<String, Value>,
+    path: &str,
+    old: Value,
+) -> serde_json::Map<String, Value> {
+    let segments: Vec<&str> = path.split('.').collect();
+    let mut root = data.clone();
+    let mut state = FormState::new(Map::new(), old, !editing);
+    if !walk_live(form.components(), editing, &mut root, &segments, &mut state) {
+        return Map::new();
     }
+    root.into_iter()
+        .filter(|(key, value)| data.get(key) != Some(value))
+        .collect()
+}
+
+/// Find the field at `segments` among `fields` in `values`, run its hook with `state`, and write
+/// what the hook changed back into `values`. Returns whether a hook ran.
+fn walk_live(
+    fields: &[Field],
+    editing: bool,
+    values: &mut serde_json::Map<String, Value>,
+    segments: &[&str],
+    state: &mut FormState,
+) -> bool {
+    let Some((name, rest)) = segments.split_first() else {
+        return false;
+    };
+    let mut leaves = Vec::new();
+    for field in fields {
+        field.collect_leaves(editing, Some(values), &mut leaves);
+    }
+    let Some(field) = leaves.into_iter().find(|field| field.name() == *name) else {
+        return false;
+    };
+    if rest.is_empty() {
+        let mut own = FormState {
+            data: std::mem::take(values),
+            parents: std::mem::take(&mut state.parents),
+            old: std::mem::take(&mut state.old),
+            creating: state.creating,
+        };
+        field.update_state(&mut own);
+        *values = own.data;
+        state.parents = own.parents;
+        return field.after_state_updated.is_some();
+    }
+    // Into a repeater item, or a builder block's data.
+    let (Some(index), children) = (rest[0].parse::<usize>().ok(), field) else {
+        return false;
+    };
+    let item_path = match children.kind {
+        FieldKind::Repeater => &rest[1..],
+        FieldKind::Builder if rest.get(1) == Some(&"data") => &rest[2..],
+        _ => return false,
+    };
+    // A repeater stored as JSON text arrives as a list; anything else has no items.
+    let Some(Value::Array(items)) = values.get(*name).cloned() else {
+        return false;
+    };
+    let mut items = items;
+    let Some(item) = items.get_mut(index) else {
+        return false;
+    };
+    let (item_fields, item_values): (Vec<Field>, &mut Value) = match children.kind {
+        FieldKind::Repeater => (children.children.clone(), item),
+        _ => {
+            let kind = item.get("type").and_then(Value::as_str).unwrap_or_default().to_owned();
+            let Some(block) = children.blocks.iter().find(|block| block.name == kind) else {
+                return false;
+            };
+            let Some(data) = item.get_mut("data") else {
+                return false;
+            };
+            (block.children.clone(), data)
+        }
+    };
+    let Value::Object(item_map) = item_values else {
+        return false;
+    };
+    // The values around the item are the hook's `../`; they come back with its changes.
+    state.parents.push(std::mem::take(values));
+    let mut inner = std::mem::take(item_map);
+    let ran = walk_live(&item_fields, editing, &mut inner, item_path, state);
+    *item_map = inner;
+    *values = state.parents.pop().unwrap_or_default();
+    if ran {
+        values.insert((*name).to_owned(), Value::Array(items));
+    }
+    ran
 }
 
 type StateHookFn = dyn Fn(&mut FormState) + Send + Sync;
@@ -1802,6 +1938,36 @@ impl Form {
         self.leaves(editing, None)
     }
 
+    /// The field at a dotted path through repeaters and builder blocks, such as `variants.image` for
+    /// the `image` field of a repeater's items, or `content.gallery.image` for the `image` field of
+    /// a builder's `gallery` blocks. A plain name is a top-level field.
+    pub(crate) fn field_at(&self, editing: bool, path: &str) -> Option<&Field> {
+        let mut segments = path.split('.');
+        let mut fields: Vec<&Field> = self.visible(editing).collect();
+        loop {
+            let name = segments.next()?;
+            let field = fields.into_iter().find(|field| field.name() == name)?;
+            let children = match field.kind {
+                FieldKind::Repeater => &field.children,
+                FieldKind::Builder => {
+                    let Some(kind) = segments.clone().next() else {
+                        return Some(field);
+                    };
+                    segments.next();
+                    &field.blocks.iter().find(|block| block.name == kind)?.children
+                }
+                _ => return segments.next().is_none().then_some(field),
+            };
+            if segments.clone().next().is_none() {
+                return Some(field);
+            }
+            fields = Vec::new();
+            for child in children {
+                child.collect_leaves(editing, None, &mut fields);
+            }
+        }
+    }
+
     /// The fields that show for `data`: those whose conditions (and their layouts') hold.
     pub(crate) fn active(&self, editing: bool, data: &serde_json::Map<String, Value>) -> std::vec::IntoIter<&Field> {
         self.leaves(editing, Some(data))
@@ -2215,5 +2381,74 @@ mod tests {
             .to_json(false, &std::collections::HashMap::new())
             .unwrap();
         assert!(plain.get("component").is_none() && plain.get("props").is_none());
+    }
+
+    #[test]
+    fn live_fields_in_repeater_items_reach_their_item_and_the_form() {
+        let form = Form::make().schema([
+            TextInput::make("prefix"),
+            Repeater::make("variants").schema([
+                TextInput::make("name").after_state_updated(|state| {
+                    let prefix = state.text("../prefix").unwrap_or_default().to_owned();
+                    let name = state.text("name").unwrap_or_default().to_owned();
+                    state.set("sku", format!("{prefix}-{name}").to_uppercase());
+                    state.set("../touched", true);
+                }),
+                TextInput::make("sku"),
+            ]),
+        ]);
+        let data = json!({
+            "prefix": "kb",
+            "variants": [{ "name": "a", "sku": "" }, { "name": "red", "sku": "" }],
+        });
+        let data = data.as_object().unwrap();
+        let changes = update_live(&form, false, data, "variants.1.name", Value::Null);
+        assert_eq!(
+            Value::Object(changes),
+            json!({
+                "variants": [{ "name": "a", "sku": "" }, { "name": "red", "sku": "KB-RED" }],
+                "touched": true,
+            })
+        );
+        // A path to nothing, or to a field without a hook, changes nothing.
+        assert!(update_live(&form, false, data, "variants.9.name", Value::Null).is_empty());
+        assert!(update_live(&form, false, data, "variants.0.sku", Value::Null).is_empty());
+        assert!(update_live(&form, false, data, "prefix", Value::Null).is_empty());
+    }
+
+    #[test]
+    fn live_fields_in_builder_blocks_reach_their_block() {
+        let form = Form::make().schema([Builder::make("content").blocks([Block::make("heading").schema([
+            TextInput::make("text").after_state_updated(|state| {
+                let text = state.text("text").unwrap_or_default().to_owned();
+                state.set("anchor", text.to_lowercase().replace(' ', "-"));
+            }),
+            TextInput::make("anchor"),
+        ])])]);
+        let data = json!({ "content": [{ "type": "heading", "data": { "text": "Our Story", "anchor": "" } }] });
+        let changes = update_live(
+            &form,
+            true,
+            data.as_object().unwrap(),
+            "content.0.data.text",
+            Value::Null,
+        );
+        assert_eq!(changes["content"][0]["data"]["anchor"], "our-story");
+    }
+
+    #[test]
+    fn fields_are_found_by_their_path_through_repeaters_and_blocks() {
+        let form = Form::make().schema([
+            Section::make("Media").schema([FileUpload::make("image")]),
+            Repeater::make("variants").schema([Grid::make(2).schema([FileUpload::make("photo")])]),
+            Builder::make("content").blocks([Block::make("gallery").schema([FileUpload::make("image")])]),
+        ]);
+        assert_eq!(form.field_at(false, "image").unwrap().name(), "image");
+        assert_eq!(form.field_at(false, "variants.photo").unwrap().name(), "photo");
+        assert_eq!(form.field_at(false, "variants").unwrap().name(), "variants");
+        assert_eq!(form.field_at(false, "content.gallery.image").unwrap().name(), "image");
+        assert!(form.field_at(false, "content.heading.image").is_none());
+        assert!(form.field_at(false, "image.photo").is_none());
+        assert!(form.field_at(false, "photo").is_none());
     }
 }

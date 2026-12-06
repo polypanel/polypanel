@@ -61,6 +61,14 @@ impl Resource for CollectionResource {
                             .required()
                             .rule(Rule::url(["http", "https"])),
                     ]),
+                Block::make("image").icon("photo").columns(2).schema([
+                    FileUpload::make("image")
+                        .image()
+                        .directory("collections")
+                        .required()
+                        .max_size(2048),
+                    TextInput::make("caption").max_length(120),
+                ]),
             ]),
         ])
     }

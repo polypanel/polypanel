@@ -8,6 +8,8 @@ import { emptyValue, FieldInput } from './fields';
 import { useT } from './i18n';
 import { Icon } from './Icon';
 import { ariaKeys, formatBinding, useKeys } from './keys';
+import { FormContext } from './endpoint';
+import { LiveContext, useLive } from './live';
 import { useModal } from './Modal';
 import { shows } from './conditions';
 import { Components, isLayout } from './Schema';
@@ -232,12 +234,23 @@ function ActionModal({ action, color, endpoint, payload, record, onClose, onDone
     };
     collect(fields);
     const form = useForm<Record<string, FormValue>>(initial);
+    const latest = useRef(form.data);
+    latest.current = form.data;
     const errors = form.errors as Record<string, string | undefined>;
+    const live = useLive({
+        url: `${endpoint}/form-state`,
+        data: () => latest.current,
+        apply: (changes) => {
+            latest.current = { ...latest.current, ...(changes as Record<string, FormValue>) };
+            form.setData(latest.current);
+        },
+        extra: payload,
+    });
     const wizard = useWizard({
         fields,
         url: endpoint,
         method: 'post',
-        data: () => ({ ...form.data, ...payload }),
+        data: () => ({ ...latest.current, ...payload }),
         setErrors: (next) => {
             form.clearErrors();
             form.setError(next);
@@ -269,17 +282,32 @@ function ActionModal({ action, color, endpoint, payload, record, onClose, onDone
                 </div>
                 {fields.length > 0 && (
                     <div className="mt-5">
-                        <WizardContext.Provider value={wizard.control}>
-                            <Components
-                                fields={fields}
-                                columns={action.form?.columns ?? 1}
-                                errors={errors}
-                                visible={(field) => shows(field, form.data)}
-                                render={(field) => (
-                                    <FieldInput field={field} idPrefix="action" value={form.data[field.name]} error={errors[field.name]} errors={errors} onChange={(value) => form.setData(field.name, value as FormValue)} />
-                                )}
-                            />
-                        </WizardContext.Provider>
+                        {/* Uploads go to the action's own route; it has no options route for selects. */}
+                        <FormContext.Provider value={{ url: endpoint, record: payload._record, options: false }}>
+                            <LiveContext.Provider value={live}>
+                                <WizardContext.Provider value={wizard.control}>
+                                    <Components
+                                        fields={fields}
+                                        columns={action.form?.columns ?? 1}
+                                        errors={errors}
+                                        visible={(field) => shows(field, form.data)}
+                                        render={(field) => (
+                                            <FieldInput
+                                                field={field}
+                                                idPrefix="action"
+                                                value={form.data[field.name]}
+                                                error={errors[field.name]}
+                                                errors={errors}
+                                                onChange={(value) => {
+                                                    latest.current = { ...latest.current, [field.name]: value as FormValue };
+                                                    form.setData(latest.current);
+                                                }}
+                                            />
+                                        )}
+                                    />
+                                </WizardContext.Provider>
+                            </LiveContext.Provider>
+                        </FormContext.Provider>
                     </div>
                 )}
                 <div className="mt-6 grid grid-cols-2 gap-3">

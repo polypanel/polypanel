@@ -13,12 +13,8 @@ Done: complete authentication (item 3) and editable columns (item 4).
 
 ## Phase 2: advanced forms and tables
 
-Done: RichEditor and Builder (item 5), wizards (item 6), advanced tables (item 7), and simple
-resources with more actions (item 8).
-
-| # | Item | Scope | Size |
-| --- | --- | --- | --- |
-| 9 | Live fields and uploads in repeaters and modals | The rest of reactive fields, and file uploads inside repeaters and action modals | S–M |
+Done: RichEditor and Builder (item 5), wizards (item 6), advanced tables (item 7), simple
+resources with more actions (item 8), and live fields and uploads in repeaters and modals (item 9).
 
 ## Phase 3: notifications, dashboard, and import
 
@@ -42,7 +38,7 @@ resources with more actions (item 8).
 
 ## Done
 
-Resources, forms with layouts and reactive fields, a rich text editor and block builders, wizards, tables with filters (including filters with their own forms and
+Resources, forms with layouts and reactive fields (live fields and uploads work inside repeaters, blocks, and modals too), a rich text editor and block builders, wizards, tables with filters (including filters with their own forms and
 active filter chips), grouping, clickable rows, empty states, saved state, editable columns,
 summaries, export, and reordering, view pages and infolists, simple resources managed in modals, actions (including
 replicating a record and keyboard shortcuts), policies and lifecycle hooks, soft

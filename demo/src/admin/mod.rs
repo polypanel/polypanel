@@ -91,3 +91,12 @@ pub fn panel() -> Panel {
         )
         .build()
 }
+
+/// A name as a SKU part: "Red Velvet" → "RED-VELVET".
+pub(crate) fn sku_part(name: &str) -> String {
+    name.to_uppercase()
+        .split(|character: char| !character.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join("-")
+}

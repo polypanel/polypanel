@@ -260,8 +260,20 @@ Saving is guarded in two ways:
   already holds it. A form can't point a record at someone else's file.
 - **Replaced files:** when an edit removes or replaces a file, the old file is deleted.
 
-Upload fields work in resource forms and in [relation manager](resources.md) forms. They don't
-work yet inside repeaters or action modals. Deleting a record keeps its files.
+Upload fields work everywhere a form does: resource forms, [relation manager](resources.md)
+forms, [action](actions.md) modals, and inside repeater items and builder blocks:
+
+```rust
+Repeater::make("variants").schema([
+    TextInput::make("name").required(),
+    FileUpload::make("photo").image().directory("variants"),
+])
+```
+
+Inside a repeater or a builder, each item keeps its file's path in its own values, and the same
+guards apply: a path in any item must come from the session or the record, an item's error shows
+under its own field (`variants.0.photo`), and removing an item deletes its file. In an action's
+form, the action gets the stored path as its field's value. Deleting a record keeps its files.
 
 ## Reactive fields
 
@@ -318,8 +330,29 @@ TextInput::make("slug"),
 
 The hook gets a `FormState`: `get(field)`, `text(field)` and `number(field)` read values,
 `set(field, value)` changes one, `old()` is the changed field's previous value, and
-`is_creating()` tells the create page from the edit page. Live fields work at the top level of
-create and edit forms.
+`is_creating()` tells the create page from the edit page.
+
+Live fields work in every form: create and edit pages, [simple resource](resources.md) modals,
+relation manager forms, action modals, and inside repeater items and builder blocks. Inside an
+item, the hook sees that item's fields, and `../` reaches the form around it:
+
+```rust
+Repeater::make("variants").schema([
+    TextInput::make("name")
+        .live_on_blur()
+        .after_state_updated(|state| {
+            // "KB-001" and "Red" make "KB-001-RED".
+            if let (Some(name), Some(product)) = (state.text("name"), state.text("../sku")) {
+                let sku = format!("{product}-{}", name.to_uppercase());
+                state.set("sku", sku);
+            }
+        }),
+    TextInput::make("sku"),
+])
+```
+
+`set("../field", value)` changes a field of the form around the item, and each `../` climbs one
+more level, from a repeater inside a repeater.
 
 ### Dependent selects
 

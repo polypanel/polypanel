@@ -10,6 +10,8 @@ export type FormEndpoint = {
     record?: unknown;
     /** The URL of each file the record holds, by path: the record's `_files`. */
     files?: Record<string, string>;
+    /** Whether selects may search `options/{field}` here; an action's form has no such route. */
+    options?: boolean;
 };
 
 export const FormContext = createContext<FormEndpoint | null>(null);

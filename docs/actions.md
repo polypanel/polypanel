@@ -124,6 +124,34 @@ Action::make("restock")
 
 An error from the closure fails the request, as an error from any handler does.
 
+An action's form takes any field, file uploads and [live fields](forms.md#live-fields) included.
+An upload stores the file as soon as it's chosen, and the action gets its path:
+
+```rust
+Action::make("attach_file")
+    .form([
+        // Picking a box size fills in the quantity, before the action runs.
+        Select::make("box")
+            .options([("12", "Box of 12"), ("24", "Box of 24")])
+            .live()
+            .after_state_updated(|state| {
+                if let Some(size) = state.text("box").and_then(|size| size.parse::<i64>().ok()) {
+                    state.set("quantity", size);
+                }
+            }),
+        TextInput::make("quantity").numeric(),
+        FileUpload::make("file").directory("product-files").accepted_file_types([".pdf"]),
+    ])
+    .action(|context| async move {
+        let path = context.get("file").and_then(|file| file.as_str());
+        // Save `path` with the record.
+        Ok(())
+    })
+```
+
+The modal's selects list their own `options`; selects that search the server (`remote()`) and
+`create_option_form` work in resource forms only.
+
 ## Steps
 
 An action's form can be a [wizard](forms.md#wizards), so its modal asks in steps. Each step is

@@ -11,7 +11,7 @@ use serde_json::{Map, Value, json};
 
 use crate::actions::{self, ActionScope};
 use crate::auth::Viewer;
-use crate::forms::{FieldKind, Form, FormState};
+use crate::forms::{FieldKind, Form};
 use crate::infolists::{self, Infolist};
 use crate::pages::CustomPage;
 use crate::panel::Panel;
@@ -439,22 +439,16 @@ pub async fn form_state(
         Some(Value::Object(data)) => data.clone(),
         _ => return Err(laravel::abort(422)),
     };
-    let name = body.get("field").and_then(Value::as_str).unwrap_or_default();
-
     let form = resource.form(Form::make());
-    let Some(field) = form.active(editing, &data).find(|field| field.name() == name) else {
-        return Ok(Json(json!({ "changes": {} })));
-    };
-    let old = body.get("old").cloned().unwrap_or(Value::Null);
-    let mut state = FormState::new(data.clone(), old, !editing);
-    field.update_state(&mut state);
+    Ok(Json(live_changes(&form, editing, &body, &data)))
+}
 
-    let changes: Map<String, Value> = state
-        .into_data()
-        .into_iter()
-        .filter(|(key, value)| data.get(key) != Some(value))
-        .collect();
-    Ok(Json(json!({ "changes": changes })))
+/// The answer to a live field's request: the top-level values its hook changed. `field` is the
+/// field's path in the form's values, such as `variants.0.sku` inside a repeater.
+pub(crate) fn live_changes(form: &Form, editing: bool, body: &Map<String, Value>, data: &Map<String, Value>) -> Value {
+    let path = body.get("field").and_then(Value::as_str).unwrap_or_default();
+    let old = body.get("old").cloned().unwrap_or(Value::Null);
+    json!({ "changes": crate::forms::update_live(form, editing, data, path, old) })
 }
 
 /// The record with key `id`, or a 404, normalized with [`normalize`].
@@ -627,7 +621,7 @@ async fn edit_values(
 ) -> laravel::Result<Map<String, Value>> {
     pivots::load(form, resource.model_table(), record::key_from_str(id), &mut record.0).await?;
     let mut values = form_values(form, record, resource.primary_key());
-    uploads::attach_urls(&uploads::form_files(form), &mut values).await;
+    uploads::attach_form_urls(form, &mut values).await;
     Ok(values)
 }
 
@@ -956,6 +950,57 @@ pub async fn bulk_force_destroy(
     remove_many(&panel, &slug, &request, Removal::ForceDelete).await
 }
 
+/// The action `name` in `scope` (`record`, `bulk`, or `header`), if `viewer` may see the list, with
+/// the record a record action runs on: the one keyed `record_key`, which the action must show on.
+pub(crate) async fn find_action(
+    resource: &dyn Resource,
+    viewer: &Viewer,
+    scope: &str,
+    name: &str,
+    record_key: Option<&Value>,
+) -> laravel::Result<(actions::Action, ActionScope, Option<Map<String, Value>>)> {
+    deny(resource.can_view_any(viewer))?;
+    let scope = match scope {
+        "record" => ActionScope::Record,
+        "bulk" => ActionScope::Bulk,
+        "header" => ActionScope::Header,
+        _ => return Err(laravel::abort(404)),
+    };
+    let table = resource.table(Table::make());
+    let action = table.action(scope, name).or_abort(404)?.clone();
+    if scope != ActionScope::Record {
+        return Ok((action, scope, None));
+    }
+    let key = record_key.and_then(|key| match key {
+        Value::String(text) => Some(text.clone()),
+        Value::Number(number) => Some(number.to_string()),
+        _ => None,
+    });
+    let record = find_record(resource, &key.or_abort(404)?).await?;
+    if !action.is_visible_for(&record.0) {
+        return Err(laravel::abort(403));
+    }
+    Ok((action, scope, Some(record.0)))
+}
+
+/// `POST /{panel}/{resource}/actions/{scope}/{action}/form-state`: run a live field's
+/// `after_state_updated` hook on the action form's values. The body names the record a record
+/// action runs on as `_record`.
+pub async fn action_form_state(
+    panel: Inject<Panel>,
+    Params((slug, scope, name)): Params<(String, String, String)>,
+    request: Request,
+) -> laravel::Result<Json<Value>> {
+    let resource = find(&panel, &slug)?;
+    let viewer = panel.viewer(&request).await?;
+    let body: Map<String, Value> = request.parse()?;
+    let (action, _, _) = find_action(resource.as_ref(), &viewer, &scope, &name, body.get("_record")).await?;
+    let Some(Value::Object(data)) = body.get("data") else {
+        return Err(laravel::abort(422));
+    };
+    Ok(Json(live_changes(&action.form_schema(), false, &body, data)))
+}
+
 /// `POST /{panel}/{resource}/actions/{scope}/{action}`: run a custom action.
 ///
 /// The body holds the action's form values, plus `_record` (the key a record action runs on) or
@@ -968,38 +1013,21 @@ pub async fn run_action(
     let resource = find(&panel, &slug)?;
     let viewer = panel.viewer(&request).await?;
     let locale = viewer.locale().to_owned();
-    let scope = match scope.as_str() {
-        "record" => ActionScope::Record,
-        "bulk" => ActionScope::Bulk,
-        "header" => ActionScope::Header,
-        _ => return Err(laravel::abort(404)),
-    };
-    let table = resource.table(Table::make());
-    let action = table.action(scope, &name).or_abort(404)?;
-
     let mut data: Map<String, Value> = request.parse()?;
     let record_key = data.remove("_record");
     let selected = data.remove("_ids");
+    let (action, scope, record) = find_action(resource.as_ref(), &viewer, &scope, &name, record_key.as_ref()).await?;
 
-    let (record, ids) = match scope {
+    let ids = match scope {
         ActionScope::Record => {
-            let key = record_key.as_ref().and_then(|key| match key {
-                Value::String(text) => Some(text.clone()),
-                Value::Number(number) => Some(number.to_string()),
-                _ => None,
-            });
-            let record = find_record(resource.as_ref(), &key.or_abort(404)?).await?;
-            if !action.is_visible_for(&record.0) {
-                return Err(laravel::abort(403));
-            }
-            let id = record.0.get(resource.primary_key()).cloned().unwrap_or(Value::Null);
-            (Some(record.0), vec![id])
+            let record = record.as_ref().or_abort(404)?;
+            vec![record.get(resource.primary_key()).cloned().unwrap_or(Value::Null)]
         }
         ActionScope::Bulk => match selected {
-            Some(Value::Array(ids)) if !ids.is_empty() => (None, ids),
+            Some(Value::Array(ids)) if !ids.is_empty() => ids,
             _ => return Err(laravel::abort(422)),
         },
-        ActionScope::Header => (None, Vec::new()),
+        ActionScope::Header => Vec::new(),
     };
 
     let form = action.form_schema();
@@ -1009,6 +1037,7 @@ pub async fn run_action(
     }
     form.validate(&data, resource.model_table(), None).await?;
     form.clear_hidden(false, &mut data);
+    uploads::check(&form, false, &data, None, &request)?;
     let names: Vec<&str> = form.visible(false).map(|field| field.name()).collect();
     data.retain(|key, _| names.contains(&key.as_str()));
 

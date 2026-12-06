@@ -11,6 +11,8 @@ type Pending = { id: number; name: string; progress: number };
 type Props = {
     id: string;
     field: Field;
+    /** The field's place in the form's schema, such as `variants.photo`. */
+    schemaPath?: string;
     value: unknown;
     describedBy?: string;
     invalid: boolean;
@@ -20,7 +22,7 @@ type Props = {
 let uploads = 0;
 
 /** A drop zone that uploads each file as soon as it's chosen, with previews of the field's files. */
-export function FileUpload({ id, field, value, describedBy, invalid, onChange }: Props) {
+export function FileUpload({ id, field, schemaPath, value, describedBy, invalid, onChange }: Props) {
     const t = useT();
     const target = useContext(FormContext);
     const spec = field.upload ?? { multiple: false, image: false };
@@ -46,7 +48,7 @@ export function FileUpload({ id, field, value, describedBy, invalid, onChange }:
         const upload = ++uploads;
         setPending((list) => [...list, { id: upload, name: file.name, progress: 0 }]);
         const data = new FormData();
-        data.append('field', field.name);
+        data.append('field', schemaPath ?? field.name);
         data.append('file', file);
         if (target.record !== undefined && target.record !== null) data.append('record', String(target.record));
 

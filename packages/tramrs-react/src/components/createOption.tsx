@@ -13,17 +13,19 @@ import { Components } from './Schema';
 
 type Props = {
     field: Field;
+    /** The field's place in the form's schema. */
+    schemaPath?: string;
     /** The value of the field a dependent select depends on, for the new option's parent. */
     parent?: string;
     onCreated: (option: SelectOption) => void;
 };
 
 /** A button beside a relationship select that creates a related row in a modal and selects it. */
-export function CreateOption({ field, parent, onCreated }: Props) {
+export function CreateOption({ field, schemaPath, parent, onCreated }: Props) {
     const t = useT();
     const endpoint = useContext(FormContext);
     const [open, setOpen] = useState(false);
-    if (!endpoint || !field.createOptionForm || field.disabled) return null;
+    if (!endpoint || endpoint.options === false || !field.createOptionForm || field.disabled) return null;
     return (
         <>
             <button
@@ -39,7 +41,7 @@ export function CreateOption({ field, parent, onCreated }: Props) {
                 createPortal(
                     <CreateOptionModal
                         field={field}
-                        url={`${endpoint.url}/options/${encodeURIComponent(field.name)}`}
+                        url={`${endpoint.url}/options/${encodeURIComponent(schemaPath ?? field.name)}`}
                         query={{ record: endpoint.record === undefined || endpoint.record === null ? undefined : String(endpoint.record), parent }}
                         onClose={() => setOpen(false)}
                         onCreated={(option) => {

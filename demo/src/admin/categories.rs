@@ -112,7 +112,18 @@ impl RelationManager for ProductsRelationManager {
 
     fn form(&self, form: Form) -> Form {
         form.columns(2).schema([
-            TextInput::make("name").required().max_length(255),
+            TextInput::make("name")
+                .required()
+                .max_length(255)
+                .live_on_blur()
+                .after_state_updated(|state| {
+                    // A live field in a relation manager's form: a SKU from the name.
+                    let blank = state.text("sku").is_none_or(|sku| sku.trim().is_empty());
+                    if let (true, Some(name)) = (blank, state.text("name")) {
+                        let sku = crate::admin::sku_part(name);
+                        state.set("sku", sku);
+                    }
+                }),
             TextInput::make("sku").label("SKU").required().max_length(64).unique(),
             TextInput::make("price")
                 .numeric()

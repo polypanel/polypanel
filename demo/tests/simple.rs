@@ -134,9 +134,9 @@ async fn replicating_copies_a_record_with_its_files_and_relations(app: Applicati
         .acting_as(&admin)
         .await
         .assert_inertia()
-        .equals("table.actions.2.name", "replicate")
-        .equals("table.actions.2.replicate", true)
-        .equals("table.actions.2.label", "Replicate")
+        .equals("table.actions.3.name", "replicate")
+        .equals("table.actions.3.replicate", true)
+        .equals("table.actions.3.label", "Replicate")
         .equals("table.headerActions.0.keyBindings", json!(["mod+shift+a"]));
 
     // A unique column needs a new value.

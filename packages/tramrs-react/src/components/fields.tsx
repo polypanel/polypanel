@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useContext, useRef, useState } from 'react';
 
 import { registry } from '../registry';
 import type { Field, SelectOption } from '../types';
@@ -8,6 +8,7 @@ import { Icon } from './Icon';
 import { Combobox } from './combobox';
 import { CreateOption } from './createOption';
 import { RichEditor } from './richEditor';
+import { LiveContext, typedKinds } from './live';
 import { FileUpload } from './upload';
 
 export type FieldValue = string | number | boolean | null | FieldValue[] | { [key: string]: FieldValue };
@@ -63,10 +64,53 @@ type FieldProps = {
     path?: string;
     /** Starts element ids, to keep a second form on the page (such as in a modal) apart from the first. */
     idPrefix?: string;
+    /** The field's place in the form's schema, such as `variants.photo` in a repeater: what uploads and selects ask the server about. */
+    schemaPath?: string;
     onChange: (value: FieldValue) => void;
 };
 
-export function FieldInput({ field: given, value, error, errors = {}, path, idPrefix = 'field', onChange }: FieldProps) {
+/**
+ * A form field. A live field also tells the form's `LiveContext` when it changes (or, with
+ * `live: 'blur'`, when focus leaves it with a new value), wherever it is: at the top level, in a
+ * repeater item or in a builder block.
+ */
+export function FieldInput(props: FieldProps) {
+    const live = useContext(LiveContext);
+    const focused = useRef<unknown>(undefined);
+    const { field, value, path, onChange } = props;
+    if (!live || !field.live) return <FieldControl {...props} />;
+    const at = path ?? field.name;
+
+    if (field.live === 'change') {
+        return (
+            <FieldControl
+                {...props}
+                onChange={(next) => {
+                    onChange(next);
+                    live.update(at, field, value, typedKinds.includes(field.kind));
+                }}
+            />
+        );
+    }
+    return (
+        <div
+            onFocus={() => {
+                if (focused.current === undefined) focused.current = value;
+            }}
+            onBlur={(event) => {
+                // Only when focus leaves the field, not when it moves inside it.
+                if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+                const old = focused.current;
+                focused.current = undefined;
+                if (JSON.stringify(old) !== JSON.stringify(value)) live.update(at, field, old, false);
+            }}
+        >
+            <FieldControl {...props} />
+        </div>
+    );
+}
+
+function FieldControl({ field: given, value, error, errors = {}, path, idPrefix = 'field', schemaPath, onChange }: FieldProps) {
     const t = useT();
     // Options this select's create option form added.
     const [created, setCreated] = useState<SelectOption[]>([]);
@@ -118,11 +162,11 @@ export function FieldInput({ field: given, value, error, errors = {}, path, idPr
     }
 
     if (field.kind === 'builder') {
-        return <Builder field={field} value={Array.isArray(value) ? (value as BlockItem[]) : []} errors={errors} path={path ?? field.name} idPrefix={idPrefix} error={error} onChange={onChange} />;
+        return <Builder field={field} value={Array.isArray(value) ? (value as BlockItem[]) : []} errors={errors} path={path ?? field.name} schemaPath={schemaPath ?? field.name} idPrefix={idPrefix} error={error} onChange={onChange} />;
     }
 
     if (field.kind === 'repeater') {
-        return <Repeater field={field} value={Array.isArray(value) ? (value as Record<string, FieldValue>[]) : []} errors={errors} path={path ?? field.name} idPrefix={idPrefix} error={error} onChange={onChange} />;
+        return <Repeater field={field} value={Array.isArray(value) ? (value as Record<string, FieldValue>[]) : []} errors={errors} path={path ?? field.name} schemaPath={schemaPath ?? field.name} idPrefix={idPrefix} error={error} onChange={onChange} />;
     }
 
     const text = value === null || value === undefined ? '' : String(value);
@@ -161,7 +205,7 @@ export function FieldInput({ field: given, value, error, errors = {}, path, idPr
             break;
         case 'select':
             control = field.searchable || field.multiple || field.remote ? (
-                <Combobox id={id} field={field} value={value} describedBy={describedBy} invalid={Boolean(error)} onChange={onChange} />
+                <Combobox id={id} field={field} schemaPath={schemaPath ?? field.name} value={value} describedBy={describedBy} invalid={Boolean(error)} onChange={onChange} />
             ) : (
                 <select
                     {...common}
@@ -186,7 +230,7 @@ export function FieldInput({ field: given, value, error, errors = {}, path, idPr
                 control = (
                     <div className="flex gap-2">
                         <div className="min-w-0 flex-1">{control}</div>
-                        <CreateOption field={field} parent={field.parentValue} onCreated={choose} />
+                        <CreateOption field={field} schemaPath={schemaPath ?? field.name} parent={field.parentValue} onCreated={choose} />
                     </div>
                 );
             }
@@ -245,7 +289,7 @@ export function FieldInput({ field: given, value, error, errors = {}, path, idPr
             break;
         }
         case 'file_upload':
-            control = <FileUpload id={id} field={field} value={value} describedBy={describedBy} invalid={Boolean(error)} onChange={onChange} />;
+            control = <FileUpload id={id} field={field} schemaPath={schemaPath ?? field.name} value={value} describedBy={describedBy} invalid={Boolean(error)} onChange={onChange} />;
             break;
         case 'color_picker':
             control = (
@@ -502,6 +546,7 @@ function inline(text: string): ReactNode[] {
 
 type RepeaterProps = {
     field: Field;
+    schemaPath: string;
     value: Record<string, FieldValue>[];
     errors: Errors;
     path: string;
@@ -510,7 +555,7 @@ type RepeaterProps = {
     onChange: (value: FieldValue) => void;
 };
 
-function Repeater({ field, value, errors, path, idPrefix, error, onChange }: RepeaterProps) {
+function Repeater({ field, schemaPath, value, errors, path, idPrefix, error, onChange }: RepeaterProps) {
     const t = useT();
     const children = leaves(field.schema ?? []);
     const columns = field.columns ?? 2;
@@ -560,7 +605,7 @@ function Repeater({ field, value, errors, path, idPrefix, error, onChange }: Rep
                                     const key = `${path}.${index}.${child.name}`;
                                     return (
                                         <div key={child.name} className={child.columnSpan >= columns ? 'sm:col-span-full' : ''}>
-                                            <FieldInput field={child} value={row[child.name]} error={errors[key]} errors={errors} path={key} idPrefix={idPrefix} onChange={(item) => set(index, child.name, item)} />
+                                            <FieldInput field={child} value={row[child.name]} error={errors[key]} errors={errors} path={key} schemaPath={`${schemaPath}.${child.name}`} idPrefix={idPrefix} onChange={(item) => set(index, child.name, item)} />
                                         </div>
                                     );
                                 })}
@@ -584,6 +629,7 @@ type BlockItem = { type: string; data: Record<string, FieldValue> };
 
 type BuilderProps = {
     field: Field;
+    schemaPath: string;
     value: BlockItem[];
     errors: Errors;
     path: string;
@@ -593,7 +639,7 @@ type BuilderProps = {
 };
 
 /** Content made of blocks of different kinds, each with its own fields, added from a menu. */
-function Builder({ field, value, errors, path, idPrefix, error, onChange }: BuilderProps) {
+function Builder({ field, schemaPath, value, errors, path, idPrefix, error, onChange }: BuilderProps) {
     const t = useT();
     const [menu, setMenu] = useState(false);
     const [collapsed, setCollapsed] = useState<boolean[]>([]);
@@ -677,7 +723,7 @@ function Builder({ field, value, errors, path, idPrefix, error, onChange }: Buil
                                             const key = `${itemPath}.data.${child.name}`;
                                             return (
                                                 <div key={child.name} className={child.columnSpan >= columns ? 'col-span-full' : ''}>
-                                                    <FieldInput field={child} value={item.data?.[child.name]} error={errors[key]} errors={errors} path={key} idPrefix={idPrefix} onChange={(next) => set(index, child.name, next)} />
+                                                    <FieldInput field={child} value={item.data?.[child.name]} error={errors[key]} errors={errors} path={key} schemaPath={`${schemaPath}.${item.type}.${child.name}`} idPrefix={idPrefix} onChange={(next) => set(index, child.name, next)} />
                                                 </div>
                                             );
                                         })}

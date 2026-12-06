@@ -134,9 +134,10 @@ pub(crate) async fn create(
     }))
 }
 
+/// The select at `name`, a field's name or its path through repeaters and blocks.
 fn select<'a>(form: &'a Form, editing: bool, name: &str) -> laravel::Result<&'a Field> {
-    form.visible(editing)
-        .find(|field| field.name() == name && field.kind() == FieldKind::Select)
+    form.field_at(editing, name)
+        .filter(|field| field.kind() == FieldKind::Select)
         .or_abort(404)
 }
 
