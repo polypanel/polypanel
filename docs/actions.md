@@ -4,9 +4,9 @@ Actions run your own async Rust code from the list page or a view page.
 
 | Where | Added with | Runs on |
 | --- | --- | --- |
-| Each row's menu, and the record's view page | `table.actions([..])` | One record |
-| The bulk menu, for the selected rows | `table.bulk_actions([..])` | The selected records |
-| The list page's header | `table.header_actions([..])` | Nothing in particular |
+| Each row's menu, and the record's view page | `table.actions([..])`, `table.action_group(..)` | One record |
+| The bulk bar, for the selected rows | `table.bulk_actions([..])`, `table.bulk_action_group(..)` | The selected records |
+| The list page's header | `table.header_actions([..])`, `table.header_action_group(..)` | Nothing in particular |
 
 ```rust
 Action::make("publish")
@@ -34,6 +34,81 @@ Action::make("publish")
 | `success_notification(text)` | The toast after it ran ("Done." by default) |
 | `keep_selection()` | Keep a bulk action's selection after it ran |
 | `key_bindings([..])` | [Keyboard shortcuts](#keyboard-shortcuts) that run it |
+| `button()`, `link()`, `icon_button()` | [How it shows](#how-actions-show), and for a record action, in its row |
+| `slide_over()`, `modal_width(width)` | [Where its modal opens](#modals-and-slide-overs), and how wide it is |
+
+## How actions show
+
+Header actions and the view page's actions are buttons. A record action goes in its row's ⋮ menu,
+unless you give it a style, which puts it in the row next to View, Edit, and Delete:
+
+| Method | Looks like |
+| --- | --- |
+| `button()` | A solid button in its color |
+| `link()` | Its icon and label in its color |
+| `icon_button()` | Its icon alone; the label is the tooltip, and what screen readers say |
+
+```rust
+Action::make("publish").icon("check-circle").color("success").icon_button()
+```
+
+### Action groups
+
+`ActionGroup` puts actions behind one menu button, to keep a header, a bulk bar, or a row short:
+
+```rust
+Table::make()
+    .header_actions([Action::make("quick_add")])
+    .header_action_group(
+        ActionGroup::make([Action::make("archive_drafts"), Action::make("recount")])
+            .label("Tools")
+            .icon("cog-6-tooth"),
+    )
+    .bulk_action_group(
+        ActionGroup::make([Action::make("feature"), Action::make("unfeature")]).label("Featured"),
+    )
+    .action_group(ActionGroup::make([Action::make("archive"), Action::make("restore")]).label("Status"))
+```
+
+| Method | |
+| --- | --- |
+| `label(text)` | The button's text in a header or bulk bar, and its tooltip in a row ("More actions" by default) |
+| `icon(name)` | The button's icon (`ellipsis-vertical` by default) |
+| `color(color)` | The button's color (`gray` by default) |
+| `button()` | Show a row's group with its label, like a header's |
+
+`action_group`, `bulk_action_group`, and `header_action_group` each add one group, after the
+list's other actions; add as many as you need. The menu opens with a click or Enter, its items
+move with the arrow keys, Home, and End, and Escape closes it. Actions in a group run, and are
+tested, by name like any other.
+
+### Select actions
+
+`Action::select(name, options)` shows a header action as a select: choosing an option runs the
+action, and the closure reads the option with `context.get("value")`. Only the given values are
+accepted. In an action group it asks for the option in a modal instead.
+
+```rust
+Action::select("feature_status", [("draft", "Draft"), ("published", "Published")])
+    .label("Feature all…")
+    .action(|context| async move {
+        let status = context.get("value").and_then(|value| value.as_str()).unwrap_or_default().to_owned();
+        context.table().filter(col("status").eq(status)).update(Values::new().set("is_featured", true)).await?;
+        Ok(())
+    })
+```
+
+### Modals and slide-overs
+
+An action with a confirmation or a form opens a modal in the middle of the screen. `slide_over()`
+opens it in a panel at the side instead: the right in a left-to-right language, and the left in
+Arabic. `modal_width` sets either's width, as `sm`, `md`, `lg` (a modal's default), `xl`, `2xl` up
+to `7xl`, or `screen`; a slide-over is `md` unless you set it.
+
+```rust
+Action::make("restock").slide_over().form([..])
+Action::make("quick_add").modal_width("2xl").form([..])
+```
 
 ## Replicating a record
 

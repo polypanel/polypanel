@@ -1,7 +1,7 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
-import { ActionButton, ActionGroup } from '../components/actions';
+import { ActionButton, ActionList } from '../components/actions';
 import { Button, ButtonAnchor, ButtonLink } from '../components/Button';
 import { EditableCell, isEditable } from '../components/EditableCell';
 import { countActive, FilterIndicators, FilterPanel } from '../components/filters';
@@ -296,9 +296,7 @@ export default function ListRecords({ panel, resource, table, records, summaries
             breadcrumbs={[{ label: pluralLabel, url: resource.url }, { label: t('List') }]}
             actions={
                 <>
-                    {table.headerActions.map((action) => (
-                        <ActionButton key={action.name} action={action} url={resource.url} scope="header" bindKeys />
-                    ))}
+                    <ActionList actions={table.headerActions} url={resource.url} scope="header" bindKeys />
                     {table.importer && resource.canCreate && <ImportButton importer={table.importer} url={resource.url} label={pluralLabel} />}
                     {table.exportable && exportButton(t('Export'), records.total)}
                     {resource.canCreate && createButton()}
@@ -308,17 +306,9 @@ export default function ListRecords({ panel, resource, table, records, summaries
             <div className="rounded-xl bg-surface shadow-sm ring-1 ring-gray-950/5">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-4 py-3">
                     <div className="flex items-center gap-3">
-                        {selected.length > 0 &&
-                            table.bulkActions.map((action) => (
-                                <ActionButton
-                                    key={action.name}
-                                    action={action}
-                                    url={resource.url}
-                                    scope="bulk"
-                                    payload={{ _ids: selected }}
-                                    onDone={() => action.deselect && setSelected([])}
-                                />
-                            ))}
+                        {selected.length > 0 && (
+                            <ActionList actions={table.bulkActions} url={resource.url} scope="bulk" payload={{ _ids: selected }} onDone={(action) => action.deselect && setSelected([])} />
+                        )}
                         {table.exportable && selected.length > 0 && exportButton(t('Export selected'), selected.length, selected)}
                         {showingTrashed && selected.length > 0 && (
                             <>
@@ -659,11 +649,13 @@ export default function ListRecords({ panel, resource, table, records, summaries
                                                         {t('Force delete')}
                                                     </button>
                                                 )}
-                                                <ActionGroup
+                                                <ActionList
                                                     actions={runnable(table.actions).filter((action) => !((record._hiddenActions as string[] | undefined) ?? []).includes(action.name))}
                                                     url={resource.url}
+                                                    scope="record"
                                                     payload={{ _record: id }}
                                                     record={record}
+                                                    ungrouped="menu"
                                                 />
                                             </div>
                                         </td>

@@ -454,7 +454,8 @@ async fn record_actions_respect_visibility_and_validate_their_forms(app: Applica
         .equals("table.actions.1.form.fields.1.name", "quantity")
         .equals("table.actions.2.name", "attach_file")
         .equals("table.headerActions.0.name", "quick_add")
-        .equals("table.headerActions.1.color", "danger")
+        .equals("table.headerActions.2.name", "archive_drafts")
+        .equals("table.headerActions.2.color", "danger")
         // "4K Monitor" is a draft; "Gaming Mouse" (third by name) is published, so it can't be published again.
         .missing("records.data.0._hiddenActions")
         .equals("records.data.2._hiddenActions", json!(["publish"]));

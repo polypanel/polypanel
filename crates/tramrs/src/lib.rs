@@ -60,7 +60,7 @@ pub use resource::Resource;
 /// Everything a resource file needs, in one import.
 pub mod prelude {
     pub use crate::TramServiceProvider;
-    pub use crate::actions::{Action, ActionContext};
+    pub use crate::actions::{Action, ActionContext, ActionGroup};
     pub use crate::auth::{HookFuture, Viewer};
     pub use crate::forms::{
         Block, Builder, Checkbox, CheckboxList, ColorPicker, CustomField, DatePicker, DateTimePicker, Field, FieldKind,

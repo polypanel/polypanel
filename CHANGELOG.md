@@ -34,7 +34,9 @@ The first release, 0.1.0. Nothing has been published to crates.io or npm yet.
   grouping, summaries, editable columns, clickable rows, empty states, saved state, reordering,
   CSV export (queued for large tables), and CSV import with column mapping in a queued job.
 - View pages and infolists, and relation managers that attach and detach.
-- Record, bulk, and header actions with confirmation and modal forms, including replicate.
+- Record, bulk, and header actions with confirmation and modal forms, including replicate; action
+  groups behind a menu button, button, link, and icon styles, slide-overs, modal widths, and
+  select actions.
 
 ### Dashboard and notifications
 

@@ -36,6 +36,9 @@ Done:
 
 ## Phase 5: closing the gap with Filament
 
+Done: action presentation (item 24, [#8](https://github.com/tramrs/tramrs/issues/8)): action
+groups, button, link, and icon styles, slide-overs, modal widths, and select actions.
+
 The same items, with acceptance criteria for each, are a GitSynk plan at
 `.onsynk/gitsynk/plans/phase-5.text`, and each is a GitHub issue.
 
@@ -45,7 +48,6 @@ The same items, with acceptance criteria for each, are a GitSynk plan at
 | 21 | Safer saving | Unsaved changes alerts, saving in a database transaction, passwords that can be revealed, and verifying a changed email address | M | [#5](https://github.com/tramrs/tramrs/issues/5) |
 | 22 | Resource structure | Clusters, sub-navigation between a record's pages, nested resources, pages that manage related records, and relation manager groups | L | [#6](https://github.com/tramrs/tramrs/issues/6) |
 | 23 | Associate and dissociate | Associate and dissociate actions for has-many relation managers, one record or in bulk | S | [#7](https://github.com/tramrs/tramrs/issues/7) |
-| 24 | Action presentation | Action groups (a dropdown of row actions), slide-overs, modal widths, link and icon button actions, and select actions | M | [#8](https://github.com/tramrs/tramrs/issues/8) |
 | 25 | More fields | Slider, ToggleButtons, CodeEditor, OneTimeCodeInput, MorphToSelect, and TableSelect | L | [#9](https://github.com/tramrs/tramrs/issues/9) |
 | 26 | Field options | Hints, prefix and suffix icons, read-only fields, autofocus, input masks, autocomplete, and repeaters that clone items, label them, and show as a table | M | [#10](https://github.com/tramrs/tramrs/issues/10) |
 | 27 | More columns | ColorColumn, CheckboxColumn, column groups, tooltips, alignment, and relative times | M | [#11](https://github.com/tramrs/tramrs/issues/11) |

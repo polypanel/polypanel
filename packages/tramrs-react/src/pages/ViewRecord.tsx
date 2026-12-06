@@ -1,7 +1,7 @@
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
 
-import { ActionButton } from '../components/actions';
+import { ActionList } from '../components/actions';
 import { Button, ButtonLink } from '../components/Button';
 import { Entry } from '../components/entries';
 import { Icon } from '../components/Icon';
@@ -41,12 +41,15 @@ export default function ViewRecord({ panel, resource, infolist, record, recordTi
             breadcrumbs={[{ label: t(resource.pluralLabel), url: resource.url }, { label: name }, { label: t('View') }]}
             actions={
                 <>
-                    {actions
+                    <ActionList
                         // A copy needs permission to create.
-                        .filter((action) => !hiddenActions.includes(action.name) && (!action.replicate || resource.canCreate))
-                        .map((action) => (
-                            <ActionButton key={action.name} action={action} url={resource.url} scope="record" payload={{ _record: record[resource.primaryKey] }} record={record} bindKeys />
-                        ))}
+                        actions={actions.filter((action) => !hiddenActions.includes(action.name) && (!action.replicate || resource.canCreate))}
+                        url={resource.url}
+                        scope="record"
+                        payload={{ _record: record[resource.primaryKey] }}
+                        record={record}
+                        bindKeys
+                    />
                     {resource.canRestore && (
                         <Button variant="secondary" icon="arrow-uturn-left" onClick={() => router.post(`${recordUrl}/restore`, {}, { preserveScroll: true })}>
                             {t('Restore')}

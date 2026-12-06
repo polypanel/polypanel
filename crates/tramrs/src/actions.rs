@@ -122,7 +122,110 @@ pub struct Action {
     visible: Option<Visibility>,
     key_bindings: Vec<String>,
     pub(crate) replica: Option<Replica>,
+    style: Option<&'static str>,
+    slide_over: bool,
+    modal_width: Option<&'static str>,
+    select: bool,
+    pub(crate) group: Option<Arc<GroupSpec>>,
 }
+
+/// How an [`ActionGroup`]'s menu button looks; shared by the actions in it.
+#[derive(Debug)]
+pub(crate) struct GroupSpec {
+    pub(crate) id: usize,
+    label: Option<String>,
+    icon: String,
+    color: String,
+    button: bool,
+}
+
+/// Actions behind one menu button, to keep a row or a header short:
+///
+/// ```ignore
+/// Table::make().action_group(
+///     ActionGroup::make([Action::make("publish"), Action::make("archive")])
+///         .label("Status")
+///         .icon("adjustments-horizontal"),
+/// )
+/// ```
+///
+/// A row's group shows as an icon button, with its label as the tooltip; a header's or a bulk
+/// bar's shows as a button with its label. Add a group with
+/// [`Table::action_group`](crate::tables::Table::action_group),
+/// [`Table::bulk_action_group`](crate::tables::Table::bulk_action_group), or
+/// [`Table::header_action_group`](crate::tables::Table::header_action_group).
+#[derive(Clone, Debug)]
+pub struct ActionGroup {
+    actions: Vec<Action>,
+    label: Option<String>,
+    icon: Option<String>,
+    color: String,
+    button: bool,
+}
+
+impl ActionGroup {
+    pub fn make(actions: impl IntoIterator<Item = Action>) -> Self {
+        Self {
+            actions: actions.into_iter().collect(),
+            label: None,
+            icon: None,
+            color: "gray".to_owned(),
+            button: false,
+        }
+    }
+
+    /// The menu button's label: its text in a header or bulk bar, its tooltip in a row. Defaults
+    /// to "More actions".
+    #[must_use]
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    /// The menu button's Heroicons name. Defaults to `ellipsis-vertical`.
+    #[must_use]
+    pub fn icon(mut self, icon: impl Into<String>) -> Self {
+        self.icon = Some(icon.into());
+        self
+    }
+
+    /// The menu button's color. Defaults to `gray`.
+    #[must_use]
+    pub fn color(mut self, color: impl Into<String>) -> Self {
+        self.color = color.into();
+        self
+    }
+
+    /// Show a row's menu button with its label, like a header's, instead of an icon alone.
+    #[must_use]
+    pub fn button(mut self) -> Self {
+        self.button = true;
+        self
+    }
+
+    /// The group's actions, each knowing its group; `id` tells groups in one list apart.
+    pub(crate) fn into_actions(self, id: usize) -> Vec<Action> {
+        let spec = Arc::new(GroupSpec {
+            id,
+            label: self.label,
+            icon: self.icon.unwrap_or_else(|| "ellipsis-vertical".to_owned()),
+            color: self.color,
+            button: self.button,
+        });
+        self.actions
+            .into_iter()
+            .map(|mut action| {
+                action.group = Some(spec.clone());
+                action
+            })
+            .collect()
+    }
+}
+
+/// The widths [`Action::modal_width`] takes.
+const MODAL_WIDTHS: &[&str] = &[
+    "sm", "md", "lg", "xl", "2xl", "3xl", "4xl", "5xl", "6xl", "7xl", "screen",
+];
 
 impl fmt::Debug for Action {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -152,7 +255,31 @@ impl Action {
             visible: None,
             key_bindings: Vec::new(),
             replica: None,
+            style: None,
+            slide_over: false,
+            modal_width: None,
+            select: false,
+            group: None,
         }
+    }
+
+    /// A header action shown as a select: choosing an option runs the action, whose closure reads
+    /// the option's value with `context.get("value")`. Only the given values are accepted.
+    ///
+    /// ```ignore
+    /// Action::select("status_view", [("all", "All statuses"), ("draft", "Drafts")])
+    ///     .action(|context| async move { /* context.get("value") */ Ok(()) })
+    /// ```
+    pub fn select<V, L>(name: impl Into<String>, options: impl IntoIterator<Item = (V, L)>) -> Self
+    where
+        V: Into<String>,
+        L: Into<String>,
+    {
+        let mut action = Self::make(name);
+        action.select = true;
+        let select = crate::forms::Select::make("value").required().options(options);
+        action.form = vec![select];
+        action
     }
 
     /// A record action that copies the record into a new one and opens the copy's edit form.
@@ -308,6 +435,52 @@ impl Action {
         self
     }
 
+    /// Show the action as a solid button. Header and view page actions are buttons already; a
+    /// record action with a style shows in its row instead of the row's "more" menu.
+    #[must_use]
+    pub fn button(mut self) -> Self {
+        self.style = Some("button");
+        self
+    }
+
+    /// Show the action as a link: a colored label with its icon.
+    #[must_use]
+    pub fn link(mut self) -> Self {
+        self.style = Some("link");
+        self
+    }
+
+    /// Show the action as its icon alone, with the label as the tooltip and for screen readers.
+    #[must_use]
+    pub fn icon_button(mut self) -> Self {
+        self.style = Some("icon");
+        self
+    }
+
+    /// Open the action's confirmation or form in a panel that slides in from the side, instead of a
+    /// modal in the middle of the screen.
+    #[must_use]
+    pub fn slide_over(mut self) -> Self {
+        self.slide_over = true;
+        self
+    }
+
+    /// The modal's or slide-over's width: `sm`, `md`, `lg` (the default), `xl`, `2xl` up to `7xl`,
+    /// or `screen`.
+    ///
+    /// # Panics
+    ///
+    /// When `width` is none of those.
+    #[must_use]
+    pub fn modal_width(mut self, width: &str) -> Self {
+        let width = MODAL_WIDTHS
+            .iter()
+            .find(|known| **known == width)
+            .unwrap_or_else(|| panic!("modal width {width:?} is not one of {MODAL_WIDTHS:?}"));
+        self.modal_width = Some(width);
+        self
+    }
+
     /// What the action does.
     #[must_use]
     pub fn action<F, Fut>(mut self, handler: F) -> Self
@@ -341,6 +514,15 @@ impl Action {
 
     pub(crate) async fn to_json(&self) -> laravel::Result<Value> {
         let label = self.label.clone().unwrap_or_else(|| crate::headline(&self.name));
+        let mut form = if self.form.is_empty() {
+            Value::Null
+        } else {
+            self.form_schema().to_json_preloaded().await?
+        };
+        if self.select {
+            // In a menu, a select action asks for its option in a modal, under its own label.
+            form["fields"][0]["label"] = json!(label);
+        }
         Ok(json!({
             "name": self.name,
             "label": label,
@@ -353,7 +535,18 @@ impl Action {
             "deselect": self.deselect,
             "keyBindings": self.key_bindings,
             "replicate": self.replica.is_some(),
-            "form": if self.form.is_empty() { Value::Null } else { self.form_schema().to_json_preloaded().await? },
+            "style": self.style,
+            "slideOver": self.slide_over,
+            "modalWidth": self.modal_width,
+            "select": self.select,
+            "group": self.group.as_ref().map(|group| json!({
+                "id": group.id,
+                "label": group.label.clone().unwrap_or_else(|| "More actions".to_owned()),
+                "icon": group.icon,
+                "color": group.color,
+                "button": group.button,
+            })),
+            "form": form,
         }))
     }
 

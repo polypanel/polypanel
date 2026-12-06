@@ -1,11 +1,11 @@
 import { router, useForm } from '@inertiajs/react';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-import type { ActionSchema, Color, RecordData } from '../types';
+import type { ActionGroupSchema, ActionSchema, Color, ModalWidth, RecordData } from '../types';
 import { Button } from './Button';
 import { emptyValue, FieldInput } from './fields';
-import { useT } from './i18n';
+import { useLanguage, useT } from './i18n';
 import { Icon } from './Icon';
 import { ariaKeys, formatBinding, useKeys } from './keys';
 import { FormContext } from './endpoint';
@@ -50,7 +50,8 @@ type Props = {
     scope: 'record' | 'bulk' | 'header';
     /** `_record` or `_ids`, sent along with the form values. */
     payload?: Record<string, unknown>;
-    style?: 'button' | 'link';
+    /** How the action shows unless it has a style of its own. */
+    style?: 'button' | 'link' | 'icon';
     onDone?: () => void;
     /** Run the action with its keyboard shortcuts: for header actions and the view page's actions. */
     bindKeys?: boolean;
@@ -63,21 +64,35 @@ function endpointFor(url: string, scope: Props['scope'], action: ActionSchema): 
 }
 
 function needsModal(action: ActionSchema): boolean {
-    return action.requiresConfirmation || action.form !== null;
+    return !action.select && (action.requiresConfirmation || action.form !== null);
 }
+
+const widths: Record<ModalWidth, string> = {
+    sm: 'max-w-sm',
+    md: 'max-w-md',
+    lg: 'max-w-lg',
+    xl: 'max-w-xl',
+    '2xl': 'max-w-2xl',
+    '3xl': 'max-w-3xl',
+    '4xl': 'max-w-4xl',
+    '5xl': 'max-w-5xl',
+    '6xl': 'max-w-6xl',
+    '7xl': 'max-w-7xl',
+    screen: 'max-w-full',
+};
 
 function colorOf(action: ActionSchema): Color {
     return isColor(action.color) ? action.color : 'primary';
 }
 
-/** A custom action's button, which runs it straight away or after a confirmation or form modal. */
 /** A tooltip and `aria-keyshortcuts` for an action's shortcuts. */
 function shortcutProps(bindings: string[] | undefined, t: ReturnType<typeof useT>) {
     if (!bindings?.length) return {};
     return { title: t('Keyboard shortcut: :keys', { keys: bindings.map(formatBinding).join(', ') }), 'aria-keyshortcuts': ariaKeys(bindings) };
 }
 
-export function ActionButton({ action, url, scope, payload = {}, style = 'button', onDone, bindKeys = false, record }: Props) {
+/** A custom action's button, which runs it straight away or after a confirmation or form modal. */
+export function ActionButton({ action, url, scope, payload = {}, style, onDone, bindKeys = false, record }: Props) {
     const t = useT();
     const [open, setOpen] = useState(false);
     const [processing, setProcessing] = useState(false);
@@ -85,28 +100,59 @@ export function ActionButton({ action, url, scope, payload = {}, style = 'button
     const endpoint = endpointFor(url, scope, action);
     useKeys(bindKeys ? action.keyBindings : undefined, () => !open && !processing && run());
     const shortcut = bindKeys ? shortcutProps(action.keyBindings, t) : {};
+    const look = action.style ?? style ?? 'button';
 
-    function run() {
-        if (needsModal(action)) {
-            setOpen(true);
-            return;
-        }
+    function post(data: Record<string, unknown>) {
         setProcessing(true);
-        router.post(endpoint, payload as never, {
+        router.post(endpoint, { ...payload, ...data } as never, {
             preserveScroll: true,
             onSuccess: () => onDone?.(),
             onFinish: () => setProcessing(false),
         });
     }
 
-    const icon = action.icon && <Icon name={action.icon} className={style === 'link' ? 'size-4' : '-ms-0.5 size-4'} />;
+    function run() {
+        if (needsModal(action)) {
+            setOpen(true);
+            return;
+        }
+        post({});
+    }
+
+    if (action.select) {
+        const options = action.form?.fields[0]?.options ?? [];
+        return (
+            <select
+                aria-label={t(action.label)}
+                disabled={processing}
+                value=""
+                onChange={(event) => event.target.value && post({ value: event.target.value })}
+                className="rounded-lg border-0 bg-surface py-2 ps-3 pe-8 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-gray-300 ring-inset focus:ring-2 focus:ring-(--tram-primary-600)"
+            >
+                <option value="">{t(action.label)}</option>
+                {options.map((option) => (
+                    <option key={String(option.value)} value={String(option.value)}>
+                        {t(option.label)}
+                    </option>
+                ))}
+            </select>
+        );
+    }
+
+    const icon = action.icon && <Icon name={action.icon} className={look === 'link' ? 'size-4' : look === 'icon' ? 'size-5' : '-ms-0.5 size-4'} />;
 
     return (
         <>
-            {style === 'link' ? (
+            {look === 'link' ? (
                 <button type="button" disabled={processing} onClick={run} {...shortcut} className={`inline-flex items-center gap-1 font-medium disabled:opacity-60 ${link[color]}`}>
                     {icon}
                     {t(action.label)}
+                </button>
+            ) : look === 'icon' ? (
+                <button type="button" disabled={processing} onClick={run} title={t(action.label)} {...shortcut} className={`rounded-lg p-1 hover:bg-gray-100 disabled:opacity-60 ${link[color]}`}>
+                    {/* Without an icon, the label is all there is to show. */}
+                    {icon ?? <span className="text-sm font-medium">{t(action.label)}</span>}
+                    {icon && <span className="sr-only">{t(action.label)}</span>}
                 </button>
             ) : (
                 <button
@@ -122,33 +168,53 @@ export function ActionButton({ action, url, scope, payload = {}, style = 'button
             )}
             {open &&
                 createPortal(
-                <ActionModal
-                    action={action}
-                    color={color}
-                    endpoint={endpoint}
-                    payload={payload}
-                    record={record}
-                    onClose={() => setOpen(false)}
-                    onDone={() => {
-                        setOpen(false);
-                        onDone?.();
-                    }}
-                />,
-                document.body,
-            )}
+                    <ActionModal
+                        action={action}
+                        color={color}
+                        endpoint={endpoint}
+                        payload={payload}
+                        record={record}
+                        onClose={() => setOpen(false)}
+                        onDone={() => {
+                            setOpen(false);
+                            onDone?.();
+                        }}
+                    />,
+                    document.body,
+                )}
         </>
     );
 }
 
-/** Record actions behind a "more" menu, to keep table rows narrow. */
-export function ActionGroup({ actions, url, payload, record }: { actions: ActionSchema[]; url: string; payload: Record<string, unknown>; record?: RecordData }) {
+type MenuProps = {
+    actions: ActionSchema[];
+    url: string;
+    scope: Props['scope'];
+    payload: Record<string, unknown>;
+    record?: RecordData;
+    /** After an action ran, with the action. */
+    onDone?: (action: ActionSchema) => void;
+    /** The menu button; without one, a row's "more actions" button. */
+    group?: ActionGroupSchema | null;
+    /** Show the button with its label, as in a header or a bulk bar. */
+    labelled?: boolean;
+};
+
+/** Actions behind a menu button: an action group, or a row's "more" menu. */
+export function ActionMenu({ actions, url, scope, payload, record, onDone, group, labelled = false }: MenuProps) {
     const t = useT();
-    const [menu, setMenu] = useState<{ top: number; right: number } | null>(null);
+    const { direction } = useLanguage();
+    const [menu, setMenu] = useState<{ top: number; start: number } | null>(null);
     const [active, setActive] = useState<ActionSchema | null>(null);
     const button = useRef<HTMLButtonElement>(null);
+    const items = useRef<HTMLDivElement>(null);
+    const label = t(group?.label ?? 'More actions');
+    const color: Color = group && isColor(group.color) ? group.color : 'gray';
+    const showLabel = labelled || group?.button;
 
     useEffect(() => {
         if (!menu) return;
+        items.current?.querySelector<HTMLButtonElement>('[role=menuitem]')?.focus();
         const close = () => setMenu(null);
         window.addEventListener('scroll', close);
         window.addEventListener('resize', close);
@@ -160,35 +226,86 @@ export function ActionGroup({ actions, url, payload, record }: { actions: Action
 
     function open() {
         const rect = button.current?.getBoundingClientRect();
-        if (rect) setMenu({ top: rect.bottom + 4, right: window.innerWidth - rect.right });
+        // The menu lines up with the button's end edge: the right in English, the left in Arabic.
+        if (rect) setMenu({ top: rect.bottom + 4, start: direction === 'rtl' ? rect.left : window.innerWidth - rect.right });
+    }
+
+    function close() {
+        setMenu(null);
+        button.current?.focus();
     }
 
     function choose(action: ActionSchema) {
         setMenu(null);
-        if (needsModal(action)) setActive(action);
-        else router.post(endpointFor(url, 'record', action), payload as never, { preserveScroll: true });
+        // A select action in a menu asks for its option in a modal.
+        if (needsModal(action) || action.select) setActive(action);
+        else router.post(endpointFor(url, scope, action), payload as never, { preserveScroll: true, onSuccess: () => onDone?.(action) });
+    }
+
+    function keys(event: KeyboardEvent<HTMLDivElement>) {
+        const buttons = [...(items.current?.querySelectorAll<HTMLButtonElement>('[role=menuitem]') ?? [])];
+        const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+        if (event.key === 'Escape') close();
+        else if (event.key === 'ArrowDown') buttons[(index + 1) % buttons.length]?.focus();
+        else if (event.key === 'ArrowUp') buttons[(index - 1 + buttons.length) % buttons.length]?.focus();
+        else if (event.key === 'Home') buttons[0]?.focus();
+        else if (event.key === 'End') buttons[buttons.length - 1]?.focus();
+        else if (event.key === 'Tab') setMenu(null);
+        else return;
+        event.preventDefault();
     }
 
     if (actions.length === 0) return null;
 
     return (
         <>
-            <button ref={button} type="button" onClick={() => (menu ? setMenu(null) : open())} aria-haspopup="menu" aria-expanded={menu !== null} className="rounded-lg p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600">
-                <span className="sr-only">{t('More actions')}</span>
-                <Icon name="ellipsis-vertical" className="size-5" />
-            </button>
+            {showLabel ? (
+                <button
+                    ref={button}
+                    type="button"
+                    onClick={() => (menu ? setMenu(null) : open())}
+                    aria-haspopup="menu"
+                    aria-expanded={menu !== null}
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold shadow-sm ${solid[color]}`}
+                >
+                    <Icon name={group?.icon ?? 'ellipsis-vertical'} className="-ms-0.5 size-4" />
+                    {label}
+                    <Icon name="chevron-down" className="-me-1 size-4 opacity-70" />
+                </button>
+            ) : (
+                <button
+                    ref={button}
+                    type="button"
+                    title={group ? label : undefined}
+                    onClick={() => (menu ? setMenu(null) : open())}
+                    aria-haspopup="menu"
+                    aria-expanded={menu !== null}
+                    className={`rounded-lg p-1 hover:bg-gray-100 ${group ? link[color] : 'text-gray-400 hover:text-gray-600'}`}
+                >
+                    <span className="sr-only">{label}</span>
+                    <Icon name={group?.icon ?? 'ellipsis-vertical'} className="size-5" />
+                </button>
+            )}
             {menu &&
                 createPortal(
                     <>
                         <div className="fixed inset-0 z-40" onClick={() => setMenu(null)} />
-                        <div role="menu" className="fixed z-50 min-w-44 rounded-lg bg-surface p-1 text-start shadow-lg ring-1 ring-gray-950/10" style={{ top: menu.top, right: menu.right }}>
+                        <div
+                            ref={items}
+                            role="menu"
+                            aria-label={label}
+                            dir={direction}
+                            onKeyDown={keys}
+                            className="fixed z-50 min-w-44 rounded-lg bg-surface p-1 text-start shadow-lg ring-1 ring-gray-950/10"
+                            style={{ top: menu.top, [direction === 'rtl' ? 'left' : 'right']: menu.start }}
+                        >
                             {actions.map((action) => (
                                 <button
                                     key={action.name}
                                     type="button"
                                     role="menuitem"
                                     onClick={() => choose(action)}
-                                    className={`flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm font-medium hover:bg-gray-50 ${link[colorOf(action)]}`}
+                                    className={`flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm font-medium hover:bg-gray-50 focus:bg-gray-50 focus:outline-none ${link[colorOf(action)]}`}
                                 >
                                     {action.icon && <Icon name={action.icon} className="size-4" />}
                                     {t(action.label)}
@@ -200,9 +317,72 @@ export function ActionGroup({ actions, url, payload, record }: { actions: Action
                 )}
             {active &&
                 createPortal(
-                    <ActionModal action={active} color={colorOf(active)} endpoint={endpointFor(url, 'record', active)} payload={payload} record={record} onClose={() => setActive(null)} onDone={() => setActive(null)} />,
+                    <ActionModal
+                        action={active}
+                        color={colorOf(active)}
+                        endpoint={endpointFor(url, scope, active)}
+                        payload={payload}
+                        record={record}
+                        onClose={() => setActive(null)}
+                        onDone={() => {
+                            setActive(null);
+                            onDone?.(active);
+                        }}
+                    />,
                     document.body,
                 )}
+        </>
+    );
+}
+
+/** Record actions behind a row's "more" menu, kept for code that used it by this name. */
+export function ActionGroup({ actions, url, payload, record }: { actions: ActionSchema[]; url: string; payload: Record<string, unknown>; record?: RecordData }) {
+    return <ActionMenu actions={actions} url={url} scope="record" payload={payload} record={record} />;
+}
+
+type ListProps = Omit<Props, 'action' | 'style' | 'onDone'> & {
+    actions: ActionSchema[];
+    /** After an action ran, with the action. */
+    onDone?: (action: ActionSchema) => void;
+    /** Where ungrouped actions without a style go: shown as buttons, or a row's "more" menu. */
+    ungrouped?: 'buttons' | 'menu';
+};
+
+/**
+ * A list of actions as they're laid out: each group behind its menu button, and the rest as buttons
+ * or, in a table row, behind the row's "more" menu unless they have a style of their own.
+ */
+export function ActionList({ actions, url, scope, payload = {}, onDone, bindKeys, record, ungrouped = 'buttons' }: ListProps) {
+    const loose = actions.filter((action) => !action.group);
+    const inline = ungrouped === 'menu' ? loose.filter((action) => action.style) : loose;
+    const menu = ungrouped === 'menu' ? loose.filter((action) => !action.style) : [];
+    const groups = new Map<number, { group: ActionGroupSchema; actions: ActionSchema[] }>();
+    for (const action of actions) {
+        if (!action.group) continue;
+        const entry = groups.get(action.group.id) ?? { group: action.group, actions: [] };
+        entry.actions.push(action);
+        groups.set(action.group.id, entry);
+    }
+    const row = ungrouped === 'menu';
+    return (
+        <>
+            {inline.map((action) => (
+                <ActionButton
+                    key={action.name}
+                    action={action}
+                    url={url}
+                    scope={scope}
+                    payload={payload}
+                    onDone={() => onDone?.(action)}
+                    bindKeys={bindKeys}
+                    record={record}
+                    style={row ? 'link' : 'button'}
+                />
+            ))}
+            {[...groups.values()].map(({ group, actions }) => (
+                <ActionMenu key={group.id} actions={actions} url={url} scope={scope} payload={payload} record={record} onDone={onDone} group={group} labelled={!row} />
+            ))}
+            {menu.length > 0 && <ActionMenu actions={menu} url={url} scope={scope} payload={payload} record={record} onDone={onDone} />}
         </>
     );
 }
@@ -265,10 +445,24 @@ function ActionModal({ action, color, endpoint, payload, record, onClose, onDone
         form.post(endpoint, { preserveScroll: true, onSuccess: onDone });
     }
 
+    const width = widths[action.modalWidth ?? (action.slideOver ? 'md' : 'lg')];
+
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="tram-action-heading">
+        <div
+            className={`fixed inset-0 z-50 flex ${action.slideOver ? 'justify-end' : 'items-center justify-center p-4'}`}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="tram-action-heading"
+        >
             <div className="absolute inset-0 bg-black/50" onClick={onClose} />
-            <form onSubmit={submit} className="relative w-full max-w-lg rounded-2xl bg-surface p-6 shadow-xl">
+            <form
+                onSubmit={submit}
+                className={
+                    action.slideOver
+                        ? `relative flex h-full w-full ${width} flex-col overflow-y-auto bg-surface p-6 shadow-xl`
+                        : `relative w-full ${width} rounded-2xl bg-surface p-6 shadow-xl`
+                }
+            >
                 <div className={fields.length ? '' : 'text-center'}>
                     {!fields.length && (
                         <div className={`mx-auto grid size-12 place-items-center rounded-full ${ring[color]}`}>
@@ -310,7 +504,7 @@ function ActionModal({ action, color, endpoint, payload, record, onClose, onDone
                         </FormContext.Provider>
                     </div>
                 )}
-                <div className="mt-6 grid grid-cols-2 gap-3">
+                <div className={`grid grid-cols-2 gap-3 ${action.slideOver ? 'mt-auto pt-6' : 'mt-6'}`}>
                     <Button variant="secondary" onClick={onClose}>
                         {t('Cancel')}
                     </Button>

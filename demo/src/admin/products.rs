@@ -363,9 +363,11 @@ impl Resource for ProductResource {
             .persist_state()
             .default_sort("name", false)
             .actions([
+                // An icon in the row, with its label as the tooltip, rather than in the row's menu.
                 Action::make("publish")
                     .icon("check-circle")
                     .color("success")
+                    .icon_button()
                     .requires_confirmation()
                     .modal_description("The product will show in the storefront right away.")
                     .visible(|record| record.get("status").and_then(|status| status.as_str()) != Some("published"))
@@ -398,6 +400,8 @@ impl Resource for ProductResource {
                 Action::make("restock")
                     .icon("archive-box")
                     .color("gray")
+                    // Its form opens in a panel at the side of the screen.
+                    .slide_over()
                     .modal_submit_label("Restock")
                     .form([
                         // A live field in an action's form: picking a box size fills the quantity.
@@ -477,88 +481,125 @@ impl Resource for ProductResource {
                         replica.insert("is_featured".into(), false.into());
                     }),
             ])
-            .bulk_actions([
-                Action::make("feature")
-                    .label("Mark as featured")
-                    .icon("check-circle")
-                    .success_notification("Products featured.")
-                    .action(|context| async move {
-                        context.query().update(Values::new().set("is_featured", true)).await?;
-                        Ok(())
-                    }),
-                Action::make("change_status")
-                    .icon("pencil-square")
-                    .color("gray")
-                    .form([Select::make("status").options(STATUSES).required()])
-                    .action(|context| async move {
-                        let status = context
-                            .get("status")
-                            .and_then(|status| status.as_str())
-                            .unwrap_or("draft")
-                            .to_owned();
-                        context.query().update(Values::new().set("status", status)).await?;
-                        Ok(())
-                    }),
-            ])
-            .header_actions([
-                Action::make("quick_add")
-                    .label("Quick add")
-                    .icon("plus")
-                    .color("gray")
-                    .key_bindings(["mod+shift+a"])
-                    .modal_description("Add a draft product in two steps.")
-                    .modal_submit_label("Add product")
-                    .form([Wizard::make().steps([
-                        Step::make("Product").schema([
-                            TextInput::make("name").required().max_length(255),
-                            TextInput::make("sku").label("SKU").required().max_length(64).unique(),
-                        ]),
-                        Step::make("Stock").columns(2).schema([
-                            TextInput::make("price").numeric().required().min_value(0.0).prefix("$"),
-                            TextInput::make("stock").numeric().required().min_value(0.0).default(0),
-                        ]),
-                    ])])
-                    .success_notification("Product added.")
-                    .action(|context| async move {
-                        let now = laravel::now();
-                        let price = context.get("price").and_then(decimal).unwrap_or(0.0);
-                        let stock = context.get("stock").and_then(number).unwrap_or(0);
-                        context
-                            .table()
-                            .insert(
-                                Values::new()
-                                    .set(
-                                        "name",
-                                        context.get("name").and_then(|name| name.as_str()).unwrap_or_default(),
-                                    )
-                                    .set(
-                                        "sku",
-                                        context.get("sku").and_then(|sku| sku.as_str()).unwrap_or_default(),
-                                    )
-                                    .set("price", price)
-                                    .set("stock", stock)
-                                    .set("status", "draft")
-                                    .set("created_at", &now)
-                                    .set("updated_at", &now),
-                            )
-                            .await?;
-                        Ok(())
-                    }),
-                Action::make("archive_drafts")
-                    .icon("archive-box")
-                    .color("danger")
-                    .requires_confirmation()
-                    .modal_description("Every draft product will be archived.")
-                    .success_notification("Drafts archived.")
-                    .action(|context| async move {
-                        context
-                            .table()
-                            .filter(col("status").eq("draft"))
-                            .update(Values::new().set("status", "archived"))
-                            .await?;
-                        Ok(())
-                    }),
-            ])
+            // Two bulk actions behind one "Featured" menu on the bulk bar.
+            .bulk_action_group(
+                ActionGroup::make([
+                    Action::make("feature")
+                        .label("Mark as featured")
+                        .icon("check-circle")
+                        .success_notification("Products featured.")
+                        .action(|context| async move {
+                            context.query().update(Values::new().set("is_featured", true)).await?;
+                            Ok(())
+                        }),
+                    Action::make("unfeature")
+                        .label("Remove from featured")
+                        .icon("x-circle")
+                        .color("danger")
+                        .success_notification("Products removed from featured.")
+                        .action(|context| async move {
+                            context.query().update(Values::new().set("is_featured", false)).await?;
+                            Ok(())
+                        }),
+                ])
+                .label("Featured")
+                .icon("check-circle"),
+            )
+            .bulk_actions([Action::make("change_status")
+                .icon("pencil-square")
+                .color("gray")
+                .form([Select::make("status").options(STATUSES).required()])
+                .action(|context| async move {
+                    let status = context
+                        .get("status")
+                        .and_then(|status| status.as_str())
+                        .unwrap_or("draft")
+                        .to_owned();
+                    context.query().update(Values::new().set("status", status)).await?;
+                    Ok(())
+                })])
+            .header_actions([Action::make("quick_add")
+                .label("Quick add")
+                .icon("plus")
+                .color("gray")
+                .key_bindings(["mod+shift+a"])
+                .modal_width("2xl")
+                .modal_description("Add a draft product in two steps.")
+                .modal_submit_label("Add product")
+                .form([Wizard::make().steps([
+                    Step::make("Product").schema([
+                        TextInput::make("name").required().max_length(255),
+                        TextInput::make("sku").label("SKU").required().max_length(64).unique(),
+                    ]),
+                    Step::make("Stock").columns(2).schema([
+                        TextInput::make("price").numeric().required().min_value(0.0).prefix("$"),
+                        TextInput::make("stock").numeric().required().min_value(0.0).default(0),
+                    ]),
+                ])])
+                .success_notification("Product added.")
+                .action(|context| async move {
+                    let now = laravel::now();
+                    let price = context.get("price").and_then(decimal).unwrap_or(0.0);
+                    let stock = context.get("stock").and_then(number).unwrap_or(0);
+                    context
+                        .table()
+                        .insert(
+                            Values::new()
+                                .set(
+                                    "name",
+                                    context.get("name").and_then(|name| name.as_str()).unwrap_or_default(),
+                                )
+                                .set(
+                                    "sku",
+                                    context.get("sku").and_then(|sku| sku.as_str()).unwrap_or_default(),
+                                )
+                                .set("price", price)
+                                .set("stock", stock)
+                                .set("status", "draft")
+                                .set("created_at", &now)
+                                .set("updated_at", &now),
+                        )
+                        .await?;
+                    Ok(())
+                })])
+            // Rarely used tools, behind one menu in the header.
+            .header_action_group(
+                ActionGroup::make([
+                    // A select in the header: choosing a status features every product in it.
+                    Action::select("feature_status", STATUSES)
+                        .label("Feature all…")
+                        .success_notification("Products featured.")
+                        .action(|context| async move {
+                            let status = context
+                                .get("value")
+                                .and_then(|value| value.as_str())
+                                .unwrap_or_default()
+                                .to_owned();
+                            context
+                                .table()
+                                .filter(col("status").eq(status))
+                                .update(Values::new().set("is_featured", true))
+                                .await?;
+                            Ok(())
+                        }),
+                    Action::make("archive_drafts")
+                        .icon("archive-box")
+                        .color("danger")
+                        .requires_confirmation()
+                        .modal_description("Every draft product will be archived.")
+                        .success_notification("Drafts archived.")
+                        .action(|context| async move {
+                            context
+                                .table()
+                                .filter(col("status").eq("draft"))
+                                .update(Values::new().set("status", "archived"))
+                                .await?;
+                            Ok(())
+                        }),
+                ])
+                .label("Tools")
+                .icon("cog-6-tooth"),
+            )
     }
 }
 

@@ -89,17 +89,17 @@
 - **Scope**: actions
 - **Pillar**: Architecture & Code Quality
 - **Target**: crates/tramrs/src/actions.rs, packages/tramrs-react/src/components/
-- **Description**: Every row action renders inline, so tables with many actions overflow. Actions can't open in a slide-over, set a modal width, or render as links or icon buttons, and there is no SelectAction.
+- **Description**: Custom row actions all share one "more" menu, and header and bulk actions are all buttons, so long lists can't be grouped. Actions can't open in a slide-over, set a modal width, or render as links or icon buttons, and there is no SelectAction.
 - **Proposed Solution**: Add `ActionGroup` (a dropdown with an icon and a label), `.slide_over()`, `.modal_width(..)`, `.link()` / `.icon_button()`, and `SelectAction` for header actions.
 - **Acceptance Criteria**:
-  - [ ] Grouped row actions open from a dropdown with keyboard support
-  - [ ] Slide-overs open from the end side (left in RTL)
-  - [ ] Link and icon button styles render
-  - [ ] HTTP tests in `demo/tests/` cover the new behavior
-  - [ ] Browser check passes in English and in right-to-left Arabic, with no console errors
-  - [ ] The demo uses the feature
-  - [ ] Docs updated, plus Arabic strings in `crates/tramrs/src/i18n.rs` (French and Spanish too)
-  - [ ] CI passes: fmt, clippy, tests, types:check, build
+  - [x] Grouped row actions open from a dropdown with keyboard support
+  - [x] Slide-overs open from the end side (left in RTL)
+  - [x] Link and icon button styles render
+  - [x] HTTP tests in `demo/tests/` cover the new behavior
+  - [x] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [x] The demo uses the feature
+  - [x] Docs updated, plus Arabic strings in `crates/tramrs/src/i18n.rs` (French and Spanish too)
+  - [x] CI passes: fmt, clippy, tests, types:check, build
 
 ---
 

@@ -151,6 +151,10 @@ pub const TRANSLATIONS: &[(&str, &str)] = &[
     ("Image", "الصورة"),
     ("Caption", "التعليق"),
     ("Mark as featured", "تمييز"),
+    ("Remove from featured", "إلغاء التمييز"),
+    ("Products removed from featured.", "تم إلغاء تمييز المنتجات."),
+    ("Tools", "أدوات"),
+    ("Feature all…", "تمييز الكل…"),
     ("Change Status", "تغيير الحالة"),
     ("Archive Drafts", "أرشفة المسودات"),
     (

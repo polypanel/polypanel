@@ -160,7 +160,20 @@ export type ActionSchema = {
     keyBindings?: string[];
     /** Whether the action copies the record, so its form starts with the record's values. */
     replicate?: boolean;
+    /** How the action shows; a record action with a style shows in its row instead of the "more" menu. */
+    style?: 'button' | 'link' | 'icon' | null;
+    /** Open the confirmation or form in a panel that slides in from the side. */
+    slideOver?: boolean;
+    modalWidth?: ModalWidth | null;
+    /** Shown as a select: choosing an option runs the action with `value`. */
+    select?: boolean;
+    /** The menu button the action is behind, shared by the actions of one group. */
+    group?: ActionGroupSchema | null;
 };
+
+export type ModalWidth = 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '5xl' | '6xl' | '7xl' | 'screen';
+
+export type ActionGroupSchema = { id: number; label: string; icon: string; color: string; button: boolean };
 
 /** A column an import fills, matched to one of the uploaded file's columns. */
 export type ImporterColumn = { name: string; label: string; required: boolean; guesses: string[] };

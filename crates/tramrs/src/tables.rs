@@ -7,7 +7,7 @@ use laravel::validation::Rule;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
-use crate::actions::{self, Action, ActionScope};
+use crate::actions::{self, Action, ActionGroup, ActionScope};
 use crate::forms::{DatePicker, Field, Form, SelectOption, options};
 use crate::relationships::OptionsSource;
 
@@ -1048,21 +1048,58 @@ impl Table {
     /// Actions on each row, also shown on the view page.
     #[must_use]
     pub fn actions(mut self, actions: impl IntoIterator<Item = Action>) -> Self {
-        self.actions = actions.into_iter().collect();
+        // Groups added before stay, after these.
+        let groups = std::mem::take(&mut self.actions)
+            .into_iter()
+            .filter(|action| action.group.is_some());
+        self.actions = actions.into_iter().chain(groups).collect();
+        self
+    }
+
+    /// Record actions behind one menu button in each row. Add as many groups as you like; each
+    /// gets its own button, after the row's other actions.
+    #[must_use]
+    pub fn action_group(mut self, group: ActionGroup) -> Self {
+        let id = next_group(&self.actions);
+        self.actions.extend(group.into_actions(id));
+        self
+    }
+
+    /// Bulk actions behind one menu button on the bulk bar.
+    #[must_use]
+    pub fn bulk_action_group(mut self, group: ActionGroup) -> Self {
+        let id = next_group(&self.bulk_actions);
+        self.bulk_actions.extend(group.into_actions(id));
+        self
+    }
+
+    /// Header actions behind one menu button in the list page's header.
+    #[must_use]
+    pub fn header_action_group(mut self, group: ActionGroup) -> Self {
+        let id = next_group(&self.header_actions);
+        self.header_actions.extend(group.into_actions(id));
         self
     }
 
     /// Actions on the selected rows, next to "Delete selected".
     #[must_use]
     pub fn bulk_actions(mut self, actions: impl IntoIterator<Item = Action>) -> Self {
-        self.bulk_actions = actions.into_iter().collect();
+        // Groups added before stay, after these.
+        let groups = std::mem::take(&mut self.bulk_actions)
+            .into_iter()
+            .filter(|action| action.group.is_some());
+        self.bulk_actions = actions.into_iter().chain(groups).collect();
         self
     }
 
     /// Actions in the list page's header, next to "New".
     #[must_use]
     pub fn header_actions(mut self, actions: impl IntoIterator<Item = Action>) -> Self {
-        self.header_actions = actions.into_iter().collect();
+        // Groups added before stay, after these.
+        let groups = std::mem::take(&mut self.header_actions)
+            .into_iter()
+            .filter(|action| action.group.is_some());
+        self.header_actions = actions.into_iter().chain(groups).collect();
         self
     }
 
@@ -1146,6 +1183,15 @@ impl Table {
     }
 }
 
+/// The id for a new group of `actions`, after the groups already in it.
+fn next_group(actions: &[Action]) -> usize {
+    actions
+        .iter()
+        .filter_map(|action| action.group.as_ref().map(|group| group.id + 1))
+        .max()
+        .unwrap_or(0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1158,6 +1204,30 @@ mod tests {
         assert!(table.action(ActionScope::Header, "archive").is_some());
         assert!(table.action(ActionScope::Header, "import").is_some());
         assert!(table.action(ActionScope::Record, "import").is_none());
+    }
+
+    #[test]
+    fn action_groups_get_their_own_ids_and_survive_later_actions() {
+        let table = Table::make()
+            .action_group(ActionGroup::make([Action::make("a"), Action::make("b")]))
+            .action_group(ActionGroup::make([Action::make("c")]).label("More"))
+            .actions([Action::make("d")]);
+        let names: Vec<&str> = table.actions.iter().map(Action::name).collect();
+        assert_eq!(names, ["d", "a", "b", "c"]);
+        let ids: Vec<Option<usize>> = table
+            .actions
+            .iter()
+            .map(|action| action.group.as_ref().map(|group| group.id))
+            .collect();
+        assert_eq!(ids, [None, Some(0), Some(0), Some(1)]);
+        // Grouped actions still run by name.
+        assert!(table.action(ActionScope::Record, "c").is_some());
+    }
+
+    #[test]
+    #[should_panic(expected = "modal width")]
+    fn unknown_modal_widths_panic() {
+        let _ = Action::make("a").modal_width("huge");
     }
 
     #[test]
