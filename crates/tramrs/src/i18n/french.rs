@@ -429,6 +429,23 @@ pub(super) const FRENCH: &[(&str, &str)] = &[
     ("Attached :count :label.", ":count :label associé(s)."),
     (":label detached.", ":label dissocié."),
     ("Detached :count :label.", ":count :label dissocié(s)."),
+    ("Associate", "Rattacher"),
+    ("Dissociate", "Détacher"),
+    ("Associate :label", "Rattacher :label"),
+    ("Dissociate :label", "Détacher :label"),
+    (
+        "Dissociate :name? The record itself is kept.",
+        "Détacher :name ? L’élément lui-même est conservé.",
+    ),
+    (
+        "Dissociate :count records? The records themselves are kept.",
+        "Détacher :count éléments ? Les éléments eux-mêmes sont conservés.",
+    ),
+    ("Dissociate selected (:count)", "Détacher la sélection (:count)"),
+    (":label associated.", ":label rattaché(e)."),
+    ("Associated :count :label.", ":count :label rattaché(s)."),
+    (":label dissociated.", ":label détaché(e)."),
+    ("Dissociated :count :label.", ":count :label détaché(s)."),
     ("Choose at least one record.", "Choisissez au moins un élément."),
     ("Restored :count :label.", ":count :label restauré(s)."),
     (

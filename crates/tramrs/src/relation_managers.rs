@@ -142,6 +142,28 @@ pub trait RelationManager: Send + Sync + 'static {
     fn can_detach(&self, _viewer: &Viewer, _owner: &Map<String, Value>, _record: &Map<String, Value>) -> bool {
         true
     }
+
+    /// Whether a has-many relation manager can associate existing records with the owner, by
+    /// setting their foreign key, and dissociate them, by clearing it. Records that belong to no
+    /// owner (a `NULL` foreign key) are offered; the foreign key has to be nullable.
+    fn associates(&self) -> bool {
+        false
+    }
+
+    /// Whether `viewer` may associate existing records with `owner`.
+    fn can_associate(&self, _viewer: &Viewer, _owner: &Map<String, Value>) -> bool {
+        true
+    }
+
+    /// Whether `viewer` may dissociate `record` from `owner`, keeping the record itself.
+    fn can_dissociate(&self, _viewer: &Viewer, _owner: &Map<String, Value>, _record: &Map<String, Value>) -> bool {
+        true
+    }
+}
+
+/// Whether the relation manager associates and dissociates: a has-many one that asks to.
+fn associating(manager: &dyn RelationManager) -> bool {
+    manager.associates() && manager.pivot_table().is_none()
 }
 
 /// The keys of the related records the pivot table links to the owner.
@@ -286,6 +308,7 @@ pub(crate) async fn props(
             "canCreate": editable && manager.can_create(viewer, &owner.0),
             "pivot": manager.pivot_table().is_some(),
             "canAttach": editable && manager.pivot_table().is_some() && manager.can_attach(viewer, &owner.0),
+            "canAssociate": editable && associating(manager.as_ref()) && manager.can_associate(viewer, &owner.0),
             "form": form.to_json(false).await?,
             "editForm": form.to_json(true).await?,
             "defaults": defaults,
@@ -408,6 +431,9 @@ pub async fn index(
                     "detach": editable
                         && manager.pivot_table().is_some()
                         && manager.can_detach(&viewer, &owner.0, &record.0),
+                    "dissociate": editable
+                        && associating(manager.as_ref())
+                        && manager.can_dissociate(&viewer, &owner.0, &record.0),
                 });
                 record.0.insert("_can".to_owned(), can);
                 *map = record.0;
@@ -736,7 +762,8 @@ fn pivot_of(manager: &dyn RelationManager) -> laravel::Result<&str> {
 }
 
 /// `GET /{panel}/{resource}/{record}/relations/{relation}/attachable`: up to 50 records of the
-/// related table that aren't attached to the owner and whose title matches `search`, as options.
+/// related table that aren't attached to the owner (for a has-many relation manager that
+/// associates, that belong to no owner) and whose title matches `search`, as options.
 pub async fn attachable(
     panel: CurrentPanel,
     Params((slug, id, relationship)): Params<(String, String, String)>,
@@ -750,15 +777,21 @@ pub async fn attachable(
         manager,
         ..
     } = resolve(&panel, (&slug, &id, &relationship), &viewer, true).await?;
-    let pivot = pivot_of(manager.as_ref())?;
-    handlers::deny(manager.can_attach(&viewer, &owner.0))?;
     let title = manager.record_title_attribute();
     let key = manager.primary_key();
     let builder = record::table(manager.related_table())
         .select([key, title])
         .order_by(col(title).asc())
         .limit(50);
-    let mut builder = unattached(manager.as_ref(), pivot, builder, owner_key).await?;
+    let mut builder = if associating(manager.as_ref()) {
+        // Has-many: records that belong to no owner.
+        handlers::deny(manager.can_associate(&viewer, &owner.0))?;
+        builder.filter(col(manager.foreign_key()).is_null())
+    } else {
+        let pivot = pivot_of(manager.as_ref())?;
+        handlers::deny(manager.can_attach(&viewer, &owner.0))?;
+        unattached(manager.as_ref(), pivot, builder, owner_key).await?
+    };
     if !query.search.trim().is_empty() {
         builder = builder.filter(col(title).contains(query.search.trim()));
     }
@@ -886,6 +919,109 @@ pub async fn detach(
         count,
         ":label detached.",
         "Detached :count :label.",
+    ))?;
+    Ok(Redirect::back())
+}
+
+/// `POST /{panel}/{resource}/{record}/relations/{relation}/associate`: point existing related
+/// records that belong to no owner at this one.
+pub async fn associate(
+    panel: CurrentPanel,
+    Params((slug, id, relationship)): Params<(String, String, String)>,
+    request: Request,
+) -> laravel::Result<Redirect> {
+    let viewer = panel.viewer(&request).await?;
+    let Target {
+        owner,
+        owner_key,
+        manager,
+        ..
+    } = resolve(&panel, (&slug, &id, &relationship), &viewer, true).await?;
+    if !associating(manager.as_ref()) {
+        return Err(laravel::abort(404));
+    }
+    handlers::deny(manager.can_associate(&viewer, &owner.0))?;
+    let selection: Selection = request.parse()?;
+    let wanted: Vec<DbValue<'static>> = selection.records.iter().filter_map(record::key_value).collect();
+    if wanted.is_empty() {
+        let mut errors = laravel::validation::InvalidInput::new();
+        errors.add("records", "Choose at least one record.");
+        return Err(errors.into());
+    }
+    // Only records that belong to no owner yet.
+    let mut query = record::table(manager.related_table())
+        .filter(col(manager.primary_key()).is_in(wanted))
+        .filter(col(manager.foreign_key()).is_null());
+    if manager.soft_deletes() {
+        query = query.filter(col("deleted_at").is_null());
+    }
+    let mut values = Values::new().set(manager.foreign_key(), owner_key);
+    if manager.timestamps() {
+        values = values.set("updated_at", record::now());
+    }
+    let count = query.update(values).await?;
+
+    handlers::notify(counted(
+        &panel,
+        &viewer,
+        manager.as_ref(),
+        count,
+        ":label associated.",
+        "Associated :count :label.",
+    ))?;
+    Ok(Redirect::back())
+}
+
+/// `POST /{panel}/{resource}/{record}/relations/{relation}/dissociate`: clear the foreign key of
+/// related records, keeping the records themselves.
+pub async fn dissociate(
+    panel: CurrentPanel,
+    Params((slug, id, relationship)): Params<(String, String, String)>,
+    request: Request,
+) -> laravel::Result<Redirect> {
+    let viewer = panel.viewer(&request).await?;
+    let Target {
+        owner,
+        owner_key,
+        manager,
+        ..
+    } = resolve(&panel, (&slug, &id, &relationship), &viewer, true).await?;
+    if !associating(manager.as_ref()) {
+        return Err(laravel::abort(404));
+    }
+    let related = Related(manager.clone());
+    let selection: Selection = request.parse()?;
+    let mut keys = Vec::new();
+    for key in &selection.records {
+        let text = match key {
+            Value::String(text) => text.clone(),
+            other => other.to_string(),
+        };
+        let found = find_related(&related, owner_key.clone(), &text).await?;
+        handlers::deny(manager.can_dissociate(&viewer, &owner.0, &found.0))?;
+        keys.extend(found.0.get(manager.primary_key()).and_then(record::key_value));
+    }
+    let count = if keys.is_empty() {
+        0
+    } else {
+        let mut values = Values::new().set(manager.foreign_key(), DbValue::BigInteger(None));
+        if manager.timestamps() {
+            values = values.set("updated_at", record::now());
+        }
+        record::table(manager.related_table())
+            .filter(col(manager.foreign_key()).eq(owner_key))
+            .filter(col(manager.primary_key()).is_in(keys))
+            .update(values)
+            .await?
+    };
+
+    handlers::notify(counted(
+        &panel,
+        &viewer,
+        manager.as_ref(),
+        count,
+        ":label dissociated.",
+        "Dissociated :count :label.",
     ))?;
     Ok(Redirect::back())
 }

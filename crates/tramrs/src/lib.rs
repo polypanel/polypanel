@@ -338,6 +338,14 @@ fn resource_routes(route: &mut Router, base: &str) {
         &format!("{base}/{{record}}/relations/{{relation}}/detach"),
         relation_managers::detach,
     );
+    route.post(
+        &format!("{base}/{{record}}/relations/{{relation}}/associate"),
+        relation_managers::associate,
+    );
+    route.post(
+        &format!("{base}/{{record}}/relations/{{relation}}/dissociate"),
+        relation_managers::dissociate,
+    );
     route.get(
         &format!("{base}/{{record}}/relations/{{relation}}/options/{{field}}"),
         relation_managers::options,

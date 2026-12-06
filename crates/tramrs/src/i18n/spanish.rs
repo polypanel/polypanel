@@ -426,6 +426,23 @@ pub(super) const SPANISH: &[(&str, &str)] = &[
     ("Attached :count :label.", "Se vincularon :count :label."),
     (":label detached.", ":label desvinculado."),
     ("Detached :count :label.", "Se desvincularon :count :label."),
+    ("Associate", "Asociar"),
+    ("Dissociate", "Disociar"),
+    ("Associate :label", "Asociar :label"),
+    ("Dissociate :label", "Disociar :label"),
+    (
+        "Dissociate :name? The record itself is kept.",
+        "¿Disociar :name? El registro se conserva.",
+    ),
+    (
+        "Dissociate :count records? The records themselves are kept.",
+        "¿Disociar :count registros? Los registros se conservan.",
+    ),
+    ("Dissociate selected (:count)", "Disociar selección (:count)"),
+    (":label associated.", "Se asoció :label."),
+    ("Associated :count :label.", "Se asociaron :count :label."),
+    (":label dissociated.", "Se disoció :label."),
+    ("Dissociated :count :label.", "Se disociaron :count :label."),
     ("Choose at least one record.", "Elige al menos un registro."),
     ("Restored :count :label.", "Se restauraron :count :label."),
     (

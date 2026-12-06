@@ -111,6 +111,23 @@ impl RelationManager for ProductsRelationManager {
         "category_id"
     }
 
+    /// Products without a category can be put in this one, and products taken out of it.
+    fn associates(&self) -> bool {
+        true
+    }
+
+    /// Only staff, with an `@example.com` address, move products between categories.
+    fn can_associate(&self, viewer: &Viewer, _owner: &Map<String, Value>) -> bool {
+        viewer
+            .user::<User>()
+            .is_some_and(|user| user.email.ends_with("@example.com"))
+    }
+
+    /// Published products stay in their category: unpublish one before taking it out.
+    fn can_dissociate(&self, viewer: &Viewer, owner: &Map<String, Value>, record: &Map<String, Value>) -> bool {
+        self.can_associate(viewer, owner) && record.get("status").and_then(Value::as_str) != Some("published")
+    }
+
     fn form(&self, form: Form) -> Form {
         form.columns(2).schema([
             TextInput::make("name")

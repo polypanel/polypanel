@@ -1809,8 +1809,8 @@ async fn many_to_many_relation_managers_attach_and_detach(app: Application) {
     )
     .await;
 
-    // A has-many relation manager has no pivot to attach through.
-    app.get("/admin/catalog/categories/1/relations/products/attachable")
+    // A has-many relation manager has no pivot to attach through (unless it associates).
+    app.get("/admin/customers/1/relations/notes/attachable")
         .acting_as(&admin)
         .await
         .assert_not_found();

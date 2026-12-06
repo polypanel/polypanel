@@ -193,7 +193,8 @@ you pass `--force`. Without the service provider, add the commands with
 - **Relation managers**: a `RelationManager` lists an owner record's has-many records below its
   edit form and on its view page, with search, filters, sorting, and pages, and creates, edits,
   and deletes them in a modal form that keeps the foreign key pointing at the owner. Over a pivot
-  table, it attaches and detaches many-to-many records. `relation_groups` puts several managers
+  table, it attaches and detaches many-to-many records; with `associates()`, a has-many manager
+  associates existing records that belong to no owner and dissociates them. `relation_groups` puts several managers
   under one tab, and `RecordPage::related("notes")` gives one a page of its own.
 - **Resource structure**: a `Cluster` gathers resources and pages under one navigation item, with
   their own sub-navigation and URLs (`/admin/catalog/categories`); `record_sub_navigation` links a

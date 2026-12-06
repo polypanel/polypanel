@@ -380,6 +380,8 @@ export type RelationManagerSchema = {
     pivot: boolean;
     /** Whether the viewer may attach existing records: `{url}/attachable` searches them, `{url}/attach` and `{url}/detach` link and unlink them. */
     canAttach: boolean;
+    /** Whether existing records that belong to no owner can be associated with this one. */
+    canAssociate?: boolean;
     form: FormSchema;
     editForm: FormSchema;
     defaults: RecordData;

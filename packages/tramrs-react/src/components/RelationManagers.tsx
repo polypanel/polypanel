@@ -110,6 +110,10 @@ export function RelationManager({ manager, readOnly }: { manager: RelationManage
     const [deleting, setDeleting] = useState(false);
     const [attaching, setAttaching] = useState(false);
     const [pendingDetach, setPendingDetach] = useState<RecordData | null>(null);
+    const [associating, setAssociating] = useState(false);
+    /** Records to dissociate: one row's, or the selected rows'. */
+    const [pendingDissociate, setPendingDissociate] = useState<RecordData[] | null>(null);
+    const [selected, setSelected] = useState<unknown[]>([]);
     const firstRender = useRef(true);
 
     const reload = () => setVersion((current) => current + 1);
@@ -178,6 +182,27 @@ export function RelationManager({ manager, readOnly }: { manager: RelationManage
         });
     }
 
+    function confirmDissociate() {
+        if (!pendingDissociate) return;
+        setDeleting(true);
+        router.post(
+            `${manager.url}/dissociate`,
+            { records: pendingDissociate.map((record) => record[key]) as never[] },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onSuccess: () => {
+                    setSelected([]);
+                    reload();
+                },
+                onFinish: () => {
+                    setDeleting(false);
+                    setPendingDissociate(null);
+                },
+            },
+        );
+    }
+
     function confirmDetach() {
         if (!pendingDetach) return;
         setDeleting(true);
@@ -195,6 +220,12 @@ export function RelationManager({ manager, readOnly }: { manager: RelationManage
             },
         );
     }
+
+    // Rows that can be dissociated have a checkbox, to dissociate several at once.
+    const dissociable = (record: RecordData) => Boolean((record._can as { dissociate?: boolean } | undefined)?.dissociate);
+    const selectable = !readOnly && Boolean(records?.data.some(dissociable));
+    const selectedRecords = records?.data.filter((record) => selected.includes(record[key])) ?? [];
+    const allSelected = selectable && records!.data.filter(dissociable).every((record) => selected.includes(record[key]));
 
     const recordTitle = (record: RecordData) => String(get(record, table.columns[0]?.name ?? key) ?? record[key]);
 
@@ -224,6 +255,16 @@ export function RelationManager({ manager, readOnly }: { manager: RelationManage
                                 <span className="absolute -top-1 -end-1 grid size-4 place-items-center rounded-full bg-(--tram-primary-600) text-[10px] font-bold text-white">{activeFilters}</span>
                             )}
                         </button>
+                    )}
+                    {selectedRecords.length > 0 && (
+                        <Button variant="secondary" icon="x-mark" onClick={() => setPendingDissociate(selectedRecords)}>
+                            {t('Dissociate selected (:count)', { count: selectedRecords.length })}
+                        </Button>
+                    )}
+                    {manager.canAssociate && !readOnly && (
+                        <Button variant="secondary" icon="link" onClick={() => setAssociating(true)}>
+                            {t('Associate')}
+                        </Button>
                     )}
                     {manager.canAttach && !readOnly && (
                         <Button variant="secondary" icon="link" onClick={() => setAttaching(true)}>
@@ -256,6 +297,17 @@ export function RelationManager({ manager, readOnly }: { manager: RelationManage
                 <table className="min-w-full divide-y divide-gray-200 text-sm">
                     <thead className="bg-gray-50">
                         <tr>
+                            {selectable && (
+                                <th scope="col" className="w-10 px-4 py-3">
+                                    <input
+                                        type="checkbox"
+                                        aria-label={t('Select all')}
+                                        checked={allSelected}
+                                        onChange={() => setSelected(allSelected ? [] : records!.data.filter(dissociable).map((record) => record[key]))}
+                                        className="size-4 rounded border-gray-300 text-(--tram-primary-600)"
+                                    />
+                                </th>
+                            )}
                             {table.columns.map((column) => (
                                 <th key={column.name} scope="col" className="px-4 py-3 text-start font-semibold whitespace-nowrap text-gray-950">
                                     {column.sortable ? (
@@ -281,7 +333,7 @@ export function RelationManager({ manager, readOnly }: { manager: RelationManage
                     <tbody className="divide-y divide-gray-200">
                         {records && records.data.length === 0 && (
                             <tr>
-                                <td colSpan={table.columns.length + 1} className="px-4 py-12 text-center">
+                                <td colSpan={table.columns.length + (selectable ? 2 : 1)} className="px-4 py-12 text-center">
                                     <Icon name="x-mark" className="mx-auto size-8 rounded-full bg-gray-100 p-1.5 text-gray-500" />
                                     <p className="mt-3 font-semibold text-gray-950">{t('No :label', { label: lower(title) })}</p>
                                     {(query.search || activeFilters > 0) && <p className="mt-1 text-gray-500">{t('Try changing your search or filters.')}</p>}
@@ -289,9 +341,22 @@ export function RelationManager({ manager, readOnly }: { manager: RelationManage
                             </tr>
                         )}
                         {records?.data.map((record) => {
-                            const can = (record._can as { edit: boolean; delete: boolean; detach?: boolean } | undefined) ?? { edit: false, delete: false };
+                            const can = (record._can as { edit: boolean; delete: boolean; detach?: boolean; dissociate?: boolean } | undefined) ?? { edit: false, delete: false };
                             return (
                                 <tr key={String(record[key])} className="hover:bg-gray-50">
+                                    {selectable && (
+                                        <td className="w-10 px-4 py-3">
+                                            {can.dissociate && (
+                                                <input
+                                                    type="checkbox"
+                                                    aria-label={t('Select :title', { title: recordTitle(record) })}
+                                                    checked={selected.includes(record[key])}
+                                                    onChange={() => setSelected((current) => (current.includes(record[key]) ? current.filter((value) => value !== record[key]) : [...current, record[key]]))}
+                                                    className="size-4 rounded border-gray-300 text-(--tram-primary-600)"
+                                                />
+                                            )}
+                                        </td>
+                                    )}
                                     {table.columns.map((column) => (
                                         <td key={column.name} className="px-4 py-3 whitespace-nowrap text-gray-700">
                                             <div className="text-gray-950">
@@ -314,6 +379,13 @@ export function RelationManager({ manager, readOnly }: { manager: RelationManage
                                                     <button type="button" onClick={() => setPendingDetach(record)} className="inline-flex items-center gap-1 font-medium text-gray-600 hover:text-gray-900">
                                                         <Icon name="x-mark" className="size-4" />
                                                         {t('Detach')}
+                                                        <span className="sr-only">{recordTitle(record)}</span>
+                                                    </button>
+                                                )}
+                                                {can.dissociate && (
+                                                    <button type="button" onClick={() => setPendingDissociate([record])} className="inline-flex items-center gap-1 font-medium text-gray-600 hover:text-gray-900">
+                                                        <Icon name="x-mark" className="size-4" />
+                                                        {t('Dissociate')}
                                                         <span className="sr-only">{recordTitle(record)}</span>
                                                     </button>
                                                 )}
@@ -385,6 +457,36 @@ export function RelationManager({ manager, readOnly }: { manager: RelationManage
                         reload();
                     }}
                 />
+            )}
+
+            {associating && (
+                <AttachModal
+                    url={manager.url}
+                    action="associate"
+                    heading={t('Associate :label', { label: lower(title) })}
+                    label={title}
+                    onClose={() => setAssociating(false)}
+                    onAttached={() => {
+                        setAssociating(false);
+                        reload();
+                    }}
+                />
+            )}
+
+            {pendingDissociate && (
+                <ConfirmModal
+                    title={t('Dissociate :label', { label: lower(pendingDissociate.length === 1 ? label : title) })}
+                    confirmLabel={t('Dissociate')}
+                    processing={deleting}
+                    onConfirm={confirmDissociate}
+                    onCancel={() => setPendingDissociate(null)}
+                >
+                    {pendingDissociate.length === 1 ? (
+                        <Emphasis text={t('Dissociate :name? The record itself is kept.')} name={recordTitle(pendingDissociate[0])} />
+                    ) : (
+                        t('Dissociate :count records? The records themselves are kept.', { count: pendingDissociate.length })
+                    )}
+                </ConfirmModal>
             )}
 
             {pendingDetach && (
@@ -503,10 +605,13 @@ function RelatedForm({ schema, values, heading, submitLabel, action, method, end
     );
 }
 
-type AttachProps = { url: string; heading: string; label: string; onClose: () => void; onAttached: () => void };
+type AttachProps = { url: string; action?: 'attach' | 'associate'; heading: string; label: string; onClose: () => void; onAttached: () => void };
 
-/** A modal that searches the records not attached yet, and attaches the chosen ones. */
-function AttachModal({ url, heading, label, onClose, onAttached }: AttachProps) {
+/**
+ * A modal that searches the records not attached yet (or, to associate, that belong to no owner),
+ * and attaches or associates the chosen ones.
+ */
+function AttachModal({ url, action = 'attach', heading, label, onClose, onAttached }: AttachProps) {
     const t = useT();
     useModal(onClose);
     const [chosen, setChosen] = useState<string[]>([]);
@@ -532,7 +637,7 @@ function AttachModal({ url, heading, label, onClose, onAttached }: AttachProps) 
     function submit(event: FormEvent) {
         event.preventDefault();
         setProcessing(true);
-        router.post(`${url}/attach`, { records: chosen } as never, {
+        router.post(`${url}/${action}`, { records: chosen } as never, {
             preserveScroll: true,
             preserveState: true,
             onSuccess: onAttached,
@@ -572,7 +677,7 @@ function AttachModal({ url, heading, label, onClose, onAttached }: AttachProps) 
                         {t('Cancel')}
                     </Button>
                     <Button type="submit" disabled={processing || chosen.length === 0}>
-                        {t('Attach')}
+                        {t(action === 'attach' ? 'Attach' : 'Associate')}
                     </Button>
                 </div>
             </form>

@@ -226,6 +226,34 @@ table's singular name and `_id` (`product_id`). `can_attach(viewer, owner)` and
 `can_detach(viewer, owner, record)` decide who may change the links; they allow everything by
 default.
 
+### Associating and dissociating
+
+A has-many relation manager can also take existing records that belong to no owner, and give them
+back. Return `true` from `associates`:
+
+```rust
+impl RelationManager for ProductsRelationManager {
+    fn associates(&self) -> bool {
+        true
+    }
+
+    /// Published products stay in their category.
+    fn can_dissociate(&self, _viewer: &Viewer, _owner: &Map<String, Value>, record: &Map<String, Value>) -> bool {
+        record.get("status").and_then(Value::as_str) != Some("published")
+    }
+
+    // relationship, related_table, foreign_key, form, and table as above
+}
+```
+
+An "Associate" button opens a modal that searches the related records whose foreign key is `NULL`,
+by `record_title_attribute`, and points the chosen ones at the owner. Each row has a "Dissociate"
+button that sets its foreign key back to `NULL` and keeps the record, and rows can be selected to
+dissociate several at once. The foreign key column has to be nullable. `can_associate(viewer,
+owner)` and `can_dissociate(viewer, owner, record)` decide who may do it; they allow everything by
+default, and both need the viewer to be allowed to edit the owner. The endpoints are `POST
+.../relations/{relationship}/associate` and `.../dissociate`, with `records`, a list of keys.
+
 ### Relation groups
 
 Relation managers can share one tab: return `RelationGroup`s from `relation_groups`, each with a

@@ -47,6 +47,9 @@ Done:
 - resource structure (item 22, [#6](https://github.com/tramrs/tramrs/issues/6)): clusters,
   sub-navigation between a record's pages, nested resources, pages that manage related records,
   and relation manager groups;
+- associate and dissociate (item 23, [#7](https://github.com/tramrs/tramrs/issues/7)): has-many
+  relation managers that associate existing records, offering only those with no owner, and
+  dissociate one or several, with `can_associate` and `can_dissociate` policies;
 - action presentation (item 24, [#8](https://github.com/tramrs/tramrs/issues/8)): action groups,
   button, link, and icon styles, slide-overs, modal widths, and select actions;
 - field options (item 26, [#10](https://github.com/tramrs/tramrs/issues/10)): hints, icons,
@@ -58,7 +61,6 @@ The same items, with acceptance criteria for each, are a GitSynk plan at
 
 | # | Item | Scope | Size | Issue |
 | --- | --- | --- | --- | --- |
-| 23 | Associate and dissociate | Associate and dissociate actions for has-many relation managers, one record or in bulk | S | [#7](https://github.com/tramrs/tramrs/issues/7) |
 | 25 | More fields | Slider, ToggleButtons, CodeEditor, OneTimeCodeInput, MorphToSelect, and TableSelect | L | [#9](https://github.com/tramrs/tramrs/issues/9) |
 | 27 | More columns | ColorColumn, CheckboxColumn, column groups, tooltips, alignment, and relative times | M | [#11](https://github.com/tramrs/tramrs/issues/11) |
 | 28 | Advanced filtering | A query builder filter with text, number, date, boolean, select, and relationship constraints; multi-select filters; and searching one column at a time | L | [#12](https://github.com/tramrs/tramrs/issues/12) |
@@ -113,5 +115,5 @@ widgets with filters, polling, and custom widgets, global search, custom pages, 
 managers (grouped under one tab or on a page of their own), clusters, record sub-navigation,
 nested resources, plugins with render hooks, custom components, routes, migrations, and themes, file uploads with image columns and
 entries, and stronger relationships: selects that search on the server or preload, creating options
-from a select, many-to-many selects and relation managers that attach and detach, and has one
+from a select, many-to-many selects and relation managers that attach and detach or associate and dissociate, and has one
 layouts.
