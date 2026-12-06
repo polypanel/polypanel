@@ -1,15 +1,17 @@
 name: Docs
 
-# Build the documentation site on every change to it, so broken links fail the pull request.
-# Deploy it to GitHub Pages only for a release tag, or by hand from the Actions tab: Pages must be
-# turned on first, with "GitHub Actions" as its source.
+# The documentation site lives in polypanel/polypanel.github.io and reads these docs pages. A pull
+# request that changes them builds the site with its own pages, so broken links fail it; a push to
+# main asks the site to deploy again.
+#
+# SPLIT_TOKEN must also be allowed to read polypanel/polypanel.github.io and to write its contents,
+# which sending it an event needs.
 on:
     push:
         branches: [main]
-        tags: ['v*']
-        paths: ['docs/**', 'website/**', 'package-lock.json', '.github/workflows/docs.yml']
+        paths: ['docs/**', '.github/workflows/docs.yml']
     pull_request:
-        paths: ['docs/**', 'website/**', 'package-lock.json', '.github/workflows/docs.yml']
+        paths: ['docs/**', '.github/workflows/docs.yml']
     workflow_dispatch:
 
 permissions:
@@ -17,31 +19,36 @@ permissions:
 
 jobs:
     build:
-        name: Build
+        name: Build the site
+        if: github.event_name == 'pull_request'
         runs-on: ubuntu-latest
         steps:
             - uses: actions/checkout@v4
+              with:
+                  sparse-checkout: docs
+            - uses: actions/checkout@v4
+              with:
+                  repository: polypanel/polypanel.github.io
+                  path: site
+                  token: ${{ secrets.SPLIT_TOKEN }}
             - uses: actions/setup-node@v4
               with:
                   node-version: 22
                   cache: npm
+                  cache-dependency-path: site/package-lock.json
             - run: npm ci
-            - run: npm run build --workspace polypanel-website
-            - uses: actions/upload-pages-artifact@v3
-              with:
-                  path: website/dist
+              working-directory: site
+            - run: npm run build
+              working-directory: site
+              env:
+                  POLYPANEL_DOCS: ${{ github.workspace }}/docs
 
     deploy:
-        name: Deploy
-        needs: build
-        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+        name: Deploy the site
+        if: github.event_name != 'pull_request'
         runs-on: ubuntu-latest
-        permissions:
-            pages: write
-            id-token: write
-        environment:
-            name: github-pages
-            url: ${{ steps.deployment.outputs.page_url }}
         steps:
-            - id: deployment
-              uses: actions/deploy-pages@v4
+            - name: Ask polypanel.github.io to deploy
+              env:
+                  GH_TOKEN: ${{ secrets.SPLIT_TOKEN }}
+              run: gh api repos/polypanel/polypanel.github.io/dispatches -f event_type=docs
