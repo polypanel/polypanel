@@ -22,18 +22,26 @@ fn form(&self, form: Form) -> Form {
 
 | Field | Stores |
 | --- | --- |
-| `TextInput` | Text; `.email()`, `.password()` and `.numeric()` change the input and its rules |
+| `TextInput` | Text; `.email()`, `.password()` and `.numeric()` change the input and its rules; `.password().revealable()` adds a button that shows what was typed |
 | `Textarea` | Long text; `.rows(6)` sets its height |
 | `MarkdownEditor` | Markdown text, with a preview |
+| `RichEditor` | Formatted text as HTML, cleaned on the server before it is saved |
 | `Select` | One of `.options([("draft", "Draft")])`, or a related record's key with `.relationship(table, title_column)`; a JSON list with `.multiple()` |
+| `TableSelect` | A related record's key (a JSON list with `.multiple()`), picked from a modal with a searchable, paginated table of `.table_columns([("sku", "SKU")])` |
+| `MorphToSelect` | A row of one of several tables: [type, then row](#morph-to-selects), stored in `{name}_type` and `{name}_id` |
 | `Radio` | One of its options, as radio buttons |
+| `ToggleButtons` | One of its options, as a row of buttons with `.icons(..)` and `.colors(..)`; a JSON list with `.multiple()` |
 | `CheckboxList` | Several of its options, as a JSON list |
 | `Toggle`, `Checkbox` | A boolean |
 | `DatePicker`, `DateTimePicker`, `TimePicker` | A date, a date and time, or a time |
 | `ColorPicker` | A hex color |
+| `Slider` | A number on a range, from `.min_value(..)` to `.max_value(..)` in `.step(..)`s (0 to 100 by 1 unless set) |
+| `CodeEditor` | Code in a monospace editor with line numbers, where Tab indents; `.language("json")` takes only valid JSON |
+| `OneTimeCodeInput` | A code of `.length(n)` digits (6 by default), a box per digit, filled from a paste or the phone's suggestion |
 | `TagsInput` | A JSON list of strings |
 | `KeyValue` | A JSON object of string pairs |
 | `Repeater` | A JSON list of objects, each with the repeater's own fields |
+| `Builder` | A JSON list of blocks, each one of the builder's kinds with its own fields |
 | `FileUpload` | A file's path on a storage disk, or a JSON list of paths with `.multiple()` |
 | `Hidden` | A value the user doesn't see, such as one set with `.default(..)` |
 | `Placeholder` | Nothing: read-only text from `.content(..)` |
@@ -47,14 +55,65 @@ Every field takes:
 | `placeholder` | Placeholder text |
 | `default` | The value on the create page |
 | `prefix`, `suffix` | Text beside the input, such as `$` or `kg` |
+| `prefix_icon`, `suffix_icon` | A Heroicons icon inside the input, at its start or end |
+| `hint`, `hint_icon` | Text, an icon, or both beside the label, such as "Optional" |
 | `column_span(n)`, `column_span_full()` | How many grid columns the field takes |
 | `disabled()` | Shown but not editable, and never saved |
+| `read_only()` | Shown in a read-only input users can select and copy; never saved, whatever a request sends |
+| `autofocus()` | Focused when the form opens |
+| `autocomplete(value)` | The input's `autocomplete` attribute: `email`, `tel`, `one-time-code`, `off`, … |
+| `mask(pattern)` | [Shapes text as it's typed](#input-masks), and checks it on the server |
 | `hidden_on_edit()` | Only on the create page |
 | `inline()` | Radio buttons and checkboxes in a row |
 
+### Input masks
+
+`mask` shapes text as the user types: `9` takes a digit, `a` a letter, `*` either, and any other
+character of the mask is typed for them. Eastern Arabic digits (٠١٢) count as digits.
+
+```rust
+TextInput::make("phone").mask("+99 999 999 9999").autocomplete("tel")
+```
+
+Typing `201001234567` shows `+20 100 123 4567`. The server checks that a filled value matches the
+mask too, so a request that skips the browser can't save `0100 123 4567`; an empty value is
+fine unless the field is `required()`.
+
+### Morph-to selects
+
+A `MorphToSelect` picks a row of any of its tables, as a coupon that applies to a product or a
+whole category. Users pick the table, then the row; each table's rows come with the form.
+
+```rust
+MorphToSelect::make("target").types([
+    MorphType::make("products").title_attribute("name"),
+    MorphType::make("categories").title_attribute("name").label("Category"),
+])
+```
+
+The value is `{ "type": "categories", "id": 2 }`: the table goes in `target_type` and the key in
+`target_id`, and clearing the field empties both. The server checks that the type is one of the
+field's tables and that the row exists. Inside a repeater item or builder block the object is
+stored as it is, in the item's JSON.
+
+### Table selects
+
+A `TableSelect` is a relationship select whose rows are picked from a modal table, for rows that
+need more than a name to tell apart:
+
+```rust
+TableSelect::make("gift_product_id")
+    .relationship("products", "name")
+    .table_columns([("sku", "SKU"), ("price", "Price"), ("stock", "Stock")])
+```
+
+The modal searches the title column on the server, ten rows a page, through the form's options
+route (`GET .../options/{field}?table=1&search=&page=`). It is validated like any relationship
+select: the key has to exist.
+
 ## Validation
 
-Tram builds the rules from the fields, and checks them on the server before saving:
+PolyPanel builds the rules from the fields, and checks them on the server before saving:
 
 | Method | Rule |
 | --- | --- |
@@ -71,7 +130,8 @@ Errors show under each field, including the fields inside each repeater item.
 ![Validation](screenshots/validation.png)
 
 Passwords are hashed before saving, and a blank password on the edit page leaves the stored one
-unchanged.
+unchanged. `.revealable()` gives a password field an eye button that shows and hides what was
+typed.
 
 ## Relationship selects
 
@@ -166,6 +226,84 @@ Repeater::make("variants")
     ])
 ```
 
+| Method | |
+| --- | --- |
+| `add_action_label(text)` | The add button's text ("Add item" by default) |
+| `min_items(n)`, `max_items(n)` | How many items it takes |
+| `columns(n)` | The grid columns of each item |
+| `item_label(template)` | Each item's title, with `:name` placeholders for its values, as `":name (:sku)"` |
+| `cloneable()` | A button that copies an item, placed after it |
+| `table()` | A table instead of cards: a row per item and a column per field |
+
+```rust
+Repeater::make("price_tiers")
+    .table()
+    .schema([
+        TextInput::make("min_quantity").numeric().required().min_value(2.0),
+        TextInput::make("price").numeric().required().prefix("$"),
+    ])
+```
+
+Each item's fields are validated, and their errors are shown on the field in the item, such as
+`price_tiers.1.price`.
+
+## Rich text
+
+`RichEditor` edits formatted text and stores it as HTML, in a `text` column:
+
+```rust
+RichEditor::make("body")
+    .toolbar_buttons(["bold", "italic", "link", "bulletList"])
+```
+
+The toolbar has `bold`, `italic`, `underline`, `strike`, `link`, `h2`, `h3`, `blockquote`,
+`bulletList`, `orderedList`, `codeBlock`, `undo`, and `redo`; `toolbar_buttons` keeps only the ones
+you name, in that order.
+
+The HTML is cleaned on the server before it is validated and saved, so a request sent by hand
+can't store scripts either: only paragraphs, line breaks, bold, italic, underlined and struck text,
+links (`http`, `https`, and `mailto`, with `rel="noopener noreferrer nofollow"`), `h2` and `h3`
+headings, lists, quotes, and code are kept, and every attribute but a link's `href` is dropped. Text
+with no words left in it, such as `<p><br></p>`, is saved as `null`, so `.required()` works as on
+any field. The browser cleans it the same way again before it shows it, on view pages and in the
+editor.
+
+## Builder
+
+A builder is a list of blocks of different kinds, each with its own fields, such as a page made of
+headings, paragraphs, and calls to action. It is stored as JSON in a `text` column:
+
+```rust
+Builder::make("content").blocks([
+    Block::make("heading").icon("bars-3").columns(2).schema([
+        TextInput::make("text").required(),
+        Select::make("level").options([("h2", "Large"), ("h3", "Small")]).default("h2"),
+    ]),
+    Block::make("paragraph")
+        .icon("document-text")
+        .schema([RichEditor::make("text").required()]),
+    Block::make("call_to_action")
+        .label("Call to action")
+        .icon("link")
+        .schema([
+            TextInput::make("label").required(),
+            TextInput::make("url").required().rule(Rule::url(["http", "https"])),
+        ]),
+])
+```
+
+Each item is saved as `{"type": "heading", "data": {"text": "…", "level": "h2"}}`, in the order the
+user put them in. A new block starts with its fields' defaults. Like a repeater, the builder takes
+`add_action_label`, `min_items`, and `max_items`.
+
+Each block's fields are validated with their own rules, and errors are keyed by the item's place,
+as `content.1.data.url`. An item of a type the builder doesn't have is refused with an error at
+`content.1`. Fields a block doesn't have are dropped from its `data`, and rich text inside a block
+is cleaned as above.
+
+On view pages, rich text shows formatted, and a builder shows each block with its label, icon, and
+fields.
+
 ## File uploads
 
 ```rust
@@ -201,8 +339,20 @@ Saving is guarded in two ways:
   already holds it. A form can't point a record at someone else's file.
 - **Replaced files:** when an edit removes or replaces a file, the old file is deleted.
 
-Upload fields work in resource forms and in [relation manager](resources.md) forms. They don't
-work yet inside repeaters or action modals. Deleting a record keeps its files.
+Upload fields work everywhere a form does: resource forms, [relation manager](resources.md)
+forms, [action](actions.md) modals, and inside repeater items and builder blocks:
+
+```rust
+Repeater::make("variants").schema([
+    TextInput::make("name").required(),
+    FileUpload::make("photo").image().directory("variants"),
+])
+```
+
+Inside a repeater or a builder, each item keeps its file's path in its own values, and the same
+guards apply: a path in any item must come from the session or the record, an item's error shows
+under its own field (`variants.0.photo`), and removing an item deletes its file. In an action's
+form, the action gets the stored path as its field's value. Deleting a record keeps its files.
 
 ## Reactive fields
 
@@ -259,8 +409,29 @@ TextInput::make("slug"),
 
 The hook gets a `FormState`: `get(field)`, `text(field)` and `number(field)` read values,
 `set(field, value)` changes one, `old()` is the changed field's previous value, and
-`is_creating()` tells the create page from the edit page. Live fields work at the top level of
-create and edit forms.
+`is_creating()` tells the create page from the edit page.
+
+Live fields work in every form: create and edit pages, [simple resource](resources.md) modals,
+relation manager forms, action modals, and inside repeater items and builder blocks. Inside an
+item, the hook sees that item's fields, and `../` reaches the form around it:
+
+```rust
+Repeater::make("variants").schema([
+    TextInput::make("name")
+        .live_on_blur()
+        .after_state_updated(|state| {
+            // "KB-001" and "Red" make "KB-001-RED".
+            if let (Some(name), Some(product)) = (state.text("name"), state.text("../sku")) {
+                let sku = format!("{product}-{}", name.to_uppercase());
+                state.set("sku", sku);
+            }
+        }),
+    TextInput::make("sku"),
+])
+```
+
+`set("../field", value)` changes a field of the form around the item, and each `../` climbs one
+more level, from a repeater inside a repeater.
 
 ### Dependent selects
 
@@ -314,5 +485,76 @@ form.columns(3).schema([
 | `Grid::make(columns)` | Columns without a card |
 | `Fieldset::make(label)` | A bordered group with a label |
 | `Tabs::make(label).tabs([..])` | Tabs, each a `Tab::make(label).schema([..])` |
+| `Flex::make().schema([..])` | Components side by side, sharing the row and wrapping on narrow screens |
+| `Wizard::make().steps([..])` | A form in [steps](#wizards), each a `Step::make(label).schema([..])` |
 
-Sections and tabs take `.columns(n)` for the fields inside them.
+Sections, tabs, and steps take `.columns(n)` for the fields inside them.
+
+`Tabs::make(..).persist_tab_in_query_string()` keeps the open tab in the address, as
+`?tab=attributes`, so reloading or sharing the link opens it again. Name the parameter with
+`persist_tab_in_query_string_as("details")` when a page has more than one set of tabs.
+
+### Showing, not saving
+
+These components show something in a form or an infolist and hold no value: whatever a request
+sends under their names is never validated or saved.
+
+| Component | |
+| --- | --- |
+| `Callout::make(heading)` | A colored box with `.description(..)`, `.icon(..)`, and `.color(..)`: `info` (the default), `success`, `warning`, `danger`, `gray`, or `primary` |
+| `Text::make(content)` | A line of text, with an optional `.color(..)` |
+| `Html::make(html)` | HTML you write, cleaned with [ammonia](https://docs.rs/ammonia): scripts, event handlers, styles, and `javascript:` links are removed |
+| `Image::make(url, alt)` | An image, 160 pixels high unless `.prop("height", px)` says otherwise |
+| `EmptyState::make(heading)` | A heading with `.description(..)` and `.icon(..)`, for when there's nothing to show |
+
+```rust
+Section::make("Pricing").schema([
+    Callout::make("Prices include tax")
+        .description("Customers pay the price you set here, with nothing added at checkout."),
+    TextInput::make("price").numeric().required(),
+])
+```
+
+Headings, descriptions, text, and alternative text go through the panel's
+[translations](panels.md#languages); HTML is shown as written.
+
+## Wizards
+
+A wizard splits a form into steps, shown one at a time:
+
+```rust
+fn form(&self, form: Form) -> Form {
+    form.columns(1).schema([Wizard::make().steps([
+        Step::make("Profile")
+            .description("Who the customer is")
+            .icon("user-circle")
+            .columns(2)
+            .schema([
+                TextInput::make("name").required(),
+                TextInput::make("email").email().required().unique(),
+            ]),
+        Step::make("Address").columns(2).schema([
+            Select::make("country").options(COUNTRIES),
+            TextInput::make("city"),
+        ]),
+    ])])
+}
+```
+
+**Next** sends the form to the server, which checks the fields of the steps so far with their usual
+rules, `unique()` and dependent selects included, and shows their errors without saving anything;
+Enter in a field does the same. The form's submit button shows on the last step. Back, and the step
+headers, go to steps already reached; `.skippable()` lets users go to any step. On edit pages every
+step can be opened, since the record has been through them all. When saving fails on a field of
+another step, that step opens.
+
+A step takes `.description(..)`, `.icon(..)` (a [Heroicons](https://heroicons.com) outline name, as
+in navigation), `.columns(n)`, and `visible_when(..)` like any layout. View pages show a wizard's
+steps as sections, one under another.
+
+The same wizard works in an [action](actions.md#steps)'s modal and in a relation manager's form.
+
+To check the steps the browser sends the form as it would save it, to the same URL, with `_step`
+set to the name of the step it is leaving (the step's label as a slug, such as `profile`). The
+server validates the fields of the steps up to that one and answers `204 No Content`, or `422` with
+the errors as JSON; a step the form doesn't have is a 404.

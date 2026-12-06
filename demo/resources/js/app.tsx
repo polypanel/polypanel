@@ -1,6 +1,6 @@
 import '../css/app.css';
 import { createInertiaApp, router } from '@inertiajs/react';
-import { registerPlugin } from '@tramrs/react';
+import { registerPlugin } from '@polypanel/react';
 
 import storeTools from './plugins/store-tools';
 

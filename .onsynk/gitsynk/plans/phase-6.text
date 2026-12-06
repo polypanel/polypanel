@@ -1,0 +1,302 @@
+# PolyPanel: phase 6 of docs/roadmap.md, ideas from MoonShine
+# MoonShine 5.x is a Laravel admin panel. These tasks take what it has and PolyPanel lacks.
+# Tasks keep the roadmap's item numbers (34 to 48).
+
+### [TASK-34] Add query tags: quick filter tabs above a resource's list
+- **Type**: enhancement
+- **Priority**: 🚨 High-Top
+- **Scope**: tables
+- **Pillar**: Architecture & Code Quality
+- **Target**: crates/polypanel/src/tables.rs, packages/polypanel-react/src/pages/ListRecords.tsx
+- **Description**: A list can't offer preset views such as "Published", "Drafts", or "Out of stock" as one-click tabs. MoonShine has query tags, and Filament has list tabs; PolyPanel has neither.
+- **Proposed Solution**: Add `QueryTag::make(label, |query| ...)` with `icon`, `badge` (a count computed per request), `default`, and `visible`, set on `Table::query_tags`. The active tag lives in the URL (`?tag=drafts`), combines with search and filters, and is kept with the table's saved state. Past a set number, tags fold into a dropdown.
+- **Acceptance Criteria**:
+  - [ ] Each tag narrows the list, and the active one is in the URL
+  - [ ] Tag counts respect the tenant scope and the other filters
+  - [ ] A default tag applies on first visit, and "All" clears it
+  - [ ] HTTP tests in `demo/tests/` cover the new behavior
+  - [ ] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [ ] The demo uses the feature
+  - [ ] Docs updated, plus Arabic strings in `crates/polypanel/src/i18n.rs` (French and Spanish too)
+  - [ ] CI passes: fmt, clippy, tests, types:check, build
+
+---
+
+### [TASK-35] Show metrics on list pages and refresh page regions after actions
+- **Type**: enhancement
+- **Priority**: ⚡ Medium
+- **Scope**: tables/widgets
+- **Pillar**: Performance Bottlenecks
+- **Target**: crates/polypanel/src/widgets.rs, crates/polypanel/src/tables.rs, packages/polypanel-react/src/pages/ListRecords.tsx
+- **Description**: Widgets only show on the dashboard. MoonShine shows metrics above a resource's list, and its fragments refresh one region of a page after an action without a reload.
+- **Proposed Solution**: Add `Resource::header_widgets` and `footer_widgets`, whose `WidgetContext` carries the list's active search, filters, and tag. After an action, bulk action, or inline edit, reload only the `widgets` and `records` props with an Inertia partial reload. Widgets keep `poll()`.
+- **Acceptance Criteria**:
+  - [ ] Metrics above the list follow its filters and tag
+  - [ ] An action refreshes the metrics and rows without a full reload
+  - [ ] Widgets on list pages respect the resource's policy
+  - [ ] HTTP tests in `demo/tests/` cover the new behavior
+  - [ ] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [ ] The demo uses the feature
+  - [ ] Docs updated, plus Arabic strings in `crates/polypanel/src/i18n.rs` (French and Spanish too)
+  - [ ] CI passes: fmt, clippy, tests, types:check, build
+
+---
+
+### [TASK-36] Add a card view for resource lists
+- **Type**: enhancement
+- **Priority**: ⚡ Medium
+- **Scope**: tables
+- **Pillar**: Architecture & Code Quality
+- **Target**: crates/polypanel/src/tables.rs, packages/polypanel-react/src/components/
+- **Description**: Lists only show as a table. MoonShine's CardsBuilder shows records as cards with a title, subtitle, thumbnail, overlay badges, and buttons, which suits products, people, and media.
+- **Proposed Solution**: Add `Table::cards(Cards::make().title(..).subtitle(..).thumbnail(..).overlay(..).columns(..))`, with a switch between table and cards kept in the saved state. Cards reuse the table's search, filters, sorting, pagination, selection, and record actions.
+- **Acceptance Criteria**:
+  - [ ] Cards show the configured parts and the record actions
+  - [ ] Switching views keeps search, filters, and page
+  - [ ] Cards flow from 1 to the set number of columns by screen width, in both directions
+  - [ ] HTTP tests in `demo/tests/` cover the new behavior
+  - [ ] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [ ] The demo uses the feature
+  - [ ] Docs updated, plus Arabic strings in `crates/polypanel/src/i18n.rs` (French and Spanish too)
+  - [ ] CI passes: fmt, clippy, tests, types:check, build
+
+---
+
+### [TASK-37] Add a built-in bulk edit action
+- **Type**: enhancement
+- **Priority**: ⚡ Medium
+- **Scope**: actions
+- **Pillar**: Critical Bugs & Runtime Safety
+- **Target**: crates/polypanel/src/actions.rs, crates/polypanel/src/handlers.rs
+- **Description**: Changing one field on many records means editing them one by one. MoonShine shows a mass-edit recipe; PolyPanel can make it a built-in action.
+- **Proposed Solution**: Add `BulkAction::edit([fields])`, which opens a modal with the chosen form fields, each with a "change this" checkbox, and saves only the checked ones to every selected record. It reuses the fields' rules, checks `can_edit` per record, runs the save hooks, and saves inside a transaction.
+- **Acceptance Criteria**:
+  - [ ] Only the checked fields change, on every selected record
+  - [ ] Records the user can't edit are skipped and counted in the notification
+  - [ ] Invalid input changes nothing
+  - [ ] HTTP tests in `demo/tests/` cover the new behavior
+  - [ ] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [ ] The demo uses the feature
+  - [ ] Docs updated, plus Arabic strings in `crates/polypanel/src/i18n.rs` (French and Spanish too)
+  - [ ] CI passes: fmt, clippy, tests, types:check, build
+
+---
+
+### [TASK-38] Add settings pages backed by the database
+- **Type**: enhancement
+- **Priority**: ⚡ Medium
+- **Scope**: pages
+- **Pillar**: Architecture & Code Quality
+- **Target**: crates/polypanel/src/pages.rs, crates/polypanel/src/handlers.rs
+- **Description**: Site settings (name, contact email, maintenance flag) need a custom page and table today. MoonShine documents a settings page recipe; Filament leaves it to a Spatie plugin, which PolyPanel doesn't port.
+- **Proposed Solution**: Add a `SettingsPage` trait with `group()` and a `form()`, stored as rows of a `polypanel_settings` table (group, key, JSON value) made by a migration. Read values in code with `polypanel::settings::get::<T>(group, key)`, cached per request.
+- **Acceptance Criteria**:
+  - [ ] The page loads saved values and saves them back with validation
+  - [ ] `settings::get` returns the saved, typed value
+  - [ ] Only users allowed by the page's policy can open or save it
+  - [ ] HTTP tests in `demo/tests/` cover the new behavior
+  - [ ] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [ ] The demo uses the feature
+  - [ ] Docs updated, plus Arabic strings in `crates/polypanel/src/i18n.rs` (French and Spanish too)
+  - [ ] CI passes: fmt, clippy, tests, types:check, build
+
+---
+
+### [TASK-39] Add richer field conditions
+- **Type**: enhancement
+- **Priority**: 🌱 Regular
+- **Scope**: forms
+- **Pillar**: Architecture & Code Quality
+- **Target**: crates/polypanel/src/forms.rs, packages/polypanel-react/src/components/fields.tsx
+- **Description**: `visible_when` only compares for equality, membership, and being filled. MoonShine's showWhen takes operators, several conditions together, dates, and the values of a repeater's own row.
+- **Proposed Solution**: Add `visible_when_op(field, op, value)` with `=`, `!=`, `>`, `<`, `>=`, `<=`, `in`, `not in`, and `contains`; several calls must all hold; `visible_when_date` compares dates; and inside a repeater or builder, a condition reads its own row first. The server evaluates the same conditions, so hidden fields aren't validated or saved.
+- **Acceptance Criteria**:
+  - [ ] Each operator shows and hides fields on the client and the server alike
+  - [ ] Conditions inside a repeater read their own row
+  - [ ] Hidden fields aren't validated or saved
+  - [ ] HTTP tests in `demo/tests/` cover the new behavior
+  - [ ] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [ ] The demo uses the feature
+  - [ ] Docs updated, plus Arabic strings in `crates/polypanel/src/i18n.rs` (French and Spanish too)
+  - [ ] CI passes: fmt, clippy, tests, types:check, build
+
+---
+
+### [TASK-40] Validate fields live, before submitting
+- **Type**: enhancement
+- **Priority**: 🌱 Regular
+- **Scope**: forms
+- **Pillar**: Critical Bugs & Runtime Safety
+- **Target**: crates/polypanel/src/handlers.rs, packages/polypanel-react/src/components/RecordForm.tsx
+- **Description**: Errors show only after submitting. MoonShine supports precognitive validation, which checks a field against the server's rules as it is filled.
+- **Proposed Solution**: Add `Form::live_validation()`: on blur, the form sends a `Precognition: true` request with the touched fields, the server runs the same rules (unique ones included) without saving, and the errors show under those fields.
+- **Acceptance Criteria**:
+  - [ ] A unique-rule error shows on blur, before submitting
+  - [ ] Nothing is saved by a precognitive request
+  - [ ] Hooks with side effects don't run
+  - [ ] HTTP tests in `demo/tests/` cover the new behavior
+  - [ ] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [ ] The demo uses the feature
+  - [ ] Docs updated, plus Arabic strings in `crates/polypanel/src/i18n.rs` (French and Spanish too)
+  - [ ] CI passes: fmt, clippy, tests, types:check, build
+
+---
+
+### [TASK-41] Add roles and permissions
+- **Type**: enhancement
+- **Priority**: 🚨 High-Top
+- **Scope**: auth
+- **Pillar**: Security Vulnerabilities
+- **Target**: crates/polypanel/src/auth.rs, crates/polypanel/src/resource.rs, new crates/polypanel/src/roles.rs
+- **Description**: Each resource writes its own `can_*` checks. MoonShine has role-based access and Filament has the Shield plugin, which make permissions per resource and ability and manage them from the panel.
+- **Proposed Solution**: Add opt-in `PanelBuilder::roles()`: migrations for roles, permissions, and their links to users; permissions named `<resource>.<ability>` generated by `polypanel:permissions`; a Roles resource with a permission checklist; and default `can_*` methods that check them. A super admin role passes every check.
+- **Acceptance Criteria**:
+  - [ ] A user without `products.delete` can't delete, through the page or a crafted request
+  - [ ] The Roles resource edits permissions and the change applies on the next request
+  - [ ] Existing `can_*` overrides still win
+  - [ ] HTTP tests in `demo/tests/` cover the new behavior
+  - [ ] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [ ] The demo uses the feature
+  - [ ] Docs updated, plus Arabic strings in `crates/polypanel/src/i18n.rs` (French and Spanish too)
+  - [ ] CI passes: fmt, clippy, tests, types:check, build
+
+---
+
+### [TASK-42] Add social login
+- **Type**: enhancement
+- **Priority**: 🌱 Regular
+- **Scope**: auth
+- **Pillar**: Security Vulnerabilities
+- **Target**: crates/polypanel/src/login.rs, crates/polypanel/src/accounts.rs
+- **Description**: Users can only sign in with a password. MoonShine has a Socialite package, and Filament has a social login plugin.
+- **Proposed Solution**: Add `PanelBuilder::oauth_provider(OAuth::github(..))` (GitHub, Google, and a generic OAuth 2 provider) with the authorization code flow, PKCE, and a `state` check. Accounts link by verified email or from the profile page, and a `polypanel_social_accounts` table holds the links. Registration through a provider follows the panel's registration setting.
+- **Acceptance Criteria**:
+  - [ ] Signing in with a linked provider works, and a bad `state` is refused
+  - [ ] An unverified email never links to an existing account
+  - [ ] Users can link and unlink providers on their profile
+  - [ ] HTTP tests in `demo/tests/` cover the new behavior
+  - [ ] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [ ] The demo uses the feature
+  - [ ] Docs updated, plus Arabic strings in `crates/polypanel/src/i18n.rs` (French and Spanish too)
+  - [ ] CI passes: fmt, clippy, tests, types:check, build
+
+---
+
+### [TASK-43] Serve resources as a JSON API with tokens and an OpenAPI document
+- **Type**: enhancement
+- **Priority**: 🌱 Regular
+- **Scope**: api
+- **Pillar**: Architecture & Code Quality
+- **Target**: new crates/polypanel/src/api.rs, crates/polypanel/src/panel.rs
+- **Description**: Resources are only reachable through the panel's pages. MoonShine has an API mode with JWT tokens and an OpenAPI generator.
+- **Proposed Solution**: Add `PanelBuilder::api()`, which serves `GET/POST /api/{resource}` and `GET/PUT/DELETE /api/{resource}/{id}` with the resource's fields, rules, policies, hooks, search, filters, and tenant scope. Users make personal access tokens on their profile (stored hashed), and `/api/openapi.json` describes every resource.
+- **Acceptance Criteria**:
+  - [ ] CRUD works with a token and is refused without one or after it is revoked
+  - [ ] Validation errors come back as JSON, and policies apply
+  - [ ] The OpenAPI document validates and lists every exposed resource
+  - [ ] HTTP tests in `demo/tests/` cover the new behavior
+  - [ ] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [ ] The demo uses the feature
+  - [ ] Docs updated, plus Arabic strings in `crates/polypanel/src/i18n.rs` (French and Spanish too)
+  - [ ] CI passes: fmt, clippy, tests, types:check, build
+
+---
+
+### [TASK-44] Back resources with any data source
+- **Type**: enhancement
+- **Priority**: 🌱 Regular
+- **Scope**: resources
+- **Pillar**: Architecture & Code Quality
+- **Target**: crates/polypanel/src/resource.rs, crates/polypanel/src/query.rs
+- **Description**: Every resource needs a database table. MoonShine's CrudResource reads and writes any source, such as an HTTP API, a file, or a list in memory.
+- **Proposed Solution**: Add a `DataSource` trait (`list(query)`, `find`, `create`, `update`, `delete`) and `Resource::data_source()`, defaulting to the current table. Search, sorting, filters, and pagination go to the source as a typed query; features it can't serve (relations, export) hide themselves.
+- **Acceptance Criteria**:
+  - [ ] A resource over an in-memory or JSON-file source lists, searches, creates, edits, and deletes
+  - [ ] Unsupported features don't show
+  - [ ] Database-backed resources are unchanged
+  - [ ] HTTP tests in `demo/tests/` cover the new behavior
+  - [ ] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [ ] The demo uses the feature
+  - [ ] Docs updated, plus Arabic strings in `crates/polypanel/src/i18n.rs` (French and Spanish too)
+  - [ ] CI passes: fmt, clippy, tests, types:check, build
+
+---
+
+### [TASK-45] Add layout and menu building blocks
+- **Type**: enhancement
+- **Priority**: 🌱 Regular
+- **Scope**: panel/layout
+- **Pillar**: Architecture & Code Quality
+- **Target**: crates/polypanel/src/panel.rs, packages/polypanel-react/src/components/Layout.tsx
+- **Description**: MoonShine lets a panel compose its layout (top bar, sidebar, bottom bar on phones, a second bar for a page's own menu), choose a page's layout, and build its menu with dividers, links that open a new tab, and conditions.
+- **Proposed Solution**: Add `PanelBuilder::bottom_navigation()` for phones, `CustomPage::sub_navigation()` shown as a second bar, menu dividers, `new_tab()` and `visible()` on navigation items, and color palettes (`Palette::make(..)`) chosen per panel. Builds on item 20.
+- **Acceptance Criteria**:
+  - [ ] The bottom bar shows on phones only and holds the main navigation
+  - [ ] A page's second bar shows its sub-navigation, on the correct side in Arabic
+  - [ ] Dividers, new-tab links, and hidden items render as set
+  - [ ] HTTP tests in `demo/tests/` cover the new behavior
+  - [ ] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [ ] The demo uses the feature
+  - [ ] Docs updated, plus Arabic strings in `crates/polypanel/src/i18n.rs` (French and Spanish too)
+  - [ ] CI passes: fmt, clippy, tests, types:check, build
+
+---
+
+### [TASK-46] Add UI components for custom pages and view pages
+- **Type**: enhancement
+- **Priority**: 🌱 Regular
+- **Scope**: components
+- **Pillar**: Architecture & Code Quality
+- **Target**: crates/polypanel/src/infolists.rs, crates/polypanel/src/pages.rs, packages/polypanel-react/src/components/
+- **Description**: Custom pages have no ready-made pieces beyond forms, tables, and widgets. MoonShine ships alerts, badges, cards, carousels, popovers, progress bars, ratings, thumbnails, and dropdowns.
+- **Proposed Solution**: Add `Alert`, `Badge`, `Card`, `Carousel`, `Popover`, `ProgressBar`, `Rating`, `Thumbnails`, and `Dropdown` as components for custom pages and infolists, sent as JSON and rendered by `@polypanel/react`. Complements item 30.
+- **Acceptance Criteria**:
+  - [ ] Each component renders, and those that open (carousel, popover, dropdown) work by keyboard
+  - [ ] Every component lays out correctly in Arabic
+  - [ ] Each has an example in the docs and the demo
+  - [ ] HTTP tests in `demo/tests/` cover the new behavior
+  - [ ] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [ ] The demo uses the feature
+  - [ ] Docs updated, plus Arabic strings in `crates/polypanel/src/i18n.rs` (French and Spanish too)
+  - [ ] CI passes: fmt, clippy, tests, types:check, build
+
+---
+
+### [TASK-47] Add slug, range, date range, rating, and position fields
+- **Type**: enhancement
+- **Priority**: 🌱 Regular
+- **Scope**: forms
+- **Pillar**: Architecture & Code Quality
+- **Target**: crates/polypanel/src/forms.rs, packages/polypanel-react/src/components/fields.tsx
+- **Description**: MoonShine has Slug (made from another field), Range and DateRange (two values from one field), a rating input, and Position (numbering in repeaters). PolyPanel has none of them.
+- **Proposed Solution**: Add `Slug::make("slug").from("name")` with a unique check and Arabic-safe transliteration, `Range` and `DateRange` that save to two columns with from-before-to rules, a `Rating` input with a column and an entry, and `Position` for repeater rows. Filters get matching range filters.
+- **Acceptance Criteria**:
+  - [ ] A slug follows its source until edited by hand, and duplicates are refused
+  - [ ] Range and date range save two columns and refuse from after to
+  - [ ] Rating and position render and save
+  - [ ] HTTP tests in `demo/tests/` cover the new behavior
+  - [ ] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [ ] The demo uses the feature
+  - [ ] Docs updated, plus Arabic strings in `crates/polypanel/src/i18n.rs` (French and Spanish too)
+  - [ ] CI passes: fmt, clippy, tests, types:check, build
+
+---
+
+### [TASK-48] Add handlers: reusable background jobs with a button
+- **Type**: enhancement
+- **Priority**: 🌱 Regular
+- **Scope**: actions/jobs
+- **Pillar**: Performance Bottlenecks
+- **Target**: new crates/polypanel/src/jobs.rs, crates/polypanel/src/imports.rs, crates/polypanel/src/exports.rs
+- **Description**: Import and export are special cases. MoonShine's handlers turn any background job into a resource button, with errors and results handled for you.
+- **Proposed Solution**: Add a `Handler` trait (`label`, `icon`, optional `form`, `handle(context)`) registered with `Resource::handlers()`; it shows as a header action, runs as a queued job with progress, and ends with a database notification and optional file. Move import and export onto it.
+- **Acceptance Criteria**:
+  - [ ] A handler runs queued and notifies the user when it ends, or fails
+  - [ ] Import and export behave as before
+  - [ ] Handlers respect the resource's policies
+  - [ ] HTTP tests in `demo/tests/` cover the new behavior
+  - [ ] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [ ] The demo uses the feature
+  - [ ] Docs updated, plus Arabic strings in `crates/polypanel/src/i18n.rs` (French and Spanish too)
+  - [ ] CI passes: fmt, clippy, tests, types:check, build
+

@@ -35,3 +35,10 @@ impl UserFactory {
         self.state(|user, _| user.email_verified_at(None::<Timestamp>))
     }
 }
+
+/// Database notifications go to the user's key.
+impl laravel::notification::Receives<polypanel::notifications::Database> for User {
+    fn route(&self) -> Option<serde_json::Value> {
+        Some(self.id.into())
+    }
+}
