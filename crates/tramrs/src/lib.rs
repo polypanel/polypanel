@@ -19,6 +19,7 @@ pub mod actions;
 pub mod auth;
 pub mod columns;
 pub mod commands;
+pub mod exports;
 pub mod forms;
 pub mod handlers;
 pub mod has_one;
@@ -148,6 +149,7 @@ fn routes(route: &mut Router) {
     route.get("/search", handlers::global_search);
     route.get("/widgets/{widget}", handlers::widget);
     route.get("/imports/{import}/failed-rows", imports::failed_rows);
+    route.get("/exports/{export}/download", exports::download);
     route.get("/notifications", notifications::index);
     route.delete("/notifications", notifications::clear);
     route.get("/notifications/unread", notifications::unread);
@@ -159,6 +161,7 @@ fn routes(route: &mut Router) {
     route.post("/{resource}", handlers::store);
     route.get("/{resource}/create", handlers::create);
     route.get("/{resource}/export", handlers::export);
+    route.post("/{resource}/export", exports::store);
     route.post("/{resource}/import", imports::store);
     route.get("/{resource}/import/example", imports::example);
     route.post("/{resource}/bulk-delete", handlers::bulk_destroy);

@@ -163,6 +163,8 @@ export type TableSchema = {
     bulkDelete: boolean;
     striped: boolean;
     exportable: boolean;
+    /** Exports of more rows than this are queued, and the user is notified when they're ready. */
+    queueExportsOver?: number | null;
     importer?: Importer | null;
     reorderColumn: string | null;
     actions: ActionSchema[];

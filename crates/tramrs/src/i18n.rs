@@ -290,6 +290,16 @@ const ARABIC: &[(&str, &str)] = &[
     ("View records", "عرض السجلات"),
     ("Download failed rows", "تنزيل الصفوف الفاشلة"),
     ("Error", "الخطأ"),
+    (
+        "Your export has started. You'll get a notification when it's ready to download.",
+        "بدأ التصدير. سيصلك إشعار عندما يصبح جاهزاً للتنزيل.",
+    ),
+    ("Export completed", "اكتمل التصدير"),
+    (
+        "Your export of :count rows is ready.",
+        "ملف التصدير جاهز (عدد الصفوف: :count).",
+    ),
+    ("Download", "تنزيل"),
     ("Mark all as read", "تعليم الكل كمقروء"),
     ("Mark as read", "تعليم كمقروء"),
     ("Mark as unread", "تعليم كغير مقروء"),

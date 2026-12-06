@@ -1,5 +1,5 @@
 //! Console commands: `tram:install`, `make:tram-resource`, `make:tram-page`, and
-//! `tram:notifications-table`, and `tram:imports-table`.
+//! `tram:notifications-table`, `tram:imports-table`, and `tram:exports-table`.
 //!
 //! [`TramServiceProvider`](crate::TramServiceProvider) registers them. The generators write plain
 //! source files under the application's base path and never overwrite a file unless `--force` is
@@ -37,7 +37,8 @@ pub fn register(commands: &mut Commands) {
         .add::<MakeResource>()
         .add::<MakePage>()
         .add::<NotificationsTable>()
-        .add::<ImportsTable>();
+        .add::<ImportsTable>()
+        .add::<ExportsTable>();
 }
 
 /// Write Tram's Inertia pages and an admin panel module.
@@ -179,31 +180,12 @@ struct NotificationsTable;
 #[laravel::console::command]
 impl NotificationsTable {
     async fn handle(self, console: &mut Console) -> Result<()> {
-        let base = laravel::config().app.base_path.clone();
-        let existing = fs::read_dir(base.join("database/migrations"))
-            .into_iter()
-            .flatten()
-            .flatten()
-            .any(|entry| {
-                entry
-                    .file_name()
-                    .to_string_lossy()
-                    .ends_with("_create_notifications_table.rs")
-            });
-        if existing {
-            console.warn("A migration for the `notifications` table already exists.");
-            return Ok(());
-        }
-        let path = format!(
-            "database/migrations/{}_create_notifications_table.rs",
-            laravel::now().strftime("%Y_%m_%d_%H%M%S")
-        );
-        write(&base, &path, crate::notifications::MIGRATION, false, console)?;
-        console.note(
-            "Next steps",
+        migration(
+            console,
+            "notifications",
+            crate::notifications::MIGRATION,
             "Run `migrate`, then call `.database_notifications()` on the panel.",
-        );
-        Ok(())
+        )
     }
 }
 
@@ -215,29 +197,53 @@ struct ImportsTable;
 #[laravel::console::command]
 impl ImportsTable {
     async fn handle(self, console: &mut Console) -> Result<()> {
-        let base = laravel::config().app.base_path.clone();
-        let existing = fs::read_dir(base.join("database/migrations"))
-            .into_iter()
-            .flatten()
-            .flatten()
-            .any(|entry| {
-                entry
-                    .file_name()
-                    .to_string_lossy()
-                    .ends_with("_create_imports_table.rs")
-            });
-        if existing {
-            console.warn("A migration for the `imports` table already exists.");
-            return Ok(());
-        }
-        let path = format!(
-            "database/migrations/{}_create_imports_table.rs",
-            laravel::now().strftime("%Y_%m_%d_%H%M%S")
-        );
-        write(&base, &path, crate::imports::MIGRATION, false, console)?;
-        console.note("Next steps", "Run `migrate`, then give a table an `.importer(..)`.");
-        Ok(())
+        migration(
+            console,
+            "imports",
+            crate::imports::MIGRATION,
+            "Run `migrate`, then give a table an `.importer(..)`.",
+        )
     }
+}
+
+/// Write a migration for the `exports` table that queued exports use.
+#[derive(clap::Parser)]
+#[command(name = "tram:exports-table")]
+struct ExportsTable;
+
+#[laravel::console::command]
+impl ExportsTable {
+    async fn handle(self, console: &mut Console) -> Result<()> {
+        migration(
+            console,
+            "exports",
+            crate::exports::MIGRATION,
+            "Run `migrate`, then call `.queue_exports_over(rows)` on a table.",
+        )
+    }
+}
+
+/// Write `database/migrations/{now}_create_{table}_table.rs`, unless a migration of that name
+/// exists.
+fn migration(console: &mut Console, table: &str, contents: &str, next: &str) -> Result<()> {
+    let base = laravel::config().app.base_path.clone();
+    let suffix = format!("_create_{table}_table.rs");
+    let existing = fs::read_dir(base.join("database/migrations"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|entry| entry.file_name().to_string_lossy().ends_with(&suffix));
+    if existing {
+        console.warn(format!("A migration for the `{table}` table already exists."));
+        return Ok(());
+    }
+    let path = format!(
+        "database/migrations/{}{suffix}",
+        laravel::now().strftime("%Y_%m_%d_%H%M%S")
+    );
+    write(&base, &path, contents, false, console)?;
+    console.note("Next steps", next);
+    Ok(())
 }
 
 /// `order item` and `order_item` → `OrderItem`, or an error for a name that isn't one.

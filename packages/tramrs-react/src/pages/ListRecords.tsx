@@ -183,6 +183,23 @@ export default function ListRecords({ panel, resource, table, records, summaries
         return `${resource.url}/export${search ? `?${search}` : ''}`;
     }
 
+    /** An export button: a download, or a queued export when it holds more rows than the table exports at once. */
+    function exportButton(label: string, rows: number, ids?: unknown[]) {
+        const limit = table.queueExportsOver;
+        if (limit !== undefined && limit !== null && rows > limit) {
+            return (
+                <Button variant="secondary" icon="arrow-down-tray" onClick={() => router.post(exportUrl(ids), {}, { preserveScroll: true, preserveState: true })}>
+                    {label}
+                </Button>
+            );
+        }
+        return (
+            <ButtonAnchor variant="secondary" icon="arrow-down-tray" href={exportUrl(ids)}>
+                {label}
+            </ButtonAnchor>
+        );
+    }
+
     /** Where clicking a row goes, if anywhere. */
     function rowUrl(record: RecordData, can: RowPermissions): string | null {
         if (reordering || table.recordUrls === 'none') return null;
@@ -283,11 +300,7 @@ export default function ListRecords({ panel, resource, table, records, summaries
                         <ActionButton key={action.name} action={action} url={resource.url} scope="header" bindKeys />
                     ))}
                     {table.importer && resource.canCreate && <ImportButton importer={table.importer} url={resource.url} label={pluralLabel} />}
-                    {table.exportable && (
-                        <ButtonAnchor variant="secondary" icon="arrow-down-tray" href={exportUrl()}>
-                            {t('Export')}
-                        </ButtonAnchor>
-                    )}
+                    {table.exportable && exportButton(t('Export'), records.total)}
                     {resource.canCreate && createButton()}
                 </>
             }
@@ -306,11 +319,7 @@ export default function ListRecords({ panel, resource, table, records, summaries
                                     onDone={() => action.deselect && setSelected([])}
                                 />
                             ))}
-                        {table.exportable && selected.length > 0 && (
-                            <ButtonAnchor variant="secondary" icon="arrow-down-tray" href={exportUrl(selected)}>
-                                {t('Export selected')}
-                            </ButtonAnchor>
-                        )}
+                        {table.exportable && selected.length > 0 && exportButton(t('Export selected'), selected.length, selected)}
                         {showingTrashed && selected.length > 0 && (
                             <>
                                 <Button variant="secondary" icon="arrow-uturn-left" onClick={() => restore(selected)}>

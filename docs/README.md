@@ -10,7 +10,8 @@ components.
 3. [Resources](resources.md): labels, relationships, relation managers, authorization,
    lifecycle hooks, soft deletes, and global search.
 4. [Forms](forms.md): fields, validation, reactive fields, and layouts.
-5. [Tables](tables.md): columns, filters, summaries, export, and reordering.
+5. [Tables](tables.md): columns, filters, summaries, export (queued for large tables), and
+   reordering.
     - [Importing records](imports.md): CSV files matched to columns, validated row by row in a
       queued job.
 6. [View pages and infolists](infolists.md): read-only record pages.

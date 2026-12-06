@@ -100,7 +100,9 @@ impl Resource for CustomerResource {
 
     fn table(&self, table: Table) -> Table {
         table
-            .exportable()
+            // A real table would queue at a thousand rows or more; five shows it with the seeded
+            // customers. Smaller exports, such as a few selected rows, still download right away.
+            .queue_exports_over(5)
             .columns([
                 TextColumn::make("name").searchable().sortable().description("email"),
                 TextColumn::make("phone").searchable(),

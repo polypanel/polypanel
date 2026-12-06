@@ -147,6 +147,7 @@ cargo run -- make:tram-resource Person --table people
 cargo run -- make:tram-page SalesOverview            # a custom page and its React component
 cargo run -- tram:notifications-table               # the migration for database notifications
 cargo run -- tram:imports-table                     # the migration for CSV imports
+cargo run -- tram:exports-table                     # the migration for queued exports
 ```
 
 Each command registers what it writes in `src/admin/mod.rs`: the `mod` line and a `.resource(..)`
@@ -200,7 +201,9 @@ you pass `--force`. Without the service provider, add the commands with
   shown as removable chips, row groups (`Group::make("status")`, by day, collapsible), rows that open
   their record, empty states with actions, state kept between visits (`.persist_state()`),
   per-page options, and pagination. `.exportable()` adds a CSV download of the filtered
-  rows or the selected ones (fields that look like spreadsheet formulas are defused).
+  rows or the selected ones (fields that look like spreadsheet formulas are defused), and
+  `.queue_exports_over(1000)` exports larger ones in a queued job that notifies the user with a
+  download link.
   Columns can show summaries under the table (`.summarize(Summary::sum())`, `average`, `min`,
   `max`, `count`) computed over every filtered row.
   `.reorderable("sort_order")` lets users drag rows into order (guarded by `can_reorder`), and

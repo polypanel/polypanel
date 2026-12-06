@@ -852,6 +852,7 @@ pub struct Table {
     pub(crate) filters: Vec<Filter>,
     pub(crate) default_sort: Option<(String, bool)>,
     pub(crate) exportable: bool,
+    pub(crate) queue_exports_over: Option<u64>,
     pub(crate) importer: Option<crate::imports::Importer>,
     pub(crate) reorder_column: Option<String>,
     pub(crate) per_page: u64,
@@ -878,6 +879,7 @@ impl Table {
             filters: Vec::new(),
             default_sort: None,
             exportable: false,
+            queue_exports_over: None,
             importer: None,
             reorder_column: None,
             per_page: 10,
@@ -1019,6 +1021,16 @@ impl Table {
         self
     }
 
+    /// Export more than `rows` rows in a queued job, which notifies the user with a download link
+    /// when the file is ready. Smaller exports still download right away; `0` queues every export.
+    /// Implies [`exportable`](Self::exportable). See [`exports`](crate::exports).
+    #[must_use]
+    pub fn queue_exports_over(mut self, rows: u64) -> Self {
+        self.exportable = true;
+        self.queue_exports_over = Some(rows);
+        self
+    }
+
     /// Let users drag rows into order, stored as integers in `column` (such as `sort_order`).
     /// Reordering sorts the table by that column; new records go to the end.
     #[must_use]
@@ -1102,6 +1114,7 @@ impl Table {
             "bulkDelete": self.bulk_delete,
             "striped": self.striped,
             "exportable": self.exportable,
+            "queueExportsOver": self.queue_exports_over,
             "importer": self.importer.as_ref().map(crate::imports::Importer::to_json),
             "reorderColumn": self.reorder_column,
             "actions": actions::to_json(&self.actions).await?,

@@ -202,6 +202,33 @@ TextColumn::make("stock").numeric(0).summarize(Summary::sum().label("Total")),
 `table.exportable()` adds an Export button that downloads the filtered rows as CSV, and an
 "Export selected" bulk action. Values that look like spreadsheet formulas are escaped.
 
+### Queued exports
+
+A large table takes too long to export while the user waits. `queue_exports_over(rows)` exports
+more rows than that in a queued job, and smaller exports, such as a few selected rows, still
+download right away:
+
+```rust
+table.queue_exports_over(1000)
+```
+
+Clicking Export then keeps the user on the list, with a message that the export has started. The
+job reads the rows 500 at a time, with the list's search, filters, and sort, writes the CSV file to
+the default disk under `tram-exports/`, and sends a [database notification](notifications.md) with
+a Download link. Only the user who asked for the export can download it, from
+`GET /{panel}/exports/{id}/download`. `queue_exports_over(0)` queues every export.
+
+Queued exports are remembered in an `exports` table. Write its migration and run it, turn on the
+panel's `.database_notifications()`, and run a queue worker (`cargo run -- queue:work`) unless the
+queue connection is `sync`:
+
+```sh
+cargo run -- tram:exports-table
+cargo run -- migrate
+```
+
+A resource can't use the slug `exports`.
+
 ## Import
 
 `table.importer(Importer::make().columns([..]))` adds an Import button that creates and updates

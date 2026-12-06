@@ -37,7 +37,7 @@ pub struct ListQuery {
     pub(crate) group_direction: Option<String>,
     /// Comma-separated keys of the selected rows, for an export of only those.
     #[serde(skip_serializing)]
-    ids: Option<String>,
+    pub(crate) ids: Option<String>,
 }
 
 impl ListQuery {
@@ -1200,20 +1200,42 @@ pub async fn global_search(
     Ok(Json(json!({ "results": groups })))
 }
 
-/// `GET /{panel}/{resource}/export`: the list's rows as CSV, with the list's search, filters, and
-/// sort, or only the rows in `ids`.
+/// `GET /{panel}/{resource}/export`: the table's columns as CSV, for the rows the list shows
+/// (search, filters, sort), or only the selected ones. A table that queues large exports queues
+/// this one when it has more rows than that, and sends the user back to the list.
 pub async fn export(
     panel: Inject<Panel>,
     Params(slug): Params<String>,
     Query(query): Query<ListQuery>,
     request: Request,
-) -> laravel::Result<Download> {
+) -> laravel::Result<Response> {
     let resource = find(&panel, &slug)?;
     let viewer = panel.viewer(&request).await?;
     deny(resource.can_view_any(&viewer))?;
     let table = resource.table(Table::make());
     deny(table.exportable)?;
 
+    if let Some(limit) = table.queue_exports_over {
+        let total = export_query(resource.as_ref(), &table, &query).count().await?;
+        if total > limit {
+            crate::exports::queue(&panel, &slug, &viewer, &query, total).await?;
+            return Ok(Redirect::back().into_response());
+        }
+    }
+    let columns = export_columns(&table);
+    let mut csv = csv_header(&columns);
+    for record in export_query(resource.as_ref(), &table, &query).get::<Record>().await? {
+        csv.push_str(&csv_line(&columns, record));
+    }
+    let date = laravel::now().strftime("%Y-%m-%d").to_string();
+    Ok(Download::new(format!("{slug}-{date}.csv"), csv)
+        .content_type("text/csv; charset=utf-8")
+        .into_response())
+}
+
+/// The rows an export holds: the list's, with its search, filters, and sort, or only the selected
+/// ones.
+pub(crate) fn export_query(resource: &dyn Resource, table: &Table, query: &ListQuery) -> laravel::db::Builder {
     let list = ListRequest {
         search: &query.search,
         sort: query
@@ -1221,9 +1243,9 @@ pub async fn export(
             .clone()
             .map(|sort| (sort, query.direction.as_deref() == Some("desc"))),
         filters: &query.filters,
-        group: query.group(&table),
+        group: query.group(table),
     };
-    let (mut builder, _) = query::build(resource.as_ref(), &table, &list);
+    let (mut builder, _) = query::build(resource, table, &list);
     if let Some(ids) = query.ids.as_deref().filter(|ids| !ids.is_empty()) {
         let keys: Vec<DbValue<'static>> = ids
             .split(',')
@@ -1233,48 +1255,50 @@ pub async fn export(
         let key = format!("{}.{}", resource.model_table(), resource.primary_key());
         builder = builder.filter(col(key).is_in(keys));
     }
-    let rows = builder.get::<Record>().await?;
+    builder
+}
 
-    // Images are files, not text a spreadsheet can show.
-    let columns: Vec<&Column> = table
+/// The columns an export writes: images are files, not text a spreadsheet can show.
+pub(crate) fn export_columns(table: &Table) -> Vec<&Column> {
+    table
         .columns
         .iter()
         .filter(|column| column.image_disk().is_none())
-        .collect();
-    let mut csv = String::new();
+        .collect()
+}
+
+/// The export's first line: the columns' labels.
+pub(crate) fn csv_header(columns: &[&Column]) -> String {
     let header: Vec<String> = columns
         .iter()
         .map(|column| csv_field(&column.resolved_label()))
         .collect();
-    csv.push_str(&header.join(","));
-    csv.push_str("\r\n");
-    for mut record in rows {
-        query::rename(&mut record);
-        let line: Vec<String> = columns
-            .iter()
-            .map(|column| {
-                let mut value = record.0.get(column.name.split('.').next().unwrap_or_default());
-                for part in column.name.split('.').skip(1) {
-                    value = value.and_then(|value| value.get(part));
-                }
-                let text = match value {
-                    None | Some(Value::Null) => String::new(),
-                    Some(value) if column.is_boolean() => {
-                        let truthy = matches!(value, Value::Bool(true)) || value.as_i64() == Some(1);
-                        (if truthy { "Yes" } else { "No" }).to_owned()
-                    }
-                    Some(Value::String(text)) => text.clone(),
-                    Some(other) => other.to_string(),
-                };
-                csv_field(&text)
-            })
-            .collect();
-        csv.push_str(&line.join(","));
-        csv.push_str("\r\n");
-    }
+    format!("{}\r\n", header.join(","))
+}
 
-    let date = laravel::now().strftime("%Y-%m-%d").to_string();
-    Ok(Download::new(format!("{slug}-{date}.csv"), csv).content_type("text/csv; charset=utf-8"))
+/// One record's line of an export.
+pub(crate) fn csv_line(columns: &[&Column], mut record: Record) -> String {
+    query::rename(&mut record);
+    let line: Vec<String> = columns
+        .iter()
+        .map(|column| {
+            let mut value = record.0.get(column.name.split('.').next().unwrap_or_default());
+            for part in column.name.split('.').skip(1) {
+                value = value.and_then(|value| value.get(part));
+            }
+            let text = match value {
+                None | Some(Value::Null) => String::new(),
+                Some(value) if column.is_boolean() => {
+                    let truthy = matches!(value, Value::Bool(true)) || value.as_i64() == Some(1);
+                    (if truthy { "Yes" } else { "No" }).to_owned()
+                }
+                Some(Value::String(text)) => text.clone(),
+                Some(other) => other.to_string(),
+            };
+            csv_field(&text)
+        })
+        .collect();
+    format!("{}\r\n", line.join(","))
 }
 
 /// One CSV field: quoted when it holds a comma, quote, or line break, and with a leading `'` when
