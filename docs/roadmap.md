@@ -37,24 +37,24 @@ Done:
 ## Phase 5: closing the gap with Filament
 
 The same items, with acceptance criteria for each, are a GitSynk plan at
-`.onsynk/gitsynk/plans/phase-5.text`, ready to become GitHub issues.
+`.onsynk/gitsynk/plans/phase-5.text`, and each is a GitHub issue.
 
-| # | Item | Scope | Size |
-| --- | --- | --- | --- |
-| 20 | Panel chrome | Brand logo (with a dark mode logo), favicon, a sidebar that collapses on desktop, top navigation instead of the sidebar, user menu items, and navigation badges | M |
-| 21 | Safer saving | Unsaved changes alerts, saving in a database transaction, passwords that can be revealed, and verifying a changed email address | M |
-| 22 | Resource structure | Clusters, sub-navigation between a record's pages, nested resources, pages that manage related records, and relation manager groups | L |
-| 23 | Associate and dissociate | Associate and dissociate actions for has-many relation managers, one record or in bulk | S |
-| 24 | Action presentation | Action groups (a dropdown of row actions), slide-overs, modal widths, link and icon button actions, and select actions | M |
-| 25 | More fields | Slider, ToggleButtons, CodeEditor, OneTimeCodeInput, MorphToSelect, and TableSelect | L |
-| 26 | Field options | Hints, prefix and suffix icons, read-only fields, autofocus, input masks, autocomplete, and repeaters that clone items, label them, and show as a table | M |
-| 27 | More columns | ColorColumn, CheckboxColumn, column groups, tooltips, alignment, and relative times | M |
-| 28 | Advanced filtering | A query builder filter with text, number, date, boolean, select, and relationship constraints; multi-select filters; and searching one column at a time | L |
-| 29 | Responsive tables | Split, stack, and grid layouts on small screens, deferred loading, and polling | M |
-| 30 | Layout and infolist components | CodeEntry, Callout, Flex, EmptyState, Html, Text, and Image components, tables embedded in view pages, and the open tab kept in the URL | M |
-| 31 | More charts | Radar, scatter, bubble, and polar area charts | S |
-| 32 | Tenant pages and email codes | Tenant profile and registration pages, tenants found by domain, a billing hook, and multi-factor codes sent by email | L |
-| 33 | Broadcast notifications | Notifications pushed to the browser as they are sent, without polling | M |
+| # | Item | Scope | Size | Issue |
+| --- | --- | --- | --- | --- |
+| 20 | Panel chrome | Brand logo (with a dark mode logo), favicon, a sidebar that collapses on desktop, top navigation instead of the sidebar, user menu items, and navigation badges | M | [#4](https://github.com/tramrs/tramrs/issues/4) |
+| 21 | Safer saving | Unsaved changes alerts, saving in a database transaction, passwords that can be revealed, and verifying a changed email address | M | [#5](https://github.com/tramrs/tramrs/issues/5) |
+| 22 | Resource structure | Clusters, sub-navigation between a record's pages, nested resources, pages that manage related records, and relation manager groups | L | [#6](https://github.com/tramrs/tramrs/issues/6) |
+| 23 | Associate and dissociate | Associate and dissociate actions for has-many relation managers, one record or in bulk | S | [#7](https://github.com/tramrs/tramrs/issues/7) |
+| 24 | Action presentation | Action groups (a dropdown of row actions), slide-overs, modal widths, link and icon button actions, and select actions | M | [#8](https://github.com/tramrs/tramrs/issues/8) |
+| 25 | More fields | Slider, ToggleButtons, CodeEditor, OneTimeCodeInput, MorphToSelect, and TableSelect | L | [#9](https://github.com/tramrs/tramrs/issues/9) |
+| 26 | Field options | Hints, prefix and suffix icons, read-only fields, autofocus, input masks, autocomplete, and repeaters that clone items, label them, and show as a table | M | [#10](https://github.com/tramrs/tramrs/issues/10) |
+| 27 | More columns | ColorColumn, CheckboxColumn, column groups, tooltips, alignment, and relative times | M | [#11](https://github.com/tramrs/tramrs/issues/11) |
+| 28 | Advanced filtering | A query builder filter with text, number, date, boolean, select, and relationship constraints; multi-select filters; and searching one column at a time | L | [#12](https://github.com/tramrs/tramrs/issues/12) |
+| 29 | Responsive tables | Split, stack, and grid layouts on small screens, deferred loading, and polling | M | [#13](https://github.com/tramrs/tramrs/issues/13) |
+| 30 | Layout and infolist components | CodeEntry, Callout, Flex, EmptyState, Html, Text, and Image components, tables embedded in view pages, and the open tab kept in the URL | M | [#14](https://github.com/tramrs/tramrs/issues/14) |
+| 31 | More charts | Radar, scatter, bubble, and polar area charts | S | [#15](https://github.com/tramrs/tramrs/issues/15) |
+| 32 | Tenant pages and email codes | Tenant profile and registration pages, tenants found by domain, a billing hook, and multi-factor codes sent by email | L | [#16](https://github.com/tramrs/tramrs/issues/16) |
+| 33 | Broadcast notifications | Notifications pushed to the browser as they are sent, without polling | M | [#17](https://github.com/tramrs/tramrs/issues/17) |
 
 Not planned: Filament's plugins for Spatie's PHP packages (media library, settings, tags), which
 belong to the PHP ecosystem, and SPA mode, which Inertia already gives every panel.
