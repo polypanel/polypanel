@@ -498,4 +498,56 @@ pub(super) const SPANISH: &[(&str, &str)] = &[
         "Se eliminaron definitivamente :count :label.",
     ),
     ("Done.", "Hecho."),
+    // Tenant pages and email codes
+    ("The name is required.", "El nombre es obligatorio."),
+    ("The name is too long.", "El nombre es demasiado largo."),
+    (
+        "Use lowercase letters, numbers, and dashes.",
+        "Usa letras minúsculas, números y guiones.",
+    ),
+    ("This slug is already taken.", "Este slug ya está en uso."),
+    ("Saved.", "Guardado."),
+    (
+        "Too many codes sent. Try again in a few minutes.",
+        "Se enviaron demasiados códigos. Inténtalo de nuevo en unos minutos.",
+    ),
+    (
+        "We sent a code to your email.",
+        "Te enviamos un código por correo electrónico.",
+    ),
+    ("Email codes enabled.", "Códigos por correo activados."),
+    ("Email codes disabled.", "Códigos por correo desactivados."),
+    ("Email codes", "Códigos por correo"),
+    (
+        "Ask for a code sent to your email address when you sign in.",
+        "Pedir un código enviado a tu correo al iniciar sesión.",
+    ),
+    (
+        "To turn email codes on, send yourself a code and enter it.",
+        "Para activar los códigos por correo, envíate un código e introdúcelo.",
+    ),
+    (
+        "To turn email codes off, send yourself a code and enter it.",
+        "Para desactivar los códigos por correo, envíate un código e introdúcelo.",
+    ),
+    ("Send code", "Enviar código"),
+    (
+        "Enter the code we sent to your email address.",
+        "Introduce el código que enviamos a tu correo.",
+    ),
+    ("Email me a code", "Envíame un código por correo"),
+    ("Send a new code", "Enviar un código nuevo"),
+    (":label settings", "Ajustes de :label"),
+    ("Billing", "Facturación"),
+    ("Register :label", "Crear :label"),
+    ("You will be its first member.", "Serás su primer miembro."),
+    ("Slug", "Slug"),
+    (
+        "In its links. Lowercase letters, numbers, and dashes; left empty, it is made from the name.",
+        "Aparece en sus enlaces. Letras minúsculas, números y guiones; si se deja vacío, se crea a partir del nombre.",
+    ),
+    (
+        "The name everyone in it sees, and its links.",
+        "El nombre que ven todos sus miembros, y sus enlaces.",
+    ),
 ];

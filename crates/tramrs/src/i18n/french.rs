@@ -501,4 +501,56 @@ pub(super) const FRENCH: &[(&str, &str)] = &[
         ":count :label supprimé(s) définitivement.",
     ),
     ("Done.", "Terminé."),
+    // Tenant pages and email codes
+    ("The name is required.", "Le nom est obligatoire."),
+    ("The name is too long.", "Le nom est trop long."),
+    (
+        "Use lowercase letters, numbers, and dashes.",
+        "Utilisez des lettres minuscules, des chiffres et des tirets.",
+    ),
+    ("This slug is already taken.", "Ce slug est déjà pris."),
+    ("Saved.", "Enregistré."),
+    (
+        "Too many codes sent. Try again in a few minutes.",
+        "Trop de codes envoyés. Réessayez dans quelques minutes.",
+    ),
+    (
+        "We sent a code to your email.",
+        "Nous avons envoyé un code à votre adresse e-mail.",
+    ),
+    ("Email codes enabled.", "Codes par e-mail activés."),
+    ("Email codes disabled.", "Codes par e-mail désactivés."),
+    ("Email codes", "Codes par e-mail"),
+    (
+        "Ask for a code sent to your email address when you sign in.",
+        "Demander un code envoyé à votre adresse e-mail lors de la connexion.",
+    ),
+    (
+        "To turn email codes on, send yourself a code and enter it.",
+        "Pour activer les codes par e-mail, envoyez-vous un code et saisissez-le.",
+    ),
+    (
+        "To turn email codes off, send yourself a code and enter it.",
+        "Pour désactiver les codes par e-mail, envoyez-vous un code et saisissez-le.",
+    ),
+    ("Send code", "Envoyer un code"),
+    (
+        "Enter the code we sent to your email address.",
+        "Saisissez le code envoyé à votre adresse e-mail.",
+    ),
+    ("Email me a code", "M’envoyer un code par e-mail"),
+    ("Send a new code", "Envoyer un nouveau code"),
+    (":label settings", "Paramètres : :label"),
+    ("Billing", "Facturation"),
+    ("Register :label", "Créer :label"),
+    ("You will be its first member.", "Vous en serez le premier membre."),
+    ("Slug", "Slug"),
+    (
+        "In its links. Lowercase letters, numbers, and dashes; left empty, it is made from the name.",
+        "Utilisé dans ses liens. Lettres minuscules, chiffres et tirets ; laissé vide, il est tiré du nom.",
+    ),
+    (
+        "The name everyone in it sees, and its links.",
+        "Le nom que voient tous ses membres, et ses liens.",
+    ),
 ];

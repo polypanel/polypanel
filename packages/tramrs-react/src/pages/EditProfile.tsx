@@ -3,18 +3,20 @@ import type { FormEvent } from 'react';
 
 import { AppAuthentication } from '../components/AppAuthentication';
 import { Button } from '../components/Button';
+import { EmailAuthentication } from '../components/EmailAuthentication';
 import { inputClasses } from '../components/fields';
 import { useT } from '../components/i18n';
 import { Layout } from '../components/Layout';
 import { PasswordInput } from '../components/password';
 import { useUnsavedChangesAlert } from '../components/unsaved';
-import type { AppAuthentication as AppAuthenticationProps, PanelProps } from '../types';
+import type { AppAuthentication as AppAuthenticationProps, EmailAuthentication as EmailAuthenticationProps, PanelProps } from '../types';
 
 type Props = {
     panel: PanelProps;
     profile: { name: string | null; email: string | null };
     profileUrl: string;
     mfa?: AppAuthenticationProps | null;
+    emailMfa?: EmailAuthenticationProps | null;
 };
 
 type ProfileForm = {
@@ -25,7 +27,7 @@ type ProfileForm = {
     password_confirmation: string;
 };
 
-export default function EditProfile({ panel, profile, profileUrl, mfa }: Props) {
+export default function EditProfile({ panel, profile, profileUrl, mfa, emailMfa }: Props) {
     const t = useT();
     const form = useForm<ProfileForm>({
         name: profile.name ?? '',
@@ -109,6 +111,11 @@ export default function EditProfile({ panel, profile, profileUrl, mfa }: Props) 
             {mfa && (
                 <div className="mt-6 max-w-2xl">
                     <AppAuthentication mfa={mfa} />
+                </div>
+            )}
+            {emailMfa && (
+                <div className="mt-6 max-w-2xl">
+                    <EmailAuthentication email={emailMfa} />
                 </div>
             )}
         </Layout>

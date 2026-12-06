@@ -27,7 +27,14 @@ const UNSCOPED: &[&str] = &[
     "reset-password",
     "email-verification",
     "locale",
+    crate::tenancy::REGISTER,
 ];
+
+/// Whether `segment`, first in a tenant panel's URL, is one of the user's own pages rather than
+/// a tenant.
+pub(crate) fn is_unscoped(segment: &str) -> bool {
+    UNSCOPED.contains(&segment)
+}
 
 /// The session key holding the language chosen in the language menu.
 pub(crate) const LOCALE: &str = "tram.locale";
@@ -119,6 +126,7 @@ struct PanelInner {
     email_verification: bool,
     /// Multi-factor authentication: `Some(required)`.
     mfa: Option<bool>,
+    email_mfa: bool,
     user_table: String,
     user_key: String,
     resources: Vec<Arc<dyn Resource>>,
@@ -222,6 +230,7 @@ impl Panel {
                 notifications: None,
                 password_reset: false,
                 mfa: None,
+                email_mfa: false,
                 email_verification: false,
                 user_table: "users".into(),
                 user_key: "id".into(),
@@ -353,6 +362,11 @@ impl Panel {
     /// Whether users can protect their account with an authenticator app.
     pub fn has_multi_factor_authentication(&self) -> bool {
         self.inner.mfa.is_some()
+    }
+
+    /// Whether users can get a code by email after their password when they log in.
+    pub fn has_email_authentication(&self) -> bool {
+        self.inner.email_mfa
     }
 
     /// Whether users must set up an authenticator app before they use the panel.
@@ -962,6 +976,16 @@ impl PanelBuilder {
         self
     }
 
+    /// Let users turn on codes sent by email: once they do, logging in asks for a code from their
+    /// inbox after the password. With [`multi_factor_authentication`](Self::multi_factor_authentication)
+    /// too, users with both pick one at the challenge. Needs [`login`](Self::login), a mailer,
+    /// and the `has_email_authentication` column `tram:mfa-table` adds to the users table.
+    #[must_use]
+    pub fn email_authentication(mut self) -> Self {
+        self.inner.email_mfa = true;
+        self
+    }
+
     /// The users table and its key column, when they aren't `users` and `id`.
     #[must_use]
     pub fn user_table(mut self, table: impl Into<String>, key: impl Into<String>) -> Self {
@@ -1126,7 +1150,11 @@ impl PanelBuilder {
         let inner = &self.inner;
         assert!(
             inner.login.is_some()
-                || !(inner.registration || inner.password_reset || inner.email_verification || inner.mfa.is_some()),
+                || !(inner.registration
+                    || inner.password_reset
+                    || inner.email_verification
+                    || inner.mfa.is_some()
+                    || inner.email_mfa),
             "registration, password reset, email verification, and multi-factor authentication need the panel's login: call `.login::<User>()`"
         );
         assert!(

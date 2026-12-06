@@ -18,9 +18,10 @@ The first release, 0.1.0. Nothing has been published to crates.io or npm yet.
 - Login, profile, registration, password reset by email, email verification, and email changes
   confirmed by a link sent to the new address; passwords that can be revealed.
 - Multi-factor authentication with an authenticator app and recovery codes, optional or required
-  per panel.
+  per panel, and codes sent by email that expire, work once, and are rate-limited.
 - Multi-tenancy: records split between teams, the team in the URL, a team switcher, and scoped
-  queries.
+  queries; pages to register a team and edit the current one, teams on their own domains, and a
+  billing hook that can require a subscription.
 - Navigation groups, global search, dark mode, and keyboard shortcuts.
 - Brand logos (with a dark mode logo) and favicons, a sidebar that folds to icons, navigation in
   the top bar, user menu items, and navigation badges.

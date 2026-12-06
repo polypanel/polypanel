@@ -47,6 +47,7 @@ fn guest_routes<U: Authenticatable + Serialize + Send + Sync + 'static>(route: &
     route.post("/login", login::<U>);
     route.get("/login/challenge", crate::mfa::show_challenge);
     route.post("/login/challenge", challenge::<U>);
+    route.post("/login/challenge/email", crate::mfa::send_challenge_email);
 }
 
 fn account_routes<U: Authenticatable + Serialize + Send + Sync + 'static>(route: &mut Router) {
@@ -59,6 +60,9 @@ fn member_routes<U: Authenticatable + Serialize + Send + Sync + 'static>(route: 
     route.post("/profile/mfa", crate::mfa::enable);
     route.delete("/profile/mfa", crate::mfa::disable);
     route.post("/profile/mfa/recovery-codes", crate::mfa::regenerate_recovery_codes);
+    route.post("/profile/mfa/email/code", crate::mfa::send_profile_email_code);
+    route.post("/profile/mfa/email", crate::mfa::enable_email);
+    route.delete("/profile/mfa/email", crate::mfa::disable_email);
 }
 
 /// The panel props of the pages guests see: branding, language, and the `scope`'s render hooks.
@@ -239,6 +243,7 @@ pub async fn show_profile<U: Authenticatable + Serialize + Send + Sync + 'static
                 fields.get("email").and_then(Value::as_str).unwrap_or_default(),
             )
             .await?,
+            emailMfa => crate::mfa::email_profile_props(&panel, &viewer.id().cloned().unwrap_or(Value::Null)).await?,
         },
     ))
 }

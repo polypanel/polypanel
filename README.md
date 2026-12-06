@@ -249,14 +249,17 @@ you pass `--force`. Without the service provider, add the commands with
   page (name, email, and password) and sign-out. Add `.registration()` for a sign-up page,
   `.password_reset()` for reset links by email, `.email_verification()` to keep users out
   until they open the link emailed to them, and `.multi_factor_authentication()` for codes from an
-  authenticator app, with recovery codes, after the password.
+  authenticator app, with recovery codes, after the password, or `.email_authentication()` for
+  codes sent by email.
 - **Several panels**: serve an admin panel and, say, a support panel from one application with
   `TramServiceProvider::new(admin).panel(support)`, each with its own id, path, resources, and
   colors. `.can_access(|viewer| ..)` keeps a panel to the users it's for, and handlers find their
   panel with the `CurrentPanel` argument.
 - **Multi-tenancy**: `.tenant(Tenancy::make("teams"))` puts the team's slug in every URL
   (`/workspace/cairo/tasks`), adds a team switcher to the sidebar, and scopes lists, record
-  pages, widgets, exports, and new records to the team. See [docs/tenancy.md](docs/tenancy.md).
+  pages, widgets, exports, and new records to the team. Users can register teams and edit the
+  current one, teams can have their own domains, and a billing hook can require a subscription.
+  See [docs/tenancy.md](docs/tenancy.md).
 - **Authorization**: give the panel your user type with `.login::<User>()` or `.user::<User>()`, then
   decide per viewer and per record with `can_view_any`, `can_create`, `can_view`, `can_edit`, and
   `can_delete`. Buttons the viewer may not use are hidden, the routes answer 403, and bulk deletes
@@ -409,8 +412,8 @@ The demo's HTTP tests (`demo/tests/admin.rs`) cover the dashboard, searching, so
 validation, creating, editing, deleting, bulk deleting, view pages, actions, policies, hooks,
 login, soft deletes, dashboard widgets, global search, table extras, custom pages, reactive fields,
 relation managers, plugins, file uploads, relationships, and localization in Arabic, French, and Spanish;
-`demo/tests/tenancy.rs` covers multi-tenancy, `demo/tests/mfa.rs` multi-factor
-authentication, and `demo/tests/plugins.rs` plugin routes, migrations, and themes;
+`demo/tests/tenancy.rs` and `demo/tests/tenant_pages.rs` cover multi-tenancy,
+`demo/tests/mfa.rs` and `demo/tests/email_codes.rs` multi-factor authentication, and `demo/tests/plugins.rs` plugin routes, migrations, and themes;
 `demo/tests/resource_testing.rs` uses Tram's testing helpers.
 
 ## Roadmap

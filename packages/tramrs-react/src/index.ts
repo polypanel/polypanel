@@ -1,6 +1,8 @@
 export { default as EditProfile } from './pages/EditProfile';
 export { default as Login } from './pages/Login';
 export { default as MfaChallenge } from './pages/MfaChallenge';
+export { default as RegisterTenant } from './pages/RegisterTenant';
+export { default as EditTenantProfile } from './pages/EditTenantProfile';
 export { default as ViewRecord } from './pages/ViewRecord';
 export { default as CreateRecord } from './pages/CreateRecord';
 export { default as Dashboard } from './pages/Dashboard';

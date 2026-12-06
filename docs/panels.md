@@ -132,6 +132,28 @@ Panel::make()
 to set one up before they use the panel, and keeps them from turning it off. The demo's support
 panel requires it.
 
+#### Codes by email
+
+`.email_authentication()` lets users get a code by email instead, or as well. It needs a mailer
+and the `has_email_authentication` column, which `tram:mfa-table` adds too.
+
+```rust
+Panel::make()
+    .login::<User>()
+    .multi_factor_authentication()
+    .email_authentication()
+```
+
+- **Turning it on.** The profile page gets an "Email codes" section: the user sends themselves a
+  code and types it to turn email codes on, and the same to turn them off.
+- **Logging in.** A user with email codes only gets a code by email right after their password.
+  A user with an app as well uses the app, and can ask for an email from the challenge page.
+- **Safety.** A code has six digits, works once, and expires after ten minutes. A new code
+  replaces the last one. Tram keeps only its hash, in the cache, and sends a user at most three
+  codes every ten minutes; the challenge's limit of five tries a minute applies too.
+
+In tests, fake the mailer and read the code from the `tram::mfa::EmailCodeEmail` it queued.
+
 Because the user is logged in while the challenge waits, routes of your own outside Tram's
 panels should check `tram::mfa::awaiting_code(&request)` before trusting the login. In tests,
 `tram::mfa::current_code(&secret)` gives the code an app would show.

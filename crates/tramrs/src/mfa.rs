@@ -8,11 +8,17 @@
 //!
 //! The secret and the recovery codes' hashes are stored encrypted with the application key, in
 //! two columns of the users table that `tram:mfa-table` adds.
+//!
+//! With [`PanelBuilder::email_authentication`](crate::PanelBuilder::email_authentication), users
+//! can turn on codes sent by email instead, or as well: a six-digit code, good once, for ten
+//! minutes. Tram keeps only its hash, in the cache, and sends at most three codes a user every ten
+//! minutes.
 
 use hmac::{Hmac, KeyInit, Mac};
 use laravel::db::{Value as DbValue, Values, col};
 use laravel::http::{Middleware, Next, Response};
 use laravel::inertia::{self, props};
+use laravel::mail;
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
 use laravel::time::ToSpan;
@@ -28,6 +34,14 @@ use crate::record::{self, Record};
 pub const SECRET_COLUMN: &str = "app_authentication_secret";
 /// The users table's column that holds the encrypted hashes of the unused recovery codes.
 pub const RECOVERY_CODES_COLUMN: &str = "app_authentication_recovery_codes";
+
+/// The users table's column that says whether the user gets codes by email.
+pub const EMAIL_COLUMN: &str = "has_email_authentication";
+
+/// Minutes a code sent by email lasts.
+const EMAIL_CODE_MINUTES: i64 = 10;
+/// How many codes a user can be sent every ten minutes.
+const EMAIL_CODES_SENT: u32 = 3;
 
 /// The session key holding the secret being set up, encrypted.
 const SETUP: &str = "tram.mfa.setup";
@@ -238,16 +252,130 @@ async fn save(panel: &Panel, user: &Value, secret: Option<&str>, codes: Option<&
     Ok(())
 }
 
-/// Whether `code` is the user's current code from their app, or one of their unused recovery
-/// codes, which it then uses up. A code from the app works once.
-async fn check(panel: &Panel, user: &Value, code: &str) -> laravel::Result<bool> {
+fn tag(user: &Value) -> String {
+    user.to_string().trim_matches('"').to_owned()
+}
+
+/// Whether the row's user gets codes by email.
+fn email_on(row: &Map<String, Value>) -> bool {
+    match row.get(EMAIL_COLUMN) {
+        Some(Value::Bool(on)) => *on,
+        Some(Value::Number(number)) => number.as_i64().is_some_and(|number| number != 0),
+        Some(Value::String(text)) => matches!(text.as_str(), "1" | "true" | "t"),
+        _ => false,
+    }
+}
+
+/// Whether the user gets codes by email, in a panel that sends them.
+pub async fn email_enabled(panel: &Panel, user: &Value) -> laravel::Result<bool> {
+    Ok(panel.has_email_authentication() && email_on(&user_row(panel, user).await?))
+}
+
+fn email_code_key(user: &Value) -> String {
+    format!("tram.mfa.email.{}", tag(user))
+}
+
+/// A new six-digit code.
+fn new_email_code() -> String {
+    let mut bytes = [0u8; 4];
+    getrandom::fill(&mut bytes).expect("the operating system's random number generator failed");
+    format!("{:06}", u32::from_be_bytes(bytes) % 1_000_000)
+}
+
+/// The email with a code to log in with.
+#[derive(Debug, Clone)]
+pub struct EmailCodeEmail {
+    /// The six-digit code.
+    pub code: String,
+    /// The panel's name.
+    pub brand: String,
+}
+
+impl mail::Mailable for EmailCodeEmail {
+    fn build(&self) -> laravel::Result<mail::Message> {
+        let brand = self
+            .brand
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;");
+        Ok(mail::Message::new()
+            .subject(format!("Your {} sign-in code", self.brand))
+            .html(format!(
+                "<p>Your sign-in code for {brand} is:</p>\
+                 <p style=\"font-size:24px;font-weight:bold;letter-spacing:4px\">{}</p>\
+                 <p>It works once, for {EMAIL_CODE_MINUTES} minutes. If you didn't try to sign in, \
+                 change your password.</p>",
+                self.code
+            ))
+            .text(format!(
+                "Your sign-in code for {} is: {}\n\nIt works once, for {EMAIL_CODE_MINUTES} minutes. \
+                 If you didn't try to sign in, change your password.",
+                self.brand, self.code
+            )))
+    }
+}
+
+/// Sends the user a new code by email, which replaces any code sent before. Answers `false`,
+/// sending nothing, when the user was sent too many codes lately.
+async fn send_email_code(panel: &Panel, user: &Value) -> laravel::Result<bool> {
+    let limit = format!("tram.mfa.email-sent.{}", tag(user));
+    if rate_limit::attempt(&limit, Limit::per(EMAIL_CODES_SENT, EMAIL_CODE_MINUTES.minutes()))
+        .await?
+        .is_err()
+    {
+        return Ok(false);
+    }
     let row = user_row(panel, user).await?;
-    let Some(secret) = decrypted(&row, SECRET_COLUMN) else {
+    let email = row.get("email").and_then(Value::as_str).or_abort(409)?.to_owned();
+    let code = new_email_code();
+    laravel::cache::put(
+        &email_code_key(user),
+        hash_recovery_code(&code),
+        EMAIL_CODE_MINUTES.minutes(),
+    )
+    .await?;
+    mail::to(email.as_str())
+        .queue(EmailCodeEmail {
+            code,
+            brand: panel.brand_name().to_owned(),
+        })
+        .await?;
+    Ok(true)
+}
+
+/// Whether `code` is the code last sent to the user by email, which it then uses up.
+async fn check_email_code(user: &Value, code: &str) -> laravel::Result<bool> {
+    let code = code.trim().replace([' ', '-'], "");
+    if code.len() != 6 || !code.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Ok(false);
+    }
+    let key = email_code_key(user);
+    let Some(stored) = laravel::cache::get::<String>(&key).await? else {
         return Ok(false);
     };
-    if let Some(step) = matching_step(&secret, code, unix_now()) {
-        let key = format!("tram.mfa.used.{}.{step}", user.to_string().trim_matches('"'));
+    if !constant_time_eq(stored.as_bytes(), hash_recovery_code(&code).as_bytes()) {
+        return Ok(false);
+    }
+    // Only the request that removes the code gets to use it.
+    laravel::cache::forget(&key).await
+}
+
+/// Whether `code` is the user's current code from their app, the code last sent to them by email,
+/// or one of their unused recovery codes, which it then uses up. Every code works once.
+async fn check(panel: &Panel, user: &Value, code: &str) -> laravel::Result<bool> {
+    let row = user_row(panel, user).await?;
+    let secret = decrypted(&row, SECRET_COLUMN);
+    if let Some(secret) = &secret
+        && let Some(step) = matching_step(secret, code, unix_now())
+    {
+        let key = format!("tram.mfa.used.{}.{step}", tag(user));
         return laravel::cache::add(&key, true, 2.minutes()).await;
+    }
+    if panel.has_email_authentication() && email_on(&row) && check_email_code(user, code).await? {
+        return Ok(true);
+    }
+    if secret.is_none() {
+        return Ok(false);
     }
 
     let mut hashes: Vec<String> = decrypted(&row, RECOVERY_CODES_COLUMN)
@@ -276,10 +404,26 @@ fn recovery_codes_left(row: &Map<String, Value>) -> usize {
         .map_or(0, |hashes| hashes.len())
 }
 
+/// Which codes [`require_code`] takes.
+#[derive(Clone, Copy, PartialEq)]
+enum Codes {
+    /// From the app, by email, or a recovery code.
+    Any,
+    /// Only the code sent by email.
+    Email,
+}
+
 /// Checks `code` with a limit of five tries a minute for the user, and fails with an error on
 /// `field` when it is wrong.
-async fn require_code(panel: &Panel, locale: &str, user: &Value, code: &str, field: &str) -> laravel::Result<()> {
-    let key = format!("tram.mfa.{}", user.to_string().trim_matches('"'));
+async fn require_code(
+    panel: &Panel,
+    locale: &str,
+    user: &Value,
+    code: &str,
+    field: &str,
+    codes: Codes,
+) -> laravel::Result<()> {
+    let key = format!("tram.mfa.{}", tag(user));
     if rate_limit::attempt(&key, Limit::per(5, 1.minutes())).await?.is_err() {
         let mut errors = InvalidInput::new();
         errors.add(
@@ -288,7 +432,11 @@ async fn require_code(panel: &Panel, locale: &str, user: &Value, code: &str, fie
         );
         return Err(errors.into());
     }
-    if !check(panel, user, code).await? {
+    let right = match codes {
+        Codes::Any => check(panel, user, code).await?,
+        Codes::Email => check_email_code(user, code).await?,
+    };
+    if !right {
         let mut errors = InvalidInput::new();
         errors.add(field, panel.translate(locale, "The code is invalid.", &[]));
         return Err(errors.into());
@@ -308,7 +456,9 @@ pub(crate) async fn start_challenge(
     user: &Value,
     remember: bool,
 ) -> laravel::Result<bool> {
-    if !panel.has_multi_factor_authentication() || !enabled(panel, user).await? {
+    let app = panel.has_multi_factor_authentication() && enabled(panel, user).await?;
+    let email = email_enabled(panel, user).await?;
+    if !app && !email {
         return Ok(false);
     }
     let session = request.session()?;
@@ -319,6 +469,10 @@ pub(crate) async fn start_challenge(
             remember,
         },
     );
+    // A user with codes by email only gets one right away.
+    if email && !app {
+        send_email_code(panel, user).await?;
+    }
     Ok(true)
 }
 
@@ -339,14 +493,54 @@ pub async fn show_challenge(panel: CurrentPanel, request: Request) -> laravel::R
     if pending_challenge(&request).is_none() {
         return Ok(Response::new(Redirect::to(panel.url(&["login"]))));
     }
+    let viewer = panel.viewer(&request).await?;
+    let user = viewer.id().cloned().or_abort(401)?;
+    let app = panel.has_multi_factor_authentication() && enabled(&panel, &user).await?;
+    let email = email_enabled(&panel, &user).await?;
     Ok(Response::new(inertia::render(
         "Tram/MfaChallenge",
         props! {
             panel => crate::login::guest_panel(&panel, &request, "login"),
             challengeUrl => panel.url(&["login", "challenge"]),
             logoutUrl => panel.url(&["logout"]),
+            providers => json!({ "app": app, "email": email }),
+            emailUrl => email.then(|| panel.url(&["login", "challenge", "email"])),
         },
     )))
+}
+
+/// Fails with an error on `field` saying the user was sent too many codes.
+fn too_many_sent(panel: &Panel, locale: &str, field: &str) -> laravel::Error {
+    let mut errors = InvalidInput::new();
+    errors.add(
+        field,
+        panel.translate(locale, "Too many codes sent. Try again in a few minutes.", &[]),
+    );
+    errors.into()
+}
+
+fn sent(panel: &Panel, request: &Request) -> laravel::Result<()> {
+    let locale = panel.locale_for(request);
+    inertia::flash(
+        "tram",
+        json!({ "type": "success", "message": panel.translate(&locale, "We sent a code to your email.", &[]) }),
+    )
+}
+
+/// `POST /{panel}/login/challenge/email`: send a new code by email to the user whose login waits
+/// for one.
+pub async fn send_challenge_email(panel: CurrentPanel, request: Request) -> laravel::Result<Redirect> {
+    let Some(url) = pending_challenge(&request) else {
+        return Ok(Redirect::to(panel.url(&["login"])));
+    };
+    let viewer = panel.viewer(&request).await?;
+    let user = viewer.id().cloned().or_abort(401)?;
+    email_enabled(&panel, &user).await?.then_some(()).or_abort(404)?;
+    if !send_email_code(&panel, &user).await? {
+        return Err(too_many_sent(&panel, &panel.locale_for(&request), "code"));
+    }
+    sent(&panel, &request)?;
+    Ok(Redirect::to(url))
 }
 
 /// The answer to the challenge: whether to remember the user, when the code is right.
@@ -359,7 +553,7 @@ pub(crate) async fn answer_challenge(panel: &Panel, request: &Request) -> larave
     let user = viewer.id().cloned().or_abort(401)?;
     let input: Map<String, Value> = request.parse()?;
     let code = input.get("code").and_then(Value::as_str).unwrap_or_default();
-    require_code(panel, &panel.locale_for(request), &user, code, "code").await?;
+    require_code(panel, &panel.locale_for(request), &user, code, "code", Codes::Any).await?;
     session.forget(CHALLENGE);
     Ok(Some(challenge.remember))
 }
@@ -377,6 +571,7 @@ impl Middleware for RequireAppAuthentication {
             let viewer = self.panel.viewer(&request).await?;
             if let Some(user) = viewer.id()
                 && !enabled(&self.panel, user).await?
+                && !email_enabled(&self.panel, user).await?
             {
                 if request.expects_json() {
                     return Err(laravel::abort(403));
@@ -490,7 +685,15 @@ pub async fn disable(panel: CurrentPanel, request: Request) -> laravel::Result<R
     let viewer = panel.viewer(&request).await?;
     let user = viewer.id().cloned().or_abort(401)?;
     let code = code_input(&request)?;
-    require_code(&panel, &panel.locale_for(&request), &user, &code, "disable_code").await?;
+    require_code(
+        &panel,
+        &panel.locale_for(&request),
+        &user,
+        &code,
+        "disable_code",
+        Codes::Any,
+    )
+    .await?;
     save(&panel, &user, None, None).await?;
     saved(&panel, &request, "Authenticator app disabled.")
 }
@@ -501,12 +704,79 @@ pub async fn regenerate_recovery_codes(panel: CurrentPanel, request: Request) ->
     let viewer = panel.viewer(&request).await?;
     let user = viewer.id().cloned().or_abort(401)?;
     let code = code_input(&request)?;
-    require_code(&panel, &panel.locale_for(&request), &user, &code, "recovery_code").await?;
+    require_code(
+        &panel,
+        &panel.locale_for(&request),
+        &user,
+        &code,
+        "recovery_code",
+        Codes::Any,
+    )
+    .await?;
     let secret = secret_of(&panel, &user).await?.or_abort(409)?;
     let codes = new_recovery_codes();
     save(&panel, &user, Some(&secret), Some(&codes)).await?;
     request.session()?.put(NEW_CODES, &codes);
     saved(&panel, &request, "New recovery codes generated.")
+}
+
+/// The profile page's `emailMfa` prop: whether the user gets codes by email, and where to turn
+/// them on or off.
+pub(crate) async fn email_profile_props(panel: &Panel, user: &Value) -> laravel::Result<Value> {
+    if !panel.has_email_authentication() {
+        return Ok(Value::Null);
+    }
+    Ok(json!({
+        "enabled": email_on(&user_row(panel, user).await?),
+        "url": panel.url(&["profile", "mfa", "email"]),
+        "sendUrl": panel.url(&["profile", "mfa", "email", "code"]),
+    }))
+}
+
+/// `POST /{panel}/profile/mfa/email/code`: send the user a code, to turn email codes on or off
+/// with.
+pub async fn send_profile_email_code(panel: CurrentPanel, request: Request) -> laravel::Result<Redirect> {
+    panel.has_email_authentication().then_some(()).or_abort(404)?;
+    let viewer = panel.viewer(&request).await?;
+    let user = viewer.id().cloned().or_abort(401)?;
+    if !send_email_code(&panel, &user).await? {
+        return Err(too_many_sent(&panel, &panel.locale_for(&request), "email_code"));
+    }
+    sent(&panel, &request)?;
+    Ok(Redirect::to(panel.url(&["profile"])))
+}
+
+async fn set_email(panel: &Panel, request: &Request, on: bool) -> laravel::Result<()> {
+    panel.has_email_authentication().then_some(()).or_abort(404)?;
+    let viewer = panel.viewer(request).await?;
+    let user = viewer.id().cloned().or_abort(401)?;
+    let code = code_input(request)?;
+    require_code(
+        panel,
+        &panel.locale_for(request),
+        &user,
+        &code,
+        "email_code",
+        Codes::Email,
+    )
+    .await?;
+    laravel::db::table(panel.user_table().to_owned())
+        .filter(col(panel.user_key()).eq(user_key(&user)?))
+        .update(Values::new().set(EMAIL_COLUMN, on))
+        .await?;
+    Ok(())
+}
+
+/// `POST /{panel}/profile/mfa/email`: turn on codes by email, given the code just sent.
+pub async fn enable_email(panel: CurrentPanel, request: Request) -> laravel::Result<Redirect> {
+    set_email(&panel, &request, true).await?;
+    saved(&panel, &request, "Email codes enabled.")
+}
+
+/// `DELETE /{panel}/profile/mfa/email`: turn off codes by email, given the code just sent.
+pub async fn disable_email(panel: CurrentPanel, request: Request) -> laravel::Result<Redirect> {
+    set_email(&panel, &request, false).await?;
+    saved(&panel, &request, "Email codes disabled.")
 }
 
 /// The migration `tram:mfa-table` writes.
@@ -517,6 +787,7 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
         .alter("users", |table| {
             table.text("app_authentication_secret").nullable();
             table.text("app_authentication_recovery_codes").nullable();
+            table.boolean("has_email_authentication").default(false);
         })
         .await
 }
@@ -550,6 +821,21 @@ mod tests {
         );
         assert_eq!(matching_step(&secret, &code, now + 90), None);
         assert_eq!(matching_step(&secret, "12345", now), None);
+    }
+
+    #[test]
+    fn email_codes_have_six_digits() {
+        for _ in 0..20 {
+            let code = new_email_code();
+            assert_eq!(code.len(), 6);
+            assert!(code.bytes().all(|byte| byte.is_ascii_digit()));
+        }
+        let mut row = Map::new();
+        assert!(!email_on(&row));
+        row.insert(EMAIL_COLUMN.into(), json!(1));
+        assert!(email_on(&row));
+        row.insert(EMAIL_COLUMN.into(), json!(false));
+        assert!(!email_on(&row));
     }
 
     #[test]

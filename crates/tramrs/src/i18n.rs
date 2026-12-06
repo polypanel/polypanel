@@ -571,6 +571,55 @@ const ARABIC: &[(&str, &str)] = &[
     ("Restored :count :label.", "تمت استعادة :count من :label."),
     ("Deleted :count :label for good.", "تم حذف :count من :label نهائيًا."),
     ("Done.", "تم."),
+    // Tenant pages and email codes
+    ("The name is required.", "الاسم مطلوب."),
+    ("The name is too long.", "الاسم طويل جدًا."),
+    (
+        "Use lowercase letters, numbers, and dashes.",
+        "استخدم حروفًا إنجليزية صغيرة وأرقامًا وشرطات.",
+    ),
+    ("This slug is already taken.", "هذا المعرّف مستخدم بالفعل."),
+    ("Saved.", "تم الحفظ."),
+    (
+        "Too many codes sent. Try again in a few minutes.",
+        "أُرسلت رموز كثيرة. حاول مجددًا بعد بضع دقائق.",
+    ),
+    ("We sent a code to your email.", "أرسلنا رمزًا إلى بريدك الإلكتروني."),
+    ("Email codes enabled.", "تم تفعيل الرموز عبر البريد الإلكتروني."),
+    ("Email codes disabled.", "تم تعطيل الرموز عبر البريد الإلكتروني."),
+    ("Email codes", "الرموز عبر البريد الإلكتروني"),
+    (
+        "Ask for a code sent to your email address when you sign in.",
+        "اطلب رمزًا يُرسل إلى بريدك الإلكتروني عند تسجيل الدخول.",
+    ),
+    (
+        "To turn email codes on, send yourself a code and enter it.",
+        "لتفعيل الرموز عبر البريد، أرسل لنفسك رمزًا ثم أدخله.",
+    ),
+    (
+        "To turn email codes off, send yourself a code and enter it.",
+        "لتعطيل الرموز عبر البريد، أرسل لنفسك رمزًا ثم أدخله.",
+    ),
+    ("Send code", "إرسال رمز"),
+    (
+        "Enter the code we sent to your email address.",
+        "أدخل الرمز الذي أرسلناه إلى بريدك الإلكتروني.",
+    ),
+    ("Email me a code", "أرسل لي رمزًا بالبريد"),
+    ("Send a new code", "إرسال رمز جديد"),
+    (":label settings", "إعدادات :label"),
+    ("Billing", "الفوترة"),
+    ("Register :label", "إنشاء :label"),
+    ("You will be its first member.", "ستكون أول عضو فيه."),
+    ("Slug", "المعرّف في الرابط"),
+    (
+        "In its links. Lowercase letters, numbers, and dashes; left empty, it is made from the name.",
+        "يظهر في روابطه. حروف إنجليزية صغيرة وأرقام وشرطات؛ وإن تُرك فارغًا يُنشأ من الاسم.",
+    ),
+    (
+        "The name everyone in it sees, and its links.",
+        "الاسم الذي يراه كل أعضائه، وروابطه.",
+    ),
 ];
 
 #[cfg(test)]

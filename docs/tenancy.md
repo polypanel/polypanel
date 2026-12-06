@@ -71,16 +71,77 @@ impl Resource for CountryResource {
 
 ## URLs and the tenant menu
 
-- `/workspace` sends a user to their first tenant, by name, and answers `403` when they belong to
-  none.
+- `/workspace` sends a user to their first tenant, by name. A user in no tenant goes to
+  [register one](#registering-tenants), or gets a `403` when the panel doesn't allow that.
 - `/workspace/{tenant}/...` answers `404` when the user doesn't belong to the tenant, or it
   doesn't exist.
 - The login, logout, profile, registration, password reset, and language pages have no tenant in
   their URL.
 - The sidebar shows the current tenant above the navigation, with a menu to switch to another.
 
+The menu also links to the tenant's [profile](#the-tenants-profile), its
+[billing](#billing), and [registration](#registering-tenants), when the panel has them.
+
 `panel.url(&["tasks"])` adds the current tenant, so links, redirects, and the notifications of
 queued imports and exports stay under it.
+
+## Registering tenants
+
+`.registration()` lets users create tenants at `/workspace/tenants/register`: they give a name
+and a slug (left empty, it is made from the name), and become the new tenant's first member,
+through a row in the pivot table. The slug must be lowercase letters, numbers, and dashes, unused
+by another tenant, and not one of the panel's own pages, such as `profile` or `tenants`. When the
+tenant table has `created_at` and `updated_at`, they are filled in.
+
+```rust
+Tenancy::make("teams")
+    .label("Team")
+    .registration()
+```
+
+## The tenant's profile
+
+`.profile()` lets the members of a tenant rename it and change its slug at
+`/workspace/{tenant}/tenant-profile`. After a new slug, the panel moves to the tenant's new URLs.
+Who may do this is up to the panel's `can_access` and the tenancy: every member can.
+
+## Tenants on their own domains
+
+`.domain_attribute("domain")` reads each tenant's own domain from that column, such as
+`cairo.example.com`:
+
+- a tenant with a domain is only served there: under any other host its pages answer `404`;
+- a tenant's domain serves that tenant only, so another tenant's pages answer `404` on it;
+- `/workspace` on a tenant's domain opens that tenant, and the tenant menu links to tenants on
+  their domains with full page loads.
+
+Tenants without a domain are served on the application's own hosts. Make sure the domains are in
+`TrustHosts` (or your proxy) so requests for them reach the application.
+
+## Billing
+
+`.billing(..)` takes your [`TenantBilling`](https://docs.rs/tramrs/latest/tram/tenancy/trait.TenantBilling.html):
+whether a tenant is subscribed, and where it manages its subscription. The tenant menu links to
+its billing page. With `.requires_subscription()`, a tenant without a subscription is sent there
+before it uses the panel (JSON requests get a `402`).
+
+```rust
+struct Billing;
+
+impl TenantBilling for Billing {
+    fn is_subscribed<'a>(&'a self, tenant: &'a Tenant) -> SubscribedFuture<'a> {
+        Box::pin(async move { Ok(tenant.record["plan"] != "expired") })
+    }
+
+    fn billing_url(&self, tenant: &Tenant) -> String {
+        format!("https://billing.example.com/teams/{}", tenant.slug)
+    }
+}
+
+Tenancy::make("teams")
+    .billing(Billing)
+    .requires_subscription()
+```
 
 ## In your own code
 
@@ -103,4 +164,6 @@ fn can_delete(&self, viewer: &Viewer, _record: &Map<String, Value>) -> bool {
 `Tenancy::tenants_of(&user_id)` lists the tenants a user belongs to.
 
 The demo's workspace panel (`demo/src/workspace`) has two teams. Log in as `test@example.com`,
-who is in both, or `dubai@example.com`, who is in Dubai only.
+who is in both, or `dubai@example.com`, who is in Dubai only. Its tenancy has registration, the
+profile page, a `domain` column, and billing that sends teams whose `plan` is `expired` to a
+billing site.

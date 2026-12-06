@@ -70,14 +70,16 @@ Done:
   callouts, text, HTML, images, empty states, flex rows, code entries, relation tables inside
   infolists, and tabs kept in the URL;
 - more charts (item 31, [#15](https://github.com/tramrs/tramrs/issues/15)): radar, polar area,
-  scatter, and bubble charts, mirrored in right-to-left languages.
+  scatter, and bubble charts, mirrored in right-to-left languages;
+- tenant pages and email codes (item 32, [#16](https://github.com/tramrs/tramrs/issues/16)):
+  pages to register a tenant and edit the current one, tenants on their own domains, a billing
+  hook that can require a subscription, and multi-factor codes sent by email.
 
 The same items, with acceptance criteria for each, are a GitSynk plan at
 `.onsynk/gitsynk/plans/phase-5.text`, and each is a GitHub issue.
 
 | # | Item | Scope | Size | Issue |
 | --- | --- | --- | --- | --- |
-| 32 | Tenant pages and email codes | Tenant profile and registration pages, tenants found by domain, a billing hook, and multi-factor codes sent by email | L | [#16](https://github.com/tramrs/tramrs/issues/16) |
 | 33 | Broadcast notifications | Notifications pushed to the browser as they are sent, without polling | M | [#17](https://github.com/tramrs/tramrs/issues/17) |
 
 Not planned: Filament's plugins for Spatie's PHP packages (media library, settings, tags), which

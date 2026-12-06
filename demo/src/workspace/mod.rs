@@ -20,7 +20,17 @@ pub fn panel() -> Panel {
         .top_navigation()
         .login::<User>()
         .plugin(crate::plugins::workspace_theme::WorkspaceThemePlugin)
-        .tenant(Tenancy::make("teams").label("Team"))
+        // Users create teams and edit the current one; a team can have its own domain, and a
+        // team whose plan has expired is sent to billing.
+        .tenant(
+            Tenancy::make("teams")
+                .label("Team")
+                .registration()
+                .profile()
+                .domain_attribute("domain")
+                .billing(Billing)
+                .requires_subscription(),
+        )
         .database_notifications()
         .locales(["en", "ar"])
         .translations("ar", crate::admin::TRANSLATIONS.iter().copied())
@@ -55,6 +65,19 @@ pub fn panel() -> Panel {
                 .color("warning"),
         ])
         .build()
+}
+
+/// Where teams pay: a team is subscribed until its plan expires.
+struct Billing;
+
+impl TenantBilling for Billing {
+    fn is_subscribed<'a>(&'a self, tenant: &'a Tenant) -> SubscribedFuture<'a> {
+        Box::pin(async move { Ok(tenant.record.get("plan").and_then(|plan| plan.as_str()) != Some("expired")) })
+    }
+
+    fn billing_url(&self, tenant: &Tenant) -> String {
+        format!("https://billing.example.com/teams/{}", tenant.slug)
+    }
 }
 
 /// A team's tasks.

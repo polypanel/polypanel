@@ -95,7 +95,7 @@ pub mod prelude {
         Group, IconColumn, ImageColumn, SelectColumn, SelectFilter, Split, Stack, Summary, Table, TableLayout,
         TernaryFilter, TextColumn, TextInputColumn, ToggleColumn,
     };
-    pub use crate::tenancy::{Tenancy, Tenant};
+    pub use crate::tenancy::{SubscribedFuture, Tenancy, Tenant, TenantBilling};
     pub use crate::widgets::{Chart, ChartType, CustomWidget, Stat, TableWidget, Widget, WidgetContext};
 }
 
@@ -253,15 +253,32 @@ fn serve(app: &mut Registrar, panel: Panel) {
                             }
                         };
                     }
-                    if panel.tenancy().is_some() {
+                    if let Some(tenancy) = panel.tenancy() {
+                        let (registration, profile) = (tenancy.has_registration(), tenancy.has_profile());
                         // The profile is the user's, in no tenant; the panel's path goes to one.
                         members!(&path, |member: &mut Router| {
                             (login_routes.member)(member);
                             email_change_route(member);
                             member.get("/", tenancy::choose);
+                            if registration {
+                                let register = format!("/{}/register", tenancy::REGISTER);
+                                member.get(&register, tenancy::show_register);
+                                member.post(&register, tenancy::register);
+                            }
                         });
                         let scoped = format!("{path}/{{{}}}", params::TENANT);
-                        members!(&scoped, routes, tenancy::TenantScope { panel: panel.clone() });
+                        members!(
+                            &scoped,
+                            |member: &mut Router| {
+                                if profile {
+                                    let page = format!("/{}", tenancy::PROFILE);
+                                    member.get(&page, tenancy::show_profile);
+                                    member.put(&page, tenancy::update_profile);
+                                }
+                                routes(member);
+                            },
+                            tenancy::TenantScope { panel: panel.clone() }
+                        );
                     } else {
                         members!(&path, |member: &mut Router| {
                             (login_routes.member)(member);

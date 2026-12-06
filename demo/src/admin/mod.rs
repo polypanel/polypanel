@@ -36,6 +36,8 @@ pub fn panel() -> Panel {
         .password_reset()
         .email_verification()
         .multi_factor_authentication()
+        // Or codes sent by email, turned on from the profile page.
+        .email_authentication()
         // Saving is safer: a failing hook undoes the whole save, forms warn before unsaved
         // changes are lost, and a new email address waits for a link sent to it.
         .database_transactions()

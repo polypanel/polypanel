@@ -72,7 +72,14 @@ export type TenantMenu = {
     label: string;
     name: string;
     url: string;
+    /** A tenant on its own domain has a URL with that domain, as `//cairo.example.com/...`. */
     tenants: { name: string; url: string; current: boolean }[];
+    /** Where to register a new tenant, when users can. */
+    registerUrl?: string | null;
+    /** Where to edit the current tenant, when members can. */
+    profileUrl?: string | null;
+    /** Where the current tenant manages its subscription. */
+    billingUrl?: string | null;
 };
 
 export type PanelProps = {
@@ -542,6 +549,13 @@ export type AppAuthentication = {
     recoveryCodesLeft: number;
     url: string;
     recoveryCodesUrl: string;
+};
+
+/** The profile page's section for codes sent by email. */
+export type EmailAuthentication = {
+    enabled: boolean;
+    url: string;
+    sendUrl: string;
 };
 
 /** The panel's theme beyond its primary color: `.font(..)`, `.stylesheet(..)`, `.css_variable(..)`. */

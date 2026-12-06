@@ -61,11 +61,14 @@ async fn the_panel_opens_on_the_users_first_team(app: Application) {
         .await
         .assert_redirect_to("/workspace/dubai");
 
-    // Someone in no team has nowhere to go.
+    // Someone in no team starts one.
     let stranger = create!(User::factory() { email: "stranger@example.com" })
         .await
         .unwrap();
-    app.get("/workspace").acting_as(&stranger).await.assert_forbidden();
+    app.get("/workspace")
+        .acting_as(&stranger)
+        .await
+        .assert_redirect_to("/workspace/tenants/register");
     app.get("/workspace/cairo")
         .acting_as(&stranger)
         .await
