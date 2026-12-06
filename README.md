@@ -434,9 +434,9 @@ Filament, from panel logos and action groups to a query builder filter.
 
 PolyPanel hasn't been published to crates.io or npm yet; until then, install it from GitHub as above.
 [CHANGELOG.md](CHANGELOG.md) records what changes in each version, and
-[docs/releasing.md](docs/releasing.md) is the release checklist. The documentation is also built
-into a site with [Astro](https://astro.build/) in `website/`: run
-`npm run dev --workspace polypanel-website`.
+[docs/releasing.md](docs/releasing.md) is the release checklist. The documentation is also published
+at [polypanel.github.io](https://polypanel.github.io), from
+[polypanel/polypanel.github.io](https://github.com/polypanel/polypanel.github.io).
 
 ## License
 
