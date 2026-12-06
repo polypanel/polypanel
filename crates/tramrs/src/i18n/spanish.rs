@@ -79,6 +79,9 @@ pub(super) const SPANISH: &[(&str, &str)] = &[
     ("Select all", "Seleccionar todo"),
     (":count selected", ":count seleccionados"),
     ("Select :title", "Seleccionar :title"),
+    ("Sort by", "Ordenar por"),
+    ("Ascending", "Ascendente"),
+    ("Descending", "Descendente"),
     ("No :label", "No hay :label"),
     (
         "Try changing your search or filters.",

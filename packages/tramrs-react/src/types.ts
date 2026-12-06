@@ -163,6 +163,8 @@ export type Column = {
     group?: string;
     /** A search box of its own, under the heading. */
     searchableIndividually?: boolean;
+    /** The screen width the column starts showing at, in the table layout. */
+    visibleFrom?: Breakpoint;
 };
 
 /** `parent`: for a select that depends on another field, the value that field must have. */
@@ -249,7 +251,19 @@ export type TableSchema = {
     emptyState?: EmptyState;
     /** Keep the table's search, sort, filters, and grouping between visits, in the tab's session storage. */
     persistState?: boolean;
+    /** How the rows are laid out: rows and columns, cards below a breakpoint (`split`), or always cards (`stack`). */
+    layout?: TableLayout;
+    /** How many cards sit side by side, from each breakpoint up. */
+    contentGrid?: Partial<Record<Breakpoint, number>>;
+    /** The rows load right after the page, as a deferred prop. */
+    deferLoading?: boolean;
+    /** Reload the rows every this many seconds. */
+    poll?: number | null;
 };
+
+export type Breakpoint = 'sm' | 'md' | 'lg' | 'xl';
+
+export type TableLayout = { type: 'table' } | { type: 'split'; from: Breakpoint } | { type: 'stack' };
 
 export type LayoutKind = 'section' | 'grid' | 'fieldset' | 'tabs' | 'tab' | 'wizard' | 'step';
 

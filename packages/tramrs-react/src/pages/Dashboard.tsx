@@ -67,10 +67,10 @@ export default function Dashboard({ panel, widgets, filters = null }: { panel: P
                     Welcome to {panel.brandName}. Add widgets to your panel with <code>.widgets([...])</code>.
                 </p>
             ) : (
-                <div className="grid gap-6 lg:grid-cols-2">
+                <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                     {rows(widgets).map((row) =>
                         Array.isArray(row) ? (
-                            <div key={`stats-${row[0].id}`} className="grid gap-6 sm:grid-cols-2 lg:col-span-2 xl:grid-cols-4">
+                            <div key={`stats-${row[0].id}`} className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:col-span-2 xl:grid-cols-4">
                                 {row.map((stat) => (
                                     <StatCard key={stat.id} stat={stat} url={panel.dashboardUrl} filters={values} />
                                 ))}

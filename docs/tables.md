@@ -234,6 +234,42 @@ empties the table, it offers to clear them instead.
 session: coming back to the list through the sidebar picks up where the user left off. A link with
 its own query string still wins.
 
+## Layout on small screens
+
+A table is rows and columns, and scrolls sideways when they don't fit. On a phone, rows read better
+as cards, each listing its columns with their labels:
+
+```rust
+use tram::prelude::*;
+
+table
+    .columns([..])
+    // Rows and columns from `lg` (1024 pixels) up; a card for each row below that.
+    .layout(Split::from(Breakpoint::Lg))
+```
+
+`Stack::make()` shows cards on every screen, and `content_grid([(Breakpoint::Md, 2),
+(Breakpoint::Xl, 3)])` lays them out side by side: two from `md` up, three from `xl` (one to four).
+A table with a content grid and no layout of its own gets `Stack::make()`. The breakpoints are
+Tailwind's: `Sm` (640 pixels), `Md` (768), `Lg` (1024), and `Xl` (1280).
+
+Cards keep what rows do: they open their record, show editable cells, and carry the row's
+actions. A bar over them selects all and sorts by the sortable columns. Reordering rows uses the
+table layout while it lasts.
+
+`Column::visible_from(Breakpoint::Xl)` leaves a column out of the table on narrower screens, so
+the columns that matter fit; cards still list it.
+
+## Loading and polling
+
+`defer_loading()` renders the page first and loads the rows right after, so a slow query doesn't
+hold up the page: the rows and summaries come as an Inertia deferred prop, and the table shows
+placeholder rows until they arrive. The query only runs for the request that asks for the rows.
+
+`poll(30)` reloads the rows, their summaries, and the filter chips every 30 seconds, in the
+background. The search, filters, page, and selection stay as they are, and polling pauses while
+rows are being reordered.
+
 ## Sorting and pagination
 
 | Method | |

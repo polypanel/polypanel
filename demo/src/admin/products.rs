@@ -383,8 +383,11 @@ impl Resource for ProductResource {
                     .sortable()
                     .group("Inventory")
                     .summarize(Summary::sum().label("Total")),
-                StarRating::column("rating").sortable().toggleable(),
-                ColorColumn::make("color").toggleable(),
+                StarRating::column("rating")
+                    .sortable()
+                    .toggleable()
+                    .visible_from(Breakpoint::Xl),
+                ColorColumn::make("color").toggleable().visible_from(Breakpoint::Xl),
                 SelectColumn::make("status")
                     .options(STATUSES)
                     .rules([Rule::required()])
@@ -402,8 +405,13 @@ impl Resource for ProductResource {
                     .label("Updated")
                     .since()
                     .sortable()
-                    .toggleable(),
+                    .toggleable()
+                    .visible_from(Breakpoint::Xl),
             ])
+            // Cards on phones and tablets, rows and columns from `lg` up; stock moves, so the rows
+            // refresh every half minute.
+            .layout(Split::from(Breakpoint::Lg))
+            .poll(30)
             .filters([
                 SelectFilter::make("status").options(STATUSES).multiple(),
                 SelectFilter::make("category_id")

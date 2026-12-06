@@ -43,6 +43,9 @@ The first release, 0.1.0. Nothing has been published to crates.io or npm yet.
 - A query builder filter with text, number, date, boolean, select, and relationship rules in "or"
   groups, bound as query parameters; select filters that take several options; and search boxes
   for single columns.
+- Tables that show rows as cards on phones (`Split::from(Breakpoint::Md)`) or on every screen
+  (`Stack::make()`), card grids, columns that wait for wider screens, rows loaded right after the
+  page (`defer_loading()`), and polling (`poll(seconds)`) that keeps the selection.
 - Color and checkbox columns, column groups under a shared heading, cell tooltips, column
   alignment, and dates shown as relative times in the panel's language.
 - Tables with search, sorting, filters (including filters with their own forms and filter chips),

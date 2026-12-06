@@ -411,7 +411,7 @@ export function Layout({ panel, title, breadcrumbs = [], subNavigation, actions,
                                 )}
                                 <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
                             </div>
-                            {actions && <div className="flex gap-3">{actions}</div>}
+                            {actions && <div className="flex flex-wrap gap-3">{actions}</div>}
                         </div>
                         {sub ? (
                             <div className="flex flex-col gap-6 lg:flex-row lg:items-start">

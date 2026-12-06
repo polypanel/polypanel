@@ -83,8 +83,12 @@ impl Resource for CollectionResource {
             .columns([
                 TextColumn::make("name").searchable().sortable(),
                 TextColumn::make("slug").searchable(),
+                TextColumn::make("description").limit(80),
                 TextColumn::make("created_at").label("Created").date().sortable(),
             ])
+            // Collections show as cards, two or three side by side, and load after the page.
+            .content_grid([(Breakpoint::Md, 2), (Breakpoint::Xl, 3)])
+            .defer_loading()
             .default_sort("name", false)
     }
 }

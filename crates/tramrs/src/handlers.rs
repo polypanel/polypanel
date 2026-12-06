@@ -256,56 +256,67 @@ pub async fn index(
         .filter(|per_page| table.per_page_options.contains(per_page))
         .unwrap_or(table.per_page);
 
-    let page = builder.paginate::<Record>(per_page).await?;
-    let summaries = query::summaries(resource.as_ref(), &table, &list).await?;
-    let group = list.group.as_ref().and_then(|(name, _)| table.group(name));
-    let mut records = serde_json::to_value(&page)?;
-    let booleans: Vec<&str> = table
-        .columns
-        .iter()
-        .filter(|column| column.is_boolean())
-        .map(|column| column.name.as_str())
-        .collect();
-    let images = image_columns(&table);
-    if let Some(rows) = records.get_mut("data").and_then(Value::as_array_mut) {
-        for row in rows {
-            if let Value::Object(map) = row {
-                let mut record = Record(std::mem::take(map));
-                query::rename(&mut record);
-                record::coerce_booleans(&mut record, booleans.iter().copied());
-                uploads::attach_urls(&images, &mut record.0).await;
-                let hidden = actions::hidden_for(&table.actions, &record.0);
-                if !hidden.is_empty() {
-                    record.0.insert("_hiddenActions".to_owned(), json!(hidden));
+    // A table that defers loading leaves its rows out of the first render, and loads them when
+    // the page asks for them in a partial reload.
+    let load = !table.defer_loading
+        || request
+            .header("x-inertia-partial-data")
+            .is_some_and(|only| only.split(',').any(|prop| prop.trim() == "records"));
+    let (records, summaries) = if load {
+        let page = builder.paginate::<Record>(per_page).await?;
+        let summaries = query::summaries(resource.as_ref(), &table, &list).await?;
+        let group = list.group.as_ref().and_then(|(name, _)| table.group(name));
+        let mut records = serde_json::to_value(&page)?;
+        let booleans: Vec<&str> = table
+            .columns
+            .iter()
+            .filter(|column| column.is_boolean())
+            .map(|column| column.name.as_str())
+            .collect();
+        let images = image_columns(&table);
+        if let Some(rows) = records.get_mut("data").and_then(Value::as_array_mut) {
+            for row in rows {
+                if let Value::Object(map) = row {
+                    let mut record = Record(std::mem::take(map));
+                    query::rename(&mut record);
+                    record::coerce_booleans(&mut record, booleans.iter().copied());
+                    uploads::attach_urls(&images, &mut record.0).await;
+                    let hidden = actions::hidden_for(&table.actions, &record.0);
+                    if !hidden.is_empty() {
+                        record.0.insert("_hiddenActions".to_owned(), json!(hidden));
+                    }
+                    let can = permissions(resource.as_ref(), &viewer, Some(&record.0));
+                    record.0.insert("_can".to_owned(), can);
+                    if let Some(group) = group {
+                        let value = group
+                            .column
+                            .split('.')
+                            .try_fold(&Value::Object(record.0.clone()), |value, key| value.get(key))
+                            .cloned()
+                            .unwrap_or(Value::Null);
+                        let (key, title) = group.title(&value);
+                        let title = if key.is_empty() {
+                            panel.translate(viewer.locale(), "None", &[])
+                        } else {
+                            panel.translate(viewer.locale(), &title, &[])
+                        };
+                        record
+                            .0
+                            .insert("_group".to_owned(), json!({ "key": key, "title": title }));
+                    }
+                    if let RecordUrl::Custom(url) = &table.record_url
+                        && let Some(url) = url(&record.0)
+                    {
+                        record.0.insert("_url".to_owned(), json!(url));
+                    }
+                    *map = record.0;
                 }
-                let can = permissions(resource.as_ref(), &viewer, Some(&record.0));
-                record.0.insert("_can".to_owned(), can);
-                if let Some(group) = group {
-                    let value = group
-                        .column
-                        .split('.')
-                        .try_fold(&Value::Object(record.0.clone()), |value, key| value.get(key))
-                        .cloned()
-                        .unwrap_or(Value::Null);
-                    let (key, title) = group.title(&value);
-                    let title = if key.is_empty() {
-                        panel.translate(viewer.locale(), "None", &[])
-                    } else {
-                        panel.translate(viewer.locale(), &title, &[])
-                    };
-                    record
-                        .0
-                        .insert("_group".to_owned(), json!({ "key": key, "title": title }));
-                }
-                if let RecordUrl::Custom(url) = &table.record_url
-                    && let Some(url) = url(&record.0)
-                {
-                    record.0.insert("_url".to_owned(), json!(url));
-                }
-                *map = record.0;
             }
         }
-    }
+        (records, json!(summaries))
+    } else {
+        (Value::Null, Value::Null)
+    };
 
     let mut schema = table.to_json().await?;
     if resource.soft_deletes()
@@ -348,8 +359,8 @@ pub async fn index(
             subNavigation => crate::structure::sub_navigation(&panel, resource.as_ref(), &viewer, None, ""),
             table => schema,
             indicators,
-            records,
-            summaries,
+            records => deferrable(table.defer_loading, records),
+            summaries => deferrable(table.defer_loading, summaries),
             createForm => create_form,
             query => json!({
                 "search": query.search,
@@ -363,6 +374,15 @@ pub async fn index(
             }),
         },
     ))
+}
+
+/// `value` as a prop, deferred when `defer` says so.
+fn deferrable(defer: bool, value: Value) -> inertia::Prop {
+    if defer {
+        inertia::defer(async move || value)
+    } else {
+        inertia::Prop::value(value)
+    }
 }
 
 /// What a create form starts with: each visible field's empty value.

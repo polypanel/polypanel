@@ -212,7 +212,8 @@ you pass `--force`. Without the service provider, add the commands with
   (`ToggleColumn`, `CheckboxColumn`, `SelectColumn`, `TextInputColumn`, with rules and the edit policy), select
   (one or several options) and ternary filters, a query builder filter with "and" rules in "or" groups,
   search boxes for single columns, date range filters and filters with forms of their own (`Filter::make("price").form([..])`)
-  shown as removable chips, row groups (`Group::make("status")`, by day, collapsible), rows that open
+  shown as removable chips, rows as cards on phones or in a grid (`.layout(Split::from(Breakpoint::Md))`,
+  `.content_grid(..)`), rows loaded after the page (`.defer_loading()`), polling (`.poll(30)`), row groups (`Group::make("status")`, by day, collapsible), rows that open
   their record, empty states with actions, state kept between visits (`.persist_state()`),
   per-page options, and pagination. `.exportable()` adds a CSV download of the filtered
   rows or the selected ones (fields that look like spreadsheet formulas are defused), and

@@ -171,6 +171,9 @@ pub struct Column {
     /// A search box of its own, under the column's heading.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) searchable_individually: bool,
+    /// The screen width the column starts showing at, in the table layout.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    visible_from: Option<Breakpoint>,
 }
 
 /// Where a column's cells and heading sit: at the start (the default), the center, or the end,
@@ -203,6 +206,7 @@ impl Column {
             since: false,
             group: None,
             searchable_individually: false,
+            visible_from: None,
         }
     }
 
@@ -397,6 +401,14 @@ impl Column {
     #[must_use]
     pub fn searchable_individually(mut self) -> Self {
         self.searchable_individually = true;
+        self
+    }
+
+    /// Leave the column out of the table on screens narrower than `breakpoint`, so the columns
+    /// that matter most fit on a phone. Rows shown as cards still list it.
+    #[must_use]
+    pub fn visible_from(mut self, breakpoint: Breakpoint) -> Self {
+        self.visible_from = Some(breakpoint);
         self
     }
 
@@ -1014,6 +1026,50 @@ impl std::fmt::Debug for RecordUrl {
     }
 }
 
+/// A screen width, as Tailwind's breakpoints name them: `sm` is 640 pixels, `md` 768, `lg` 1024,
+/// and `xl` 1280.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Breakpoint {
+    Sm,
+    Md,
+    Lg,
+    Xl,
+}
+
+/// How a table lays out its rows. Build one with [`Split::from`] or [`Stack::make`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum TableLayout {
+    /// Rows and columns, scrolling sideways when the columns don't fit.
+    #[default]
+    Table,
+    /// Rows and columns from `from` up; on narrower screens, each row is a card with its columns
+    /// stacked.
+    Split { from: Breakpoint },
+    /// Each row is a card with its columns stacked, on every screen.
+    Stack,
+}
+
+/// A table that is rows and columns on wide screens and cards on narrow ones.
+pub struct Split;
+
+impl Split {
+    /// Rows and columns from `breakpoint` up, and cards below it.
+    pub fn from(breakpoint: Breakpoint) -> TableLayout {
+        TableLayout::Split { from: breakpoint }
+    }
+}
+
+/// A table whose rows are always cards.
+pub struct Stack;
+
+impl Stack {
+    pub fn make() -> TableLayout {
+        TableLayout::Stack
+    }
+}
+
 /// A resource's list table: columns, filters, default sort, and page size.
 #[derive(Clone, Debug)]
 pub struct Table {
@@ -1039,6 +1095,11 @@ pub struct Table {
     empty_state_icon: Option<String>,
     pub(crate) empty_state_actions: Vec<Action>,
     persist_state: bool,
+    layout: TableLayout,
+    /// How many cards a row of cards holds, from each breakpoint up.
+    content_grid: Vec<(Breakpoint, u8)>,
+    pub(crate) defer_loading: bool,
+    poll: Option<u64>,
 }
 
 impl Table {
@@ -1066,6 +1127,10 @@ impl Table {
             empty_state_icon: None,
             empty_state_actions: Vec::new(),
             persist_state: false,
+            layout: TableLayout::Table,
+            content_grid: Vec::new(),
+            defer_loading: false,
+            poll: None,
         }
     }
 
@@ -1131,6 +1196,44 @@ impl Table {
     #[must_use]
     pub fn persist_state(mut self) -> Self {
         self.persist_state = true;
+        self
+    }
+
+    /// How the rows are laid out: [`Split::from`] a breakpoint, so phones show cards, or
+    /// [`Stack::make`], for cards on every screen.
+    #[must_use]
+    pub fn layout(mut self, layout: TableLayout) -> Self {
+        self.layout = layout;
+        self
+    }
+
+    /// Lay cards out in a grid: how many cards side by side from each breakpoint up, such as
+    /// `[(Breakpoint::Md, 2), (Breakpoint::Xl, 3)]`. A table without a card layout gets
+    /// [`Stack::make`].
+    #[must_use]
+    pub fn content_grid(mut self, columns: impl IntoIterator<Item = (Breakpoint, u8)>) -> Self {
+        self.content_grid = columns
+            .into_iter()
+            .map(|(breakpoint, count)| (breakpoint, count.clamp(1, 4)))
+            .collect();
+        if self.layout == TableLayout::Table {
+            self.layout = TableLayout::Stack;
+        }
+        self
+    }
+
+    /// Show the page first and load the rows right after, so a slow query doesn't hold up the
+    /// page. The rows come as an Inertia deferred prop.
+    #[must_use]
+    pub fn defer_loading(mut self) -> Self {
+        self.defer_loading = true;
+        self
+    }
+
+    /// Reload the rows every `seconds` seconds, keeping the selection, search, and filters.
+    #[must_use]
+    pub fn poll(mut self, seconds: u64) -> Self {
+        self.poll = Some(seconds.max(1));
         self
     }
 
@@ -1361,6 +1464,14 @@ impl Table {
                 "actions": actions::to_json(&self.empty_state_actions).await?,
             },
             "persistState": self.persist_state,
+            "layout": self.layout,
+            "contentGrid": self
+                .content_grid
+                .iter()
+                .map(|(breakpoint, count)| (json!(breakpoint).as_str().unwrap_or_default().to_owned(), json!(count)))
+                .collect::<Map<String, Value>>(),
+            "deferLoading": self.defer_loading,
+            "poll": self.poll,
         }))
     }
 }

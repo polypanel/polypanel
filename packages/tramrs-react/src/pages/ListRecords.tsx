@@ -1,5 +1,5 @@
-import { Link, router, usePage } from '@inertiajs/react';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, router, usePage, usePoll } from '@inertiajs/react';
+import { type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 import { ActionButton, ActionList } from '../components/actions';
 import { Button, ButtonAnchor, ButtonLink } from '../components/Button';
@@ -12,13 +12,14 @@ import { Emphasis, useLanguage, useT } from '../components/i18n';
 import { Layout } from '../components/Layout';
 import { ConfirmModal } from '../components/Modal';
 import { RecordModal, type RecordModalState } from '../components/RecordModal';
-import type { ActionSchema, Column, FilterIndicator, FormSchema, ListQuery, Paginator, PanelProps, RecordData, ResourceProps, SubNavigationItem, TableSchema } from '../types';
+import type { ActionSchema, Breakpoint, Column, FilterIndicator, FormSchema, ListQuery, Paginator, PanelProps, RecordData, ResourceProps, SubNavigationItem, TableSchema } from '../types';
 
 type Props = {
     panel: PanelProps;
     resource: ResourceProps;
     table: TableSchema;
-    records: Paginator;
+    /** Missing while a table that defers loading fetches its rows. */
+    records?: Paginator;
     summaries?: Record<string, { label: string; value: number | string | null }[]>;
     indicators?: FilterIndicator[];
     query: ListQuery;
@@ -52,12 +53,32 @@ function listParams(query: ListQuery, table: TableSchema, page?: number): Record
     return params;
 }
 
+/** Classes for each breakpoint, spelled out so Tailwind finds them. */
+const tableFrom: Record<Breakpoint, string> = { sm: 'hidden sm:block', md: 'hidden md:block', lg: 'hidden lg:block', xl: 'hidden xl:block' };
+const cardsBelow: Record<Breakpoint, string> = { sm: 'sm:hidden', md: 'md:hidden', lg: 'lg:hidden', xl: 'xl:hidden' };
+const cellFrom: Record<Breakpoint, string> = { sm: 'hidden sm:table-cell', md: 'hidden md:table-cell', lg: 'hidden lg:table-cell', xl: 'hidden xl:table-cell' };
+const gridColumns: Record<Breakpoint, string[]> = {
+    sm: ['sm:grid-cols-1', 'sm:grid-cols-2', 'sm:grid-cols-3', 'sm:grid-cols-4'],
+    md: ['md:grid-cols-1', 'md:grid-cols-2', 'md:grid-cols-3', 'md:grid-cols-4'],
+    lg: ['lg:grid-cols-1', 'lg:grid-cols-2', 'lg:grid-cols-3', 'lg:grid-cols-4'],
+    xl: ['xl:grid-cols-1', 'xl:grid-cols-2', 'xl:grid-cols-3', 'xl:grid-cols-4'],
+};
+
+/** A column's cell classes for the screens it shows on. */
+const shownFrom = (column: Column) => (column.visibleFrom ? cellFrom[column.visibleFrom] : '');
+
 type PendingDelete = { ids: unknown[]; label: string; force?: boolean } | null;
 
 type RowPermissions = { trashed: boolean; view: boolean; edit: boolean; delete: boolean; restore: boolean; forceDelete: boolean };
 
-export default function ListRecords({ panel, resource, table, records, summaries = {}, indicators = [], query, createForm, subNavigation }: Props) {
+export default function ListRecords({ panel, resource, table, records: loaded, summaries = {}, indicators = [], query, createForm, subNavigation }: Props) {
     const t = useT();
+    // A table that defers loading renders before its rows arrive.
+    const loading = loaded === undefined;
+    const records = useMemo<Paginator>(
+        () => loaded ?? { data: [], current_page: 1, last_page: 1, per_page: query.perPage, total: 0, from: null, to: null, links: [] },
+        [loaded, query.perPage],
+    );
     const { locale } = useLanguage();
     // English labels read better lowercased mid-sentence; other languages keep their case.
     const lower = (text: string) => (locale === 'en' ? text.toLowerCase() : text);
@@ -133,6 +154,8 @@ export default function ListRecords({ panel, resource, table, records, summaries
     const canBulkDelete = table.bulkDelete && resource.canDelete;
     const selectable = !reordering && (canBulkDelete || table.bulkActions.length > 0 || resource.softDeletes || table.exportable);
     const rows = reordering ? order : records.data;
+    // Dragging rows into order needs the table's rows and columns.
+    const layout = reordering ? { type: 'table' as const } : (table.layout ?? { type: 'table' as const });
 
     function toggleReordering() {
         if (!reordering && table.reorderColumn && (query.sort !== table.reorderColumn || query.direction !== 'asc')) {
@@ -214,6 +237,29 @@ export default function ListRecords({ panel, resource, table, records, summaries
         );
     }
 
+    /** What the viewer may do with a row. */
+    function permissions(record: RecordData): RowPermissions {
+        return (
+            (record._can as RowPermissions | undefined) ?? {
+                trashed: false,
+                view: resource.canView,
+                edit: resource.canEdit,
+                delete: resource.canDelete,
+                restore: false,
+                forceDelete: false,
+            }
+        );
+    }
+
+    /** Go where a click on a row or card leads, unless it was on something with a click of its own. */
+    function open(event: MouseEvent, record: RecordData, url: string | null) {
+        if (!url || (event.target as Element).closest(interactive) || window.getSelection()?.toString()) return;
+        const id = record[key];
+        if (event.metaKey || event.ctrlKey) window.open(url, '_blank');
+        else if (simple && url === `${resource.url}/${String(id)}/edit`) setModal({ mode: 'edit', id });
+        else router.visit(url);
+    }
+
     /** Where clicking a row goes, if anywhere. */
     function rowUrl(record: RecordData, can: RowPermissions): string | null {
         if (reordering || table.recordUrls === 'none') return null;
@@ -241,7 +287,18 @@ export default function ListRecords({ panel, resource, table, records, summaries
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [search]);
 
-    useEffect(() => setSelected([]), [records.current_page, records.total]);
+    // A new page, search, or filter starts a new selection; polling keeps it.
+    const queryKey = JSON.stringify([query, records.current_page]);
+    useEffect(() => setSelected([]), [queryKey]);
+
+    // Polling reloads the rows, and what depends on them, in the background.
+    const poller = usePoll((table.poll ?? 60) * 1000, { only: ['records', 'summaries', 'indicators'] }, { autoStart: false });
+    useEffect(() => {
+        if (!table.poll || reordering) return;
+        poller.start();
+        return poller.stop;
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [table.poll, reordering]);
 
     function sortBy(name: string) {
         const direction = query.sort === name && query.direction === 'asc' ? 'desc' : 'asc';
@@ -303,6 +360,227 @@ export default function ListRecords({ panel, resource, table, records, summaries
         return String(get(record, table.columns[0]?.name ?? key) ?? record[key]);
     }
 
+    /** What a cell shows: an editable control when the viewer may edit it, else the value. */
+    function cell(column: Column, record: RecordData, can: RowPermissions) {
+        const id = record[key];
+        return (
+            <>
+                <div className={`text-gray-950 ${alignment(column).flex}`}>
+                    {isEditable(column) && can.edit && !column.name.includes('.') ? (
+                        <EditableCell column={column} value={get(record, column.name)} url={`${resource.url}/${String(id)}`} label={`${column.label}: ${title(record)}`} />
+                    ) : (
+                        <CellValue column={column} value={get(record, column.name)} record={record} />
+                    )}
+                </div>
+                {column.description && <div className="text-xs text-gray-500">{String(get(record, column.description) ?? '')}</div>}
+            </>
+        );
+    }
+
+    /** A row's links and buttons: view, edit, delete, restore, and the table's record actions. */
+    function rowActions(record: RecordData, can: RowPermissions) {
+        const id = record[key];
+        return (
+            <div className="inline-flex items-center gap-3">
+                {can.view && (
+                    <Link
+                        href={`${resource.url}/${String(id)}`}
+                        className="inline-flex items-center gap-1 font-medium text-gray-500 hover:text-gray-700"
+                    >
+                        <Icon name="eye" className="size-4" />
+                        {t('View')}
+                    </Link>
+                )}
+                {can.edit &&
+                    (simple ? (
+                        <button
+                            type="button"
+                            onClick={() => setModal({ mode: 'edit', id })}
+                            className="inline-flex items-center gap-1 font-medium text-(--tram-primary-600) hover:text-(--tram-primary-700)"
+                        >
+                            <Icon name="pencil-square" className="size-4" />
+                            {t('Edit')}
+                        </button>
+                    ) : (
+                        <Link
+                            href={`${resource.url}/${String(id)}/edit`}
+                            className="inline-flex items-center gap-1 font-medium text-(--tram-primary-600) hover:text-(--tram-primary-700)"
+                        >
+                            <Icon name="pencil-square" className="size-4" />
+                            {t('Edit')}
+                        </Link>
+                    ))}
+                {can.delete && (
+                    <button
+                        type="button"
+                        onClick={() => setPendingDelete({ ids: [id], label: title(record) })}
+                        className="inline-flex items-center gap-1 font-medium text-rose-600 hover:text-rose-700"
+                    >
+                        <Icon name="trash" className="size-4" />
+                        {t('Delete')}
+                    </button>
+                )}
+                {can.restore && (
+                    <button type="button" onClick={() => restore([id])} className="inline-flex items-center gap-1 font-medium text-gray-700 hover:text-gray-950">
+                        <Icon name="arrow-uturn-left" className="size-4" />
+                        {t('Restore')}
+                    </button>
+                )}
+                {can.forceDelete && (
+                    <button
+                        type="button"
+                        onClick={() => setPendingDelete({ ids: [id], label: title(record), force: true })}
+                        className="inline-flex items-center gap-1 font-medium text-rose-600 hover:text-rose-700"
+                    >
+                        <Icon name="trash" className="size-4" />
+                        {t('Force delete')}
+                    </button>
+                )}
+                <ActionList
+                    actions={runnable(table.actions).filter((action) => !((record._hiddenActions as string[] | undefined) ?? []).includes(action.name))}
+                    url={resource.url}
+                    scope="record"
+                    payload={{ _record: id }}
+                    record={record}
+                    ungrouped="menu"
+                />
+            </div>
+        );
+    }
+
+    /** The table without rows: why, and what to do next. */
+    function emptyState() {
+        return (
+            <EmptyState
+                heading={table.emptyState?.heading ? t(table.emptyState.heading) : t('No :label', { label: lower(pluralLabel) })}
+                description={table.emptyState?.description ? t(table.emptyState.description) : null}
+                icon={table.emptyState?.icon ?? 'x-mark'}
+                filtered={Boolean(query.search) || activeFilters > 0 || Object.values(query.columnSearch ?? {}).some(Boolean)}
+                onClear={() => {
+                    setSearch('');
+                    setColumnSearch({});
+                    visit({ search: '', filters: {}, columnSearch: {}, page: 1 });
+                }}
+            >
+                {(table.emptyState?.actions.length ?? 0) > 0
+                    ? table.emptyState?.actions.map((action) => <ActionButton key={action.name} action={action} url={resource.url} scope="header" />)
+                    : resource.canCreate && createButton()}
+            </EmptyState>
+        );
+    }
+
+    /** The rows as cards, each with its columns stacked: on phones, or on every screen. */
+    function cards() {
+        const grid = Object.entries(table.contentGrid ?? {})
+            .map(([breakpoint, count]) => gridColumns[breakpoint as Breakpoint]?.[Math.min(4, Math.max(1, count)) - 1] ?? '')
+            .join(' ');
+        const sortable = columns.filter((column) => column.sortable);
+        return (
+            <div className="space-y-4 p-4" aria-busy={loading}>
+                {(selectable || sortable.length > 0) && (
+                    <div className="flex flex-wrap items-center gap-3 text-sm">
+                        {selectable && (
+                            <label className="flex items-center gap-2 text-gray-700">
+                                <input type="checkbox" checked={allSelected} onChange={() => setSelected(allSelected ? [] : pageIds)} className="rounded border-gray-300 text-(--tram-primary-600)" />
+                                {t('Select all')}
+                            </label>
+                        )}
+                        {sortable.length > 0 && (
+                            <div className="ms-auto flex items-center gap-2">
+                                <label className="flex items-center gap-2">
+                                    <span className="text-gray-500">{t('Sort by')}</span>
+                                    <select
+                                        value={query.sort ?? ''}
+                                        onChange={(event) => visit({ sort: event.target.value, direction: 'asc' })}
+                                        className="rounded-lg border-0 py-1.5 pe-8 ps-3 text-sm ring-1 ring-gray-300 ring-inset"
+                                    >
+                                        {!sortable.some((column) => column.name === query.sort) && <option value="">—</option>}
+                                        {sortable.map((column) => (
+                                            <option key={column.name} value={column.name}>
+                                                {t(column.label)}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                                <button
+                                    type="button"
+                                    onClick={() => visit({ direction: query.direction === 'asc' ? 'desc' : 'asc' })}
+                                    className="rounded-lg p-1.5 text-gray-500 ring-1 ring-gray-300 ring-inset hover:bg-gray-50"
+                                >
+                                    <span className="sr-only">{t(query.direction === 'asc' ? 'Ascending' : 'Descending')}</span>
+                                    <Icon name={query.direction === 'asc' ? 'arrow-up' : 'arrow-down'} className="size-4" />
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                )}
+                {!loading && records.data.length === 0 && <div className="py-12 text-center text-sm">{emptyState()}</div>}
+                <ul className={`grid grid-cols-1 gap-4 ${grid}`}>
+                    {loading && [0, 1, 2].map((card) => <li key={card} aria-hidden="true" className="h-32 animate-pulse rounded-xl bg-gray-100" />)}
+                    {rows.map((record, index) => {
+                        const id = record[key];
+                        const recordGroup = group ? (record._group as { key: string; title: string } | undefined) : undefined;
+                        const startsGroup = recordGroup && (index === 0 || (rows[index - 1]._group as { key: string } | undefined)?.key !== recordGroup.key);
+                        const folded = recordGroup !== undefined && collapsed.includes(recordGroup.key);
+                        const can = permissions(record);
+                        const url = rowUrl(record, can);
+                        const header = startsGroup && recordGroup && group && (
+                            <li key={`group-${recordGroup.key}`} className="col-span-full text-sm font-semibold text-gray-950">
+                                {group.collapsible ? (
+                                    <button
+                                        type="button"
+                                        aria-expanded={!folded}
+                                        onClick={() => setCollapsed((current) => (folded ? current.filter((name) => name !== recordGroup.key) : [...current, recordGroup.key]))}
+                                        className="inline-flex items-center gap-2"
+                                    >
+                                        <Icon name={folded ? 'chevron-down' : 'chevron-up'} className="size-4 text-gray-400" />
+                                        {t(group.label)}: {recordGroup.title}
+                                    </button>
+                                ) : (
+                                    <>
+                                        {t(group.label)}: {recordGroup.title}
+                                    </>
+                                )}
+                            </li>
+                        );
+                        if (folded) return header || null;
+                        return [
+                            header,
+                            <li
+                                key={String(id)}
+                                onClick={(event) => open(event, record, url)}
+                                className={`flex flex-col rounded-xl bg-surface p-4 text-sm shadow-sm ring-1 ${selected.includes(id) ? 'ring-2 ring-(--tram-primary-600)' : 'ring-gray-950/10'} ${url ? 'cursor-pointer hover:bg-gray-50' : ''} ${can.trashed ? 'text-gray-500' : ''}`}
+                            >
+                                <div className="flex flex-1 items-start gap-3">
+                                    {selectable && (
+                                        <input
+                                            type="checkbox"
+                                            aria-label={t('Select :title', { title: title(record) })}
+                                            checked={selected.includes(id)}
+                                            onChange={() => toggle(id)}
+                                            className="mt-0.5 rounded border-gray-300 text-(--tram-primary-600)"
+                                        />
+                                    )}
+                                    <dl className="min-w-0 flex-1 space-y-2">
+                                        {columns.map((column) => (
+                                            <div key={column.name} className="flex items-start justify-between gap-4">
+                                                {column.label && <dt className="shrink-0 text-gray-500">{t(column.label)}</dt>}
+                                                <dd className="min-w-0 text-end break-words" title={cellTooltip(column, get(record, column.name), t)}>
+                                                    {cell(column, record, can)}
+                                                </dd>
+                                            </div>
+                                        ))}
+                                    </dl>
+                                </div>
+                                <div className="mt-3 flex justify-end border-t border-gray-200 pt-3">{rowActions(record, can)}</div>
+                            </li>,
+                        ];
+                    })}
+                </ul>
+            </div>
+        );
+    }
+
     return (
         <Layout
             panel={panel}
@@ -345,7 +623,7 @@ export default function ListRecords({ panel, resource, table, records, summaries
                             </Button>
                         )}
                     </div>
-                    <div ref={toolbar} className="relative flex items-center gap-2">
+                    <div ref={toolbar} className="relative flex flex-wrap items-center gap-2">
                         {canReorder && (
                             <Button variant={reordering ? 'primary' : 'secondary'} icon="arrows-up-down" onClick={toggleReordering}>
                                 {reordering ? t('Done reordering') : t('Reorder')}
@@ -451,296 +729,205 @@ export default function ListRecords({ panel, resource, table, records, summaries
 
                 <FilterIndicators indicators={indicators} onRemove={removeFilters} onClear={() => visit({ filters: {}, page: 1 })} />
 
-                <div className="overflow-x-auto">
-                    <table className="min-w-full divide-y divide-gray-200 text-sm">
-                        <thead className="bg-gray-50">
-                            {columns.some((column) => column.group) && (
-                                <tr className="border-b border-gray-200">
-                                    {(reordering || selectable) && <td colSpan={(reordering ? 1 : 0) + (selectable ? 1 : 0)} />}
-                                    {columnGroups(columns).map((run, index) =>
-                                        run.label ? (
-                                            <th key={index} colSpan={run.span} scope="colgroup" className="border-x border-gray-200 px-4 pt-3 pb-2 text-center text-xs font-semibold tracking-wide text-gray-600 uppercase first:border-s-0">
-                                                {t(run.label)}
-                                            </th>
-                                        ) : (
-                                            <td key={index} colSpan={run.span} />
-                                        ),
-                                    )}
-                                    <td className="sticky end-0 bg-gray-50" />
-                                </tr>
-                            )}
-                            <tr>
-                                {reordering && (
-                                    <th className="w-10 px-4 py-3">
-                                        <span className="sr-only">{t('Drag to reorder')}</span>
-                                    </th>
-                                )}
-                                {selectable && (
-                                    <th className="w-10 px-4 py-3">
-                                        <input
-                                            type="checkbox"
-                                            aria-label={t('Select all')}
-                                            checked={allSelected}
-                                            onChange={() => setSelected(allSelected ? [] : pageIds)}
-                                            className="rounded border-gray-300 text-(--tram-primary-600)"
-                                        />
-                                    </th>
-                                )}
-                                {columns.map((column) => (
-                                    <th key={column.name} scope="col" className={`px-4 py-3 font-semibold whitespace-nowrap text-gray-950 ${alignment(column).text}`}>
-                                        {column.sortable ? (
-                                            <button type="button" onClick={() => sortBy(column.name)} className="group inline-flex items-center gap-1">
-                                                {t(column.label)}
-                                                <Icon
-                                                    name={query.sort === column.name ? (query.direction === 'asc' ? 'chevron-up' : 'chevron-down') : 'chevron-up-down'}
-                                                    className={`size-4 ${query.sort === column.name ? 'text-gray-900' : 'text-gray-400 group-hover:text-gray-600'}`}
-                                                />
-                                            </button>
-                                        ) : (
-                                            t(column.label)
+                {layout.type !== 'table' && <div className={layout.type === 'split' ? cardsBelow[layout.from] : ''}>{cards()}</div>}
+
+                {layout.type !== 'stack' && (
+                    <div className={`overflow-x-auto ${layout.type === 'split' ? tableFrom[layout.from] : ''}`}>
+                        <table className="min-w-full divide-y divide-gray-200 text-sm">
+                            <thead className="bg-gray-50">
+                                {columns.some((column) => column.group) && (
+                                    <tr className="border-b border-gray-200">
+                                        {(reordering || selectable) && <td colSpan={(reordering ? 1 : 0) + (selectable ? 1 : 0)} />}
+                                        {columnGroups(columns).map((run, index) =>
+                                            run.label ? (
+                                                <th key={index} colSpan={run.span} scope="colgroup" className="border-x border-gray-200 px-4 pt-3 pb-2 text-center text-xs font-semibold tracking-wide text-gray-600 uppercase first:border-s-0">
+                                                    {t(run.label)}
+                                                </th>
+                                            ) : (
+                                                <td key={index} colSpan={run.span} />
+                                            ),
                                         )}
-                                    </th>
-                                ))}
-                                <th className="sticky end-0 bg-gray-50 px-4 py-3">
-                                    <span className="sr-only">{t('Actions')}</span>
-                                </th>
-                            </tr>
-                            {table.searchableIndividually && (
+                                        <td className="sticky end-0 bg-gray-50" />
+                                    </tr>
+                                )}
                                 <tr>
-                                    {reordering && <td />}
-                                    {selectable && <td />}
+                                    {reordering && (
+                                        <th className="w-10 px-4 py-3">
+                                            <span className="sr-only">{t('Drag to reorder')}</span>
+                                        </th>
+                                    )}
+                                    {selectable && (
+                                        <th className="w-10 px-4 py-3">
+                                            <input
+                                                type="checkbox"
+                                                aria-label={t('Select all')}
+                                                checked={allSelected}
+                                                onChange={() => setSelected(allSelected ? [] : pageIds)}
+                                                className="rounded border-gray-300 text-(--tram-primary-600)"
+                                            />
+                                        </th>
+                                    )}
                                     {columns.map((column) => (
-                                        <td key={column.name} className="px-4 pb-3">
-                                            {column.searchableIndividually && (
-                                                <input
-                                                    type="search"
-                                                    aria-label={t('Search :column', { column: t(column.label) })}
-                                                    placeholder={t('Search :column', { column: t(column.label) })}
-                                                    value={columnSearch[column.name] ?? ''}
-                                                    onChange={(event) => searchColumn(column.name, event.target.value)}
-                                                    className="block w-full min-w-28 rounded-md border-0 px-2.5 py-1 text-xs font-normal text-gray-950 shadow-sm ring-1 ring-gray-300 ring-inset placeholder:text-gray-400 focus:ring-2 focus:ring-(--tram-primary-600)"
-                                                />
-                                            )}
-                                        </td>
-                                    ))}
-                                    <td className="sticky end-0 bg-gray-50" />
-                                </tr>
-                            )}
-                        </thead>
-                        <tbody className="divide-y divide-gray-200">
-                            {records.data.length === 0 && (
-                                <tr>
-                                    <td colSpan={columns.length + 3} className="px-4 py-16 text-center">
-                                        <EmptyState
-                                            heading={table.emptyState?.heading ? t(table.emptyState.heading) : t('No :label', { label: lower(pluralLabel) })}
-                                            description={table.emptyState?.description ? t(table.emptyState.description) : null}
-                                            icon={table.emptyState?.icon ?? 'x-mark'}
-                                            filtered={Boolean(query.search) || activeFilters > 0 || Object.values(query.columnSearch ?? {}).some(Boolean)}
-                                            onClear={() => {
-                                                setSearch('');
-                                                setColumnSearch({});
-                                                visit({ search: '', filters: {}, columnSearch: {}, page: 1 });
-                                            }}
-                                        >
-                                            {(table.emptyState?.actions.length ?? 0) > 0
-                                                ? table.emptyState?.actions.map((action) => <ActionButton key={action.name} action={action} url={resource.url} scope="header" />)
-                                                : resource.canCreate && createButton()}
-                                        </EmptyState>
-                                    </td>
-                                </tr>
-                            )}
-                            {rows.map((record, index) => {
-                                const id = record[key];
-                                const recordGroup = group ? (record._group as { key: string; title: string } | undefined) : undefined;
-                                const previousGroup = index > 0 ? (rows[index - 1]._group as { key: string } | undefined) : undefined;
-                                const startsGroup = recordGroup && (index === 0 || previousGroup?.key !== recordGroup.key);
-                                const folded = recordGroup !== undefined && collapsed.includes(recordGroup.key);
-                                const can = (record._can as RowPermissions | undefined) ?? {
-                                    trashed: false,
-                                    view: resource.canView,
-                                    edit: resource.canEdit,
-                                    delete: resource.canDelete,
-                                    restore: false,
-                                    forceDelete: false,
-                                };
-                                const url = rowUrl(record, can);
-                                const header = startsGroup && recordGroup && group && (
-                                    <tr key={`group-${recordGroup.key}`} className="bg-gray-50">
-                                        <th colSpan={columns.length + 3} scope="colgroup" className="px-4 py-2 text-start text-sm font-semibold text-gray-950">
-                                            {group.collapsible ? (
-                                                <button
-                                                    type="button"
-                                                    aria-expanded={!folded}
-                                                    onClick={() => setCollapsed((current) => (folded ? current.filter((name) => name !== recordGroup.key) : [...current, recordGroup.key]))}
-                                                    className="inline-flex items-center gap-2"
-                                                >
-                                                    <Icon name={folded ? 'chevron-down' : 'chevron-up'} className="size-4 text-gray-400" />
-                                                    {t(group.label)}: {recordGroup.title}
+                                        <th key={column.name} scope="col" className={`px-4 py-3 font-semibold whitespace-nowrap text-gray-950 ${alignment(column).text} ${shownFrom(column)}`}>
+                                            {column.sortable ? (
+                                                <button type="button" onClick={() => sortBy(column.name)} className="group inline-flex items-center gap-1">
+                                                    {t(column.label)}
+                                                    <Icon
+                                                        name={query.sort === column.name ? (query.direction === 'asc' ? 'chevron-up' : 'chevron-down') : 'chevron-up-down'}
+                                                        className={`size-4 ${query.sort === column.name ? 'text-gray-900' : 'text-gray-400 group-hover:text-gray-600'}`}
+                                                    />
                                                 </button>
                                             ) : (
-                                                <>
-                                                    {t(group.label)}: {recordGroup.title}
-                                                </>
+                                                t(column.label)
                                             )}
                                         </th>
-                                    </tr>
-                                );
-                                if (folded) return header || null;
-                                return [
-                                    header,
-                                    <tr
-                                        key={String(id)}
-                                        onClick={(event) => {
-                                            if (!url || (event.target as Element).closest(interactive) || window.getSelection()?.toString()) return;
-                                            if (event.metaKey || event.ctrlKey) window.open(url, '_blank');
-                                            else if (simple && url === `${resource.url}/${String(id)}/edit`) setModal({ mode: 'edit', id });
-                                            else router.visit(url);
-                                        }}
-                                        draggable={reordering}
-                                        onDragStart={(event) => {
-                                            event.dataTransfer.effectAllowed = 'move';
-                                            setDragging(index);
-                                        }}
-                                        onDragOver={(event) => {
-                                            if (!reordering) return;
-                                            event.preventDefault();
-                                            dragOver(index);
-                                        }}
-                                        onDrop={(event) => event.preventDefault()}
-                                        onDragEnd={() => reordering && saveOrder()}
-                                        className={`group hover:bg-gray-50 ${url ? 'cursor-pointer' : ''} ${dragging === index ? 'opacity-50' : ''} ${reordering ? 'cursor-grab' : ''} ${can.trashed ? 'text-gray-500' : ''} ${table.striped && index % 2 === 1 ? 'bg-gray-50/60' : ''} ${selected.includes(id) ? 'bg-(--tram-primary-50)' : ''}`}
-                                    >
-                                        {reordering && (
-                                            <td className="w-10 px-4 py-3 text-gray-400">
-                                                <Icon name="bars-3" className="size-5" />
-                                            </td>
-                                        )}
-                                        {selectable && (
-                                            <td className="px-4 py-3">
-                                                <input
-                                                    type="checkbox"
-                                                    aria-label={t('Select :title', { title: title(record) })}
-                                                    checked={selected.includes(id)}
-                                                    onChange={() => toggle(id)}
-                                                    className="rounded border-gray-300 text-(--tram-primary-600)"
-                                                />
-                                            </td>
-                                        )}
+                                    ))}
+                                    <th className="sticky end-0 bg-gray-50 px-4 py-3">
+                                        <span className="sr-only">{t('Actions')}</span>
+                                    </th>
+                                </tr>
+                                {table.searchableIndividually && (
+                                    <tr>
+                                        {reordering && <td />}
+                                        {selectable && <td />}
                                         {columns.map((column) => (
-                                            <td key={column.name} title={cellTooltip(column, get(record, column.name), t)} className={`px-4 py-3 whitespace-nowrap text-gray-700 ${alignment(column).text}`}>
-                                                <div className={`text-gray-950 ${alignment(column).flex}`}>
-                                                    {isEditable(column) && can.edit && !column.name.includes('.') ? (
-                                                        <EditableCell
-                                                            column={column}
-                                                            value={get(record, column.name)}
-                                                            url={`${resource.url}/${String(id)}`}
-                                                            label={`${column.label}: ${title(record)}`}
-                                                        />
-                                                    ) : (
-                                                        <CellValue column={column} value={get(record, column.name)} record={record} />
-                                                    )}
-                                                </div>
-                                                {column.description && (
-                                                    <div className="text-xs text-gray-500">{String(get(record, column.description) ?? '')}</div>
+                                            <td key={column.name} className={`px-4 pb-3 ${shownFrom(column)}`}>
+                                                {column.searchableIndividually && (
+                                                    <input
+                                                        type="search"
+                                                        aria-label={t('Search :column', { column: t(column.label) })}
+                                                        placeholder={t('Search :column', { column: t(column.label) })}
+                                                        value={columnSearch[column.name] ?? ''}
+                                                        onChange={(event) => searchColumn(column.name, event.target.value)}
+                                                        className="block w-full min-w-28 rounded-md border-0 px-2.5 py-1 text-xs font-normal text-gray-950 shadow-sm ring-1 ring-gray-300 ring-inset placeholder:text-gray-400 focus:ring-2 focus:ring-(--tram-primary-600)"
+                                                    />
                                                 )}
                                             </td>
                                         ))}
-                                        <td className="sticky end-0 bg-surface px-4 py-3 text-end whitespace-nowrap shadow-[-8px_0_8px_-8px_rgb(0_0_0/0.08)] rtl:shadow-[8px_0_8px_-8px_rgb(0_0_0/0.08)] group-hover:bg-gray-50">
-                                            <div className="inline-flex items-center gap-3">
-                                                {can.view && (
-                                                    <Link
-                                                        href={`${resource.url}/${String(id)}`}
-                                                        className="inline-flex items-center gap-1 font-medium text-gray-500 hover:text-gray-700"
-                                                    >
-                                                        <Icon name="eye" className="size-4" />
-                                                        {t('View')}
-                                                    </Link>
-                                                )}
-                                                {can.edit &&
-                                                    (simple ? (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setModal({ mode: 'edit', id })}
-                                                            className="inline-flex items-center gap-1 font-medium text-(--tram-primary-600) hover:text-(--tram-primary-700)"
-                                                        >
-                                                            <Icon name="pencil-square" className="size-4" />
-                                                            {t('Edit')}
-                                                        </button>
-                                                    ) : (
-                                                        <Link
-                                                            href={`${resource.url}/${String(id)}/edit`}
-                                                            className="inline-flex items-center gap-1 font-medium text-(--tram-primary-600) hover:text-(--tram-primary-700)"
-                                                        >
-                                                            <Icon name="pencil-square" className="size-4" />
-                                                            {t('Edit')}
-                                                        </Link>
-                                                    ))}
-                                                {can.delete && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setPendingDelete({ ids: [id], label: title(record) })}
-                                                        className="inline-flex items-center gap-1 font-medium text-rose-600 hover:text-rose-700"
-                                                    >
-                                                        <Icon name="trash" className="size-4" />
-                                                        {t('Delete')}
-                                                    </button>
-                                                )}
-                                                {can.restore && (
-                                                    <button type="button" onClick={() => restore([id])} className="inline-flex items-center gap-1 font-medium text-gray-700 hover:text-gray-950">
-                                                        <Icon name="arrow-uturn-left" className="size-4" />
-                                                        {t('Restore')}
-                                                    </button>
-                                                )}
-                                                {can.forceDelete && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setPendingDelete({ ids: [id], label: title(record), force: true })}
-                                                        className="inline-flex items-center gap-1 font-medium text-rose-600 hover:text-rose-700"
-                                                    >
-                                                        <Icon name="trash" className="size-4" />
-                                                        {t('Force delete')}
-                                                    </button>
-                                                )}
-                                                <ActionList
-                                                    actions={runnable(table.actions).filter((action) => !((record._hiddenActions as string[] | undefined) ?? []).includes(action.name))}
-                                                    url={resource.url}
-                                                    scope="record"
-                                                    payload={{ _record: id }}
-                                                    record={record}
-                                                    ungrouped="menu"
-                                                />
-                                            </div>
-                                        </td>
-                                    </tr>,
-                                ];
-                            })}
-                        </tbody>
-                        {records.data.length > 0 && columns.some((column) => summaries[column.name]?.length) && (
-                            <tfoot className="border-t border-gray-200 bg-gray-50">
-                                <tr>
-                                    {selectable && <td />}
-                                    {columns.map((column) => (
-                                        <td key={column.name} className="px-4 py-3 align-top whitespace-nowrap">
-                                            {(summaries[column.name] ?? []).map((summary) => (
-                                                <div key={summary.label} className="text-xs">
-                                                    <span className="text-gray-500">{t(summary.label)}: </span>
-                                                    <span className="font-semibold text-gray-950">
-                                                        <SummaryValue column={column} label={summary.label} value={summary.value} />
-                                                    </span>
-                                                </div>
-                                            ))}
-                                        </td>
+                                        <td className="sticky end-0 bg-gray-50" />
+                                    </tr>
+                                )}
+                            </thead>
+                            <tbody className="divide-y divide-gray-200">
+                                {loading &&
+                                    [0, 1, 2].map((row) => (
+                                        <tr key={row} aria-hidden="true">
+                                            <td colSpan={columns.length + 3} className="px-4 py-4">
+                                                <div className="h-4 animate-pulse rounded bg-gray-200" />
+                                            </td>
+                                        </tr>
                                     ))}
-                                    <td className="sticky end-0 bg-gray-50" />
-                                </tr>
-                            </tfoot>
-                        )}
-                    </table>
-                </div>
+                                {!loading && records.data.length === 0 && (
+                                    <tr>
+                                        <td colSpan={columns.length + 3} className="px-4 py-16 text-center">
+                                            {emptyState()}
+                                        </td>
+                                    </tr>
+                                )}
+                                {rows.map((record, index) => {
+                                    const id = record[key];
+                                    const recordGroup = group ? (record._group as { key: string; title: string } | undefined) : undefined;
+                                    const previousGroup = index > 0 ? (rows[index - 1]._group as { key: string } | undefined) : undefined;
+                                    const startsGroup = recordGroup && (index === 0 || previousGroup?.key !== recordGroup.key);
+                                    const folded = recordGroup !== undefined && collapsed.includes(recordGroup.key);
+                                    const can = permissions(record);
+                                    const url = rowUrl(record, can);
+                                    const header = startsGroup && recordGroup && group && (
+                                        <tr key={`group-${recordGroup.key}`} className="bg-gray-50">
+                                            <th colSpan={columns.length + 3} scope="colgroup" className="px-4 py-2 text-start text-sm font-semibold text-gray-950">
+                                                {group.collapsible ? (
+                                                    <button
+                                                        type="button"
+                                                        aria-expanded={!folded}
+                                                        onClick={() => setCollapsed((current) => (folded ? current.filter((name) => name !== recordGroup.key) : [...current, recordGroup.key]))}
+                                                        className="inline-flex items-center gap-2"
+                                                    >
+                                                        <Icon name={folded ? 'chevron-down' : 'chevron-up'} className="size-4 text-gray-400" />
+                                                        {t(group.label)}: {recordGroup.title}
+                                                    </button>
+                                                ) : (
+                                                    <>
+                                                        {t(group.label)}: {recordGroup.title}
+                                                    </>
+                                                )}
+                                            </th>
+                                        </tr>
+                                    );
+                                    if (folded) return header || null;
+                                    return [
+                                        header,
+                                        <tr
+                                            key={String(id)}
+                                            onClick={(event) => open(event, record, url)}
+                                            draggable={reordering}
+                                            onDragStart={(event) => {
+                                                event.dataTransfer.effectAllowed = 'move';
+                                                setDragging(index);
+                                            }}
+                                            onDragOver={(event) => {
+                                                if (!reordering) return;
+                                                event.preventDefault();
+                                                dragOver(index);
+                                            }}
+                                            onDrop={(event) => event.preventDefault()}
+                                            onDragEnd={() => reordering && saveOrder()}
+                                            className={`group hover:bg-gray-50 ${url ? 'cursor-pointer' : ''} ${dragging === index ? 'opacity-50' : ''} ${reordering ? 'cursor-grab' : ''} ${can.trashed ? 'text-gray-500' : ''} ${table.striped && index % 2 === 1 ? 'bg-gray-50/60' : ''} ${selected.includes(id) ? 'bg-(--tram-primary-50)' : ''}`}
+                                        >
+                                            {reordering && (
+                                                <td className="w-10 px-4 py-3 text-gray-400">
+                                                    <Icon name="bars-3" className="size-5" />
+                                                </td>
+                                            )}
+                                            {selectable && (
+                                                <td className="px-4 py-3">
+                                                    <input
+                                                        type="checkbox"
+                                                        aria-label={t('Select :title', { title: title(record) })}
+                                                        checked={selected.includes(id)}
+                                                        onChange={() => toggle(id)}
+                                                        className="rounded border-gray-300 text-(--tram-primary-600)"
+                                                    />
+                                                </td>
+                                            )}
+                                            {columns.map((column) => (
+                                                <td key={column.name} title={cellTooltip(column, get(record, column.name), t)} className={`px-4 py-3 whitespace-nowrap text-gray-700 ${alignment(column).text} ${shownFrom(column)}`}>
+                                                    {cell(column, record, can)}
+                                                </td>
+                                            ))}
+                                            <td className="sticky end-0 bg-surface px-4 py-3 text-end whitespace-nowrap shadow-[-8px_0_8px_-8px_rgb(0_0_0/0.08)] rtl:shadow-[8px_0_8px_-8px_rgb(0_0_0/0.08)] group-hover:bg-gray-50">
+                                                {rowActions(record, can)}
+                                            </td>
+                                        </tr>,
+                                    ];
+                                })}
+                            </tbody>
+                            {records.data.length > 0 && columns.some((column) => summaries[column.name]?.length) && (
+                                <tfoot className="border-t border-gray-200 bg-gray-50">
+                                    <tr>
+                                        {selectable && <td />}
+                                        {columns.map((column) => (
+                                            <td key={column.name} className={`px-4 py-3 align-top whitespace-nowrap ${shownFrom(column)}`}>
+                                                {(summaries[column.name] ?? []).map((summary) => (
+                                                    <div key={summary.label} className="text-xs">
+                                                        <span className="text-gray-500">{t(summary.label)}: </span>
+                                                        <span className="font-semibold text-gray-950">
+                                                            <SummaryValue column={column} label={summary.label} value={summary.value} />
+                                                        </span>
+                                                    </div>
+                                                ))}
+                                            </td>
+                                        ))}
+                                        <td className="sticky end-0 bg-gray-50" />
+                                    </tr>
+                                </tfoot>
+                            )}
+                        </table>
+                    </div>
+                )}
 
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 px-4 py-3 text-sm text-gray-700">
                     <p>
-                        {records.total > 0 ? t('Showing :from to :to of :total results', { from: records.from ?? 0, to: records.to ?? 0, total: records.total }) : t('No results')}
+                        {loading ? t('Loading…') : records.total > 0 ? t('Showing :from to :to of :total results', { from: records.from ?? 0, to: records.to ?? 0, total: records.total }) : t('No results')}
                     </p>
                     <div className="flex items-center gap-3">
                         <label className="flex items-center gap-2">

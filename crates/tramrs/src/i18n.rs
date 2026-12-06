@@ -179,6 +179,9 @@ const ARABIC: &[(&str, &str)] = &[
     ("Select all", "تحديد الكل"),
     (":count selected", ":count محدد"),
     ("Select :title", "تحديد :title"),
+    ("Sort by", "ترتيب حسب"),
+    ("Ascending", "تصاعدي"),
+    ("Descending", "تنازلي"),
     ("No :label", "لا توجد :label"),
     (
         "Try changing your search or filters.",

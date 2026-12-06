@@ -192,14 +192,14 @@
 - **Description**: Wide tables scroll sideways on phones. Filament can lay a table out as split, stack, or grid. Large tables can't defer loading, and tables can't poll.
 - **Proposed Solution**: Add `Split`, `Stack`, and `content_grid` layouts with breakpoints, `defer_loading()` (an Inertia deferred prop), and `poll(seconds)`.
 - **Acceptance Criteria**:
-  - [ ] On a phone, rows render as stacked cards
-  - [ ] A deferred table renders the page first and the rows after
-  - [ ] Polling refreshes without losing selection
-  - [ ] HTTP tests in `demo/tests/` cover the new behavior
-  - [ ] Browser check passes in English and in right-to-left Arabic, with no console errors
-  - [ ] The demo uses the feature
-  - [ ] Docs updated, plus Arabic strings in `crates/tramrs/src/i18n.rs` (French and Spanish too)
-  - [ ] CI passes: fmt, clippy, tests, types:check, build
+  - [x] On a phone, rows render as stacked cards
+  - [x] A deferred table renders the page first and the rows after
+  - [x] Polling refreshes without losing selection
+  - [x] HTTP tests in `demo/tests/` cover the new behavior
+  - [x] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [x] The demo uses the feature
+  - [x] Docs updated, plus Arabic strings in `crates/tramrs/src/i18n.rs` (French and Spanish too)
+  - [x] CI passes: fmt, clippy, tests, types:check, build
 
 ---
 

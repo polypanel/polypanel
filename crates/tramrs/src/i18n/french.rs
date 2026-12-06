@@ -79,6 +79,9 @@ pub(super) const FRENCH: &[(&str, &str)] = &[
     ("Select all", "Tout sélectionner"),
     (":count selected", ":count sélectionné(s)"),
     ("Select :title", "Sélectionner :title"),
+    ("Sort by", "Trier par"),
+    ("Ascending", "Croissant"),
+    ("Descending", "Décroissant"),
     ("No :label", "Aucun :label"),
     (
         "Try changing your search or filters.",
