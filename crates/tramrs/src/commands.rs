@@ -14,12 +14,13 @@ use laravel::str::Str;
 use laravel::{Error, ErrorContext as _, Result};
 
 /// The pages Tram renders, which `tram:install` re-exports from `@tramrs/react`.
-const PAGES: [&str; 12] = [
+const PAGES: [&str; 13] = [
     "Dashboard",
     "ListRecords",
     "CreateRecord",
     "EditRecord",
     "ViewRecord",
+    "ManageRelatedRecords",
     "Login",
     "MfaChallenge",
     "Register",

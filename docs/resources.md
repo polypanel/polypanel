@@ -226,6 +226,111 @@ table's singular name and `_id` (`product_id`). `can_attach(viewer, owner)` and
 `can_detach(viewer, owner, record)` decide who may change the links; they allow everything by
 default.
 
+### Relation groups
+
+Relation managers can share one tab: return `RelationGroup`s from `relation_groups`, each with a
+label and the managers' `relationship` names. The group's managers show one above the other in its
+tab; managers in no group keep a tab of their own.
+
+```rust
+fn relation_groups(&self) -> Vec<RelationGroup> {
+    vec![RelationGroup::make("Contact book", ["addresses", "notes"]).icon("users")]
+}
+```
+
+## Clusters
+
+A cluster puts resources and custom pages under one navigation item, with a sub-navigation of
+their own beside the page and their URLs under the cluster's: categories and collections in a
+catalog cluster are at `/admin/catalog/categories` and `/admin/catalog/collections`. Add the
+cluster to the panel, then return its slug from each member's `cluster`:
+
+```rust
+Panel::make()
+    .cluster(Cluster::make("catalog").icon("squares-2x2").navigation_group("Shop"))
+    .resource(CategoryResource)
+    .resource(CollectionResource)
+```
+
+```rust
+impl Resource for CategoryResource {
+    fn cluster(&self) -> Option<&str> {
+        Some("catalog")
+    }
+    // ...
+}
+```
+
+`/admin/catalog` opens the first member the user may open. The members are listed in the
+sub-navigation by their `navigation_sort`, and the cluster's navigation item takes the cluster's
+`label` (by default its slug's headline, "Catalog"), `icon`, `navigation_group`, and
+`navigation_sort`. A custom page joins a cluster the same way, with `CustomPage::cluster`. The
+panel panics when it's built if a resource or page names a cluster it doesn't have.
+
+## Record sub-navigation
+
+`record_sub_navigation` lists the links beside a record's pages: its view and edit pages, a page
+of its related records, and the records of a [nested resource](#nested-resources). Links the user
+may not open are left out.
+
+```rust
+fn record_sub_navigation(&self) -> Vec<RecordPage> {
+    vec![
+        RecordPage::view(),
+        RecordPage::edit(),
+        RecordPage::related("notes").icon("chat-bubble-left-right"),
+        RecordPage::nested("addresses"),
+    ]
+}
+```
+
+Each link takes `label` and `icon` to change its own. On wide screens the links are a column at the
+start of the page; on small ones, a row above it.
+
+### Pages of related records
+
+`RecordPage::related("notes")` links to `/{panel}/{resource}/{record}/related/notes`, a page with
+only the `notes` relation manager, the `ManageRelatedRecords` page. It needs the viewer to be
+allowed to view the record, and changing the related records needs permission to edit it, as on
+the record's own pages. The relation manager still shows on the view and edit pages as well.
+
+## Nested resources
+
+A nested resource's records belong to a parent record and are served under it: a customer's
+addresses at `/admin/customers/{customer}/addresses`, `/admin/customers/{customer}/addresses/create`,
+and `/admin/customers/{customer}/addresses/{address}/edit`. Return the parent resource's slug and
+the column that holds its key from `parent`:
+
+```rust
+pub struct AddressResource;
+
+impl Resource for AddressResource {
+    fn model_table(&self) -> &str {
+        "addresses"
+    }
+
+    fn parent(&self) -> Option<ParentResource> {
+        Some(ParentResource::make("customers", "customer_id"))
+    }
+
+    // form and table, without the customer_id field
+}
+```
+
+Register it on the panel like any resource. Under a parent record:
+
+- every query only sees the parent's records: the list, record pages, saves, deletes, actions,
+  exports, and options;
+- new records get the parent's key, whatever the form sent;
+- the parent record has to exist (else `404`), and the user has to be allowed to view it with the
+  parent's `can_view` (else `403`), before the nested resource's own policies apply;
+- breadcrumbs start with the parent resource and record, and the parent's record sub-navigation
+  stays beside the page, with the nested resource marked.
+
+A nested resource has no URL of its own, so it's left out of the navigation and global search:
+link to it with `RecordPage::nested` from the parent's record sub-navigation. Its parent can't be
+nested itself.
+
 ## Authorization
 
 Each check gets the `Viewer`: the signed-in user, if the panel knows your user type (see

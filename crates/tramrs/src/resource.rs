@@ -11,6 +11,7 @@ use crate::forms::Form;
 use crate::infolists::Infolist;
 use crate::relation_managers::RelationManager;
 use crate::relationships::BelongsTo;
+use crate::structure::{ParentResource, RecordPage, RelationGroup};
 use crate::tables::Table;
 
 /// A future returned by [`Resource::navigation_badge`] and
@@ -86,6 +87,34 @@ pub trait Resource: Send + Sync + 'static {
         Vec::new()
     }
 
+    /// Relation managers to show together, under one tab, such as an order's items and payments.
+    /// Managers in no group keep a tab of their own.
+    fn relation_groups(&self) -> Vec<RelationGroup> {
+        Vec::new()
+    }
+
+    /// The [cluster](crate::Cluster) the resource belongs to, by slug: it's then served under the
+    /// cluster's URL, as `/admin/catalog/categories`, and listed in the cluster's sub-navigation
+    /// instead of the panel's.
+    fn cluster(&self) -> Option<&str> {
+        None
+    }
+
+    /// The resource whose records own this one's, for a nested resource served under a parent
+    /// record, as `/admin/customers/1/addresses`. Its queries only see the parent's records, new
+    /// records get the parent's key, and only those who may view the parent reach it. A nested
+    /// resource is left out of the navigation and global search: link to it with
+    /// [`RecordPage::nested`] in the parent's [record sub-navigation](Self::record_sub_navigation).
+    fn parent(&self) -> Option<ParentResource> {
+        None
+    }
+
+    /// Links beside a record's pages, such as its view and edit pages, a page of its related
+    /// records, and a nested resource's records. Links the viewer may not open are left out.
+    fn record_sub_navigation(&self) -> Vec<RecordPage> {
+        Vec::new()
+    }
+
     /// The URL segment, such as `products` in `/admin/products`.
     fn slug(&self) -> String {
         self.model_table().replace('_', "-")
@@ -141,13 +170,13 @@ pub trait Resource: Send + Sync + 'static {
         false
     }
 
-    /// Whether to fill `created_at` and `updated_at` on writes.
     /// Whether the table's rows belong to the panel's tenants, in a [tenant panel](crate::tenancy).
     /// Defaults to `true`; a table shared by every tenant returns `false`.
     fn scoped_to_tenant(&self) -> bool {
         true
     }
 
+    /// Whether to fill `created_at` and `updated_at` on writes.
     fn timestamps(&self) -> bool {
         true
     }

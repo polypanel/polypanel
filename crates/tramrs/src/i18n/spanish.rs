@@ -11,6 +11,7 @@ pub(super) const SPANISH: &[(&str, &str)] = &[
     ("Collapse sidebar", "Contraer la barra lateral"),
     ("Expand sidebar", "Expandir la barra lateral"),
     ("Navigation", "Navegación"),
+    ("Record navigation", "Navegación del registro"),
     ("Show password", "Mostrar contraseña"),
     ("Hide password", "Ocultar contraseña"),
     (

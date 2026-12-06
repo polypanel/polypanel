@@ -13,7 +13,8 @@ Inertia finds pages in your `resources/js/pages`, so Tram's pages need one-line 
 export { default } from '@tramrs/react/pages/ListRecords';
 ```
 
-The pages are `Dashboard`, `ListRecords`, `CreateRecord`, `EditRecord`, `ViewRecord`, `Login`,
+The pages are `Dashboard`, `ListRecords`, `CreateRecord`, `EditRecord`, `ViewRecord`,
+`ManageRelatedRecords`, `Login`,
 `Register`, `RequestPasswordReset`, `ResetPassword`, `EmailVerificationPrompt`, and `EditProfile`. To change one, replace its file with your own component.
 
 ## Styles

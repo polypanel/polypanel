@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use tram::prelude::*;
 
 use crate::models::User;
@@ -37,6 +39,26 @@ impl Resource for CustomerResource {
         true
     }
 
+    fn relation_managers(&self) -> Vec<Arc<dyn RelationManager>> {
+        vec![Arc::new(AddressesRelationManager), Arc::new(NotesRelationManager)]
+    }
+
+    /// Addresses and notes under one tab on the customer's pages.
+    fn relation_groups(&self) -> Vec<RelationGroup> {
+        vec![RelationGroup::make("Contact book", ["addresses", "notes"]).icon("users")]
+    }
+
+    /// Beside a customer's pages: its view and edit pages, its notes on a page of their own, and
+    /// its addresses, a nested resource.
+    fn record_sub_navigation(&self) -> Vec<RecordPage> {
+        vec![
+            RecordPage::view(),
+            RecordPage::edit(),
+            RecordPage::related("notes").icon("chat-bubble-left-right"),
+            RecordPage::nested("addresses"),
+        ]
+    }
+
     /// Staff hear about each new customer under the bell, through the database channel.
     fn after_create<'a>(
         &'a self,
@@ -59,6 +81,13 @@ impl Resource for CustomerResource {
             laravel::notification::to(&staff).send(notification).await?;
             Ok(())
         })
+    }
+
+    /// Only staff, with an `@example.com` address, open a customer's record, and so its addresses.
+    fn can_view(&self, viewer: &Viewer, _record: &serde_json::Map<String, serde_json::Value>) -> bool {
+        viewer
+            .user::<User>()
+            .is_some_and(|user| user.email.ends_with("@example.com"))
     }
 
     /// Active customers have to be deactivated before they can be deleted.
@@ -125,5 +154,70 @@ impl Resource for CustomerResource {
                 TernaryFilter::make("is_active").label("Active"),
             ])
             .default_sort("created_at", true)
+    }
+}
+
+/// The customer's addresses, in the "Contact book" tab.
+pub struct AddressesRelationManager;
+
+impl RelationManager for AddressesRelationManager {
+    fn relationship(&self) -> &str {
+        "addresses"
+    }
+
+    fn related_table(&self) -> &str {
+        "addresses"
+    }
+
+    fn foreign_key(&self) -> &str {
+        "customer_id"
+    }
+
+    fn record_title_attribute(&self) -> &str {
+        "label"
+    }
+
+    fn form(&self, form: Form) -> Form {
+        super::addresses::AddressResource.form(form)
+    }
+
+    fn table(&self, table: Table) -> Table {
+        table.columns([
+            TextColumn::make("label").label("Name"),
+            TextColumn::make("line").label("Street"),
+            TextColumn::make("city"),
+        ])
+    }
+}
+
+/// Staff notes on the customer: in the "Contact book" tab, and on a page of their own.
+pub struct NotesRelationManager;
+
+impl RelationManager for NotesRelationManager {
+    fn relationship(&self) -> &str {
+        "notes"
+    }
+
+    fn related_table(&self) -> &str {
+        "customer_notes"
+    }
+
+    fn foreign_key(&self) -> &str {
+        "customer_id"
+    }
+
+    fn record_title_attribute(&self) -> &str {
+        "body"
+    }
+
+    fn form(&self, form: Form) -> Form {
+        form.schema([Textarea::make("body").label("Note").required().max_length(1000)])
+    }
+
+    fn table(&self, table: Table) -> Table {
+        table.columns([
+            TextColumn::make("body").label("Note").searchable(),
+            TextColumn::make("created_at").label("Written").date_time().sortable(),
+        ])
     }
 }

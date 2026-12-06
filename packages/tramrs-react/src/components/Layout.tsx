@@ -1,7 +1,7 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { type ReactNode, useEffect, useState } from 'react';
 
-import type { NavigationBadge, NavigationItem, Notification, PanelProps } from '../types';
+import type { Breadcrumb, NavigationBadge, NavigationItem, Notification, PanelProps, SubNavigationItem } from '../types';
 import { BrandHead, BrandMark, NavigationBadgePill } from './Brand';
 import { GlobalSearch } from './GlobalSearch';
 import { RenderHook } from './RenderHook';
@@ -13,12 +13,12 @@ import { ThemeHead } from './ThemeHead';
 import { ThemeMenu } from './ThemeMenu';
 import { primaryStyle, usePrimaryColor } from './theme';
 
-type Breadcrumb = { label: string; url?: string };
-
 type Props = {
     panel: PanelProps;
     title: string;
     breadcrumbs?: Breadcrumb[];
+    /** Links between a record's pages, beside the content; else the cluster's, if any. */
+    subNavigation?: SubNavigationItem[];
     actions?: ReactNode;
     children: ReactNode;
 };
@@ -253,7 +253,30 @@ function UserMenu({ account }: { account: NonNullable<PanelProps['account']> }) 
     );
 }
 
-export function Layout({ panel, title, breadcrumbs = [], actions, children }: Props) {
+/** A cluster's or a record's pages: a column beside the content on wide screens, a row above it on small ones. */
+function SubNavigation({ label, items }: { label: string; items: SubNavigationItem[] }) {
+    const t = useT();
+    return (
+        <nav aria-label={label} className="shrink-0 lg:sticky lg:top-24 lg:w-56">
+            <ul className="flex gap-1 overflow-x-auto rounded-xl bg-surface p-1 shadow-sm ring-1 ring-gray-950/5 lg:flex-col">
+                {items.map((item) => (
+                    <li key={item.url}>
+                        <Link
+                            href={item.url}
+                            aria-current={item.active ? 'page' : undefined}
+                            className={`flex items-center gap-x-2 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap ${item.active ? 'bg-gray-100 text-(--tram-primary-600)' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-800'}`}
+                        >
+                            <Icon name={item.icon} className={`size-5 shrink-0 ${item.active ? 'text-(--tram-primary-600)' : 'text-gray-400'}`} />
+                            {t(item.label)}
+                        </Link>
+                    </li>
+                ))}
+            </ul>
+        </nav>
+    );
+}
+
+export function Layout({ panel, title, breadcrumbs = [], subNavigation, actions, children }: Props) {
     const [open, setOpen] = useState(false);
     const t = useT();
     useDocumentLanguage();
@@ -262,6 +285,7 @@ export function Layout({ panel, title, breadcrumbs = [], actions, children }: Pr
     const topNavigation = panel.layout?.topNavigation === true;
     const collapsible = panel.layout?.sidebarCollapsible === true && !topNavigation;
     const grouped = groups(panel.navigation);
+    const sub = subNavigation?.length ? { label: t('Record navigation'), items: subNavigation } : panel.subNavigation?.items.length ? { label: t(panel.subNavigation.label), items: panel.subNavigation.items } : null;
 
     const sidebar = (compact: boolean) => (
         <nav className={`flex flex-1 flex-col ${compact ? 'gap-y-3' : 'gap-y-6'}`}>
@@ -372,7 +396,7 @@ export function Layout({ panel, title, breadcrumbs = [], actions, children }: Pr
                                 {breadcrumbs.length > 0 && (
                                     <nav className="mb-2 flex items-center gap-2 text-sm text-gray-500">
                                         {breadcrumbs.map((crumb, index) => (
-                                            <span key={crumb.label} className="flex items-center gap-2">
+                                            <span key={index} className="flex items-center gap-2">
                                                 {index > 0 && <span>/</span>}
                                                 {crumb.url ? (
                                                     <Link href={crumb.url} className="hover:text-gray-700">
@@ -389,7 +413,14 @@ export function Layout({ panel, title, breadcrumbs = [], actions, children }: Pr
                             </div>
                             {actions && <div className="flex gap-3">{actions}</div>}
                         </div>
-                        {children}
+                        {sub ? (
+                            <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+                                <SubNavigation label={sub.label} items={sub.items} />
+                                <div className="min-w-0 flex-1 space-y-6">{children}</div>
+                            </div>
+                        ) : (
+                            children
+                        )}
                         <RenderHook name="content.end" panel={panel} />
                         <RenderHook name="footer" panel={panel} />
                     </div>

@@ -178,7 +178,7 @@ async fn rows_can_be_grouped(app: Application) {
 #[laravel::test]
 async fn rows_link_where_the_table_says(app: Application) {
     let admin = admin().await;
-    let page = app.get("/admin/categories").acting_as(&admin).await;
+    let page = app.get("/admin/catalog/categories").acting_as(&admin).await;
     let inertia = page.assert_inertia();
     let id = inertia.prop("records.data.0.id").cloned().unwrap();
     inertia.equals("table.recordUrls", "custom").equals(

@@ -193,7 +193,13 @@ you pass `--force`. Without the service provider, add the commands with
 - **Relation managers**: a `RelationManager` lists an owner record's has-many records below its
   edit form and on its view page, with search, filters, sorting, and pages, and creates, edits,
   and deletes them in a modal form that keeps the foreign key pointing at the owner. Over a pivot
-  table, it attaches and detaches many-to-many records.
+  table, it attaches and detaches many-to-many records. `relation_groups` puts several managers
+  under one tab, and `RecordPage::related("notes")` gives one a page of its own.
+- **Resource structure**: a `Cluster` gathers resources and pages under one navigation item, with
+  their own sub-navigation and URLs (`/admin/catalog/categories`); `record_sub_navigation` links a
+  record's view and edit pages, its related records, and its nested resources; and `parent()` nests
+  a resource under a parent record (`/admin/customers/1/addresses`), scoping its queries and new
+  records to the parent and checking that the user may view it.
 - **View pages and infolists**: a read-only page for each record, with `TextEntry` (text, badge,
   date, money, number, list, markdown, rich text, copyable), `IconEntry`, `ColorEntry`, `KeyValueEntry`, and
   `RepeatableEntry`, laid out with the same sections, grids and tabs as forms. Entries read related

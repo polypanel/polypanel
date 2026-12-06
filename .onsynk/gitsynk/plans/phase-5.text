@@ -52,14 +52,14 @@
 - **Description**: Resources can't be grouped into clusters with their own sub-navigation, a record's pages (view, edit, related records) have no sub-navigation, child resources can't be nested under a parent's URL, and relation managers can't be grouped into one tab.
 - **Proposed Solution**: Add a `Cluster` trait and `Resource::cluster()`; record sub-navigation across view, edit, and manage-related pages; `Resource::parent()` for nested URLs like `/admin/posts/{post}/comments`; a `ManageRelatedRecords` page; and `RelationGroup`.
 - **Acceptance Criteria**:
-  - [ ] Clustered resources sit under the cluster's URL and sub-navigation
-  - [ ] Nested resources scope their queries and authorization to the parent
-  - [ ] Relation groups show several managers in one tab
-  - [ ] HTTP tests in `demo/tests/` cover the new behavior
-  - [ ] Browser check passes in English and in right-to-left Arabic, with no console errors
-  - [ ] The demo uses the feature
-  - [ ] Docs updated, plus Arabic strings in `crates/tramrs/src/i18n.rs` (French and Spanish too)
-  - [ ] CI passes: fmt, clippy, tests, types:check, build
+  - [x] Clustered resources sit under the cluster's URL and sub-navigation
+  - [x] Nested resources scope their queries and authorization to the parent
+  - [x] Relation groups show several managers in one tab
+  - [x] HTTP tests in `demo/tests/` cover the new behavior
+  - [x] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [x] The demo uses the feature
+  - [x] Docs updated, plus Arabic strings in `crates/tramrs/src/i18n.rs` (French and Spanish too)
+  - [x] CI passes: fmt, clippy, tests, types:check, build
 
 ---
 

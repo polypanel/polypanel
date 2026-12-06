@@ -183,6 +183,11 @@ Panel::make()
 A resource or custom page can show a badge next to its link, such as the number of records
 waiting for review; see [Navigation badges](resources.md#navigation-badges).
 
+`.cluster(Cluster::make("catalog"))` gathers resources and pages under one navigation item, with a
+sub-navigation of their own and URLs under `/admin/catalog`; see [Clusters](resources.md#clusters).
+A record's pages can have their own sub-navigation too; see
+[Record sub-navigation](resources.md#record-sub-navigation).
+
 ### Folding the sidebar, or navigation on top
 
 `.sidebar_collapsible_on_desktop()` adds a button at the bottom of the sidebar that folds it down

@@ -41,7 +41,11 @@ The first release, 0.1.0. Nothing has been published to crates.io or npm yet.
 - Tables with search, sorting, filters (including filters with their own forms and filter chips),
   grouping, summaries, editable columns, clickable rows, empty states, saved state, reordering,
   CSV export (queued for large tables), and CSV import with column mapping in a queued job.
-- View pages and infolists, and relation managers that attach and detach.
+- View pages and infolists, and relation managers that attach and detach, grouped under one tab
+  or on a page of their own.
+- Clusters of resources and pages with their own sub-navigation and URLs, sub-navigation between a
+  record's pages, and nested resources served under a parent record, scoped to it and
+  authorized by it.
 - Record, bulk, and header actions with confirmation and modal forms, including replicate; action
   groups behind a menu button, button, link, and icon styles, slide-overs, modal widths, and
   select actions.

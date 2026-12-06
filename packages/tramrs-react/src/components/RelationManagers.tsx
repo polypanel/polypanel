@@ -1,7 +1,7 @@
 import { router, useForm } from '@inertiajs/react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 
-import type { Field, FormSchema, ListQuery, Paginator, RecordData, RelationManagerSchema } from '../types';
+import type { Field, FormSchema, ListQuery, Paginator, RecordData, RelationGroupSchema, RelationManagerSchema } from '../types';
 import { Button } from './Button';
 import { Combobox } from './combobox';
 import { countActive, FilterPanel } from './filters';
@@ -23,37 +23,75 @@ type Listing = { records: Paginator; query: ListQuery };
 
 type Editing = { key: unknown; values: RecordData } | 'new';
 
-/** The owner record's relation managers, below its form or infolist: tabs when there's more than one. */
-export function RelationManagers({ managers, readOnly = false }: { managers?: RelationManagerSchema[]; readOnly?: boolean }) {
+type ManagerTab = { key: string; label: string; icon: string | null; managers: RelationManagerSchema[] };
+
+/** Each relation manager's tab, with a group's managers sharing one, where the group's first one is. */
+function tabsOf(managers: RelationManagerSchema[], groups: RelationGroupSchema[]): ManagerTab[] {
+    const tabs: ManagerTab[] = [];
+    for (const manager of managers) {
+        const group = groups.find((candidate) => candidate.managers.includes(manager.name));
+        if (!group) {
+            tabs.push({ key: manager.name, label: manager.title, icon: null, managers: [manager] });
+            continue;
+        }
+        const key = `group:${group.label}`;
+        const tab = tabs.find((candidate) => candidate.key === key);
+        if (tab) {
+            tab.managers.push(manager);
+        } else {
+            tabs.push({ key, label: group.label, icon: group.icon, managers: [manager] });
+        }
+    }
+    // A group's managers in the order the group names them.
+    for (const tab of tabs) {
+        const group = groups.find((candidate) => `group:${candidate.label}` === tab.key);
+        if (group) tab.managers.sort((a, b) => group.managers.indexOf(a.name) - group.managers.indexOf(b.name));
+    }
+    return tabs;
+}
+
+/**
+ * The owner record's relation managers, below its form or infolist: tabs when there's more than
+ * one, or a relation group, whose managers share one tab.
+ */
+export function RelationManagers({ managers, groups = [], readOnly = false }: { managers?: RelationManagerSchema[]; groups?: RelationGroupSchema[]; readOnly?: boolean }) {
     const t = useT();
     const [active, setActive] = useState(0);
     if (!managers?.length) return null;
-    const manager = managers[Math.min(active, managers.length - 1)];
+    const tabs = tabsOf(managers, groups);
+    const tab = tabs[Math.min(active, tabs.length - 1)];
+    const showTabs = tabs.length > 1 || tab.managers.length > 1;
 
     return (
         <section className="mt-8 space-y-4">
-            {managers.length > 1 && (
+            {showTabs && (
                 <div role="tablist" className="flex gap-1 overflow-x-auto rounded-xl bg-surface p-1 shadow-sm ring-1 ring-gray-950/5">
-                    {managers.map((candidate, index) => (
+                    {tabs.map((candidate, index) => (
                         <button
-                            key={candidate.name}
+                            key={candidate.key}
                             type="button"
                             role="tab"
-                            aria-selected={candidate === manager}
+                            aria-selected={candidate === tab}
                             onClick={() => setActive(index)}
-                            className={`rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap ${candidate === manager ? 'bg-gray-100 text-(--tram-primary-600)' : 'text-gray-500 hover:text-gray-700'}`}
+                            className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap ${candidate === tab ? 'bg-gray-100 text-(--tram-primary-600)' : 'text-gray-500 hover:text-gray-700'}`}
                         >
-                            {t(candidate.title)}
+                            {candidate.icon && <Icon name={candidate.icon} className="size-4" />}
+                            {t(candidate.label)}
                         </button>
                     ))}
                 </div>
             )}
-            <RelationManager key={manager.name} manager={manager} readOnly={readOnly} />
+            <div role={showTabs ? 'tabpanel' : undefined} className="space-y-6">
+                {tab.managers.map((manager) => (
+                    <RelationManager key={manager.name} manager={manager} readOnly={readOnly} />
+                ))}
+            </div>
         </section>
     );
 }
 
-function RelationManager({ manager, readOnly }: { manager: RelationManagerSchema; readOnly: boolean }) {
+/** One relation manager's table, with its create, edit, attach, and delete forms. */
+export function RelationManager({ manager, readOnly }: { manager: RelationManagerSchema; readOnly: boolean }) {
     const t = useT();
     const { locale } = useLanguage();
     const lower = (text: string) => (locale === 'en' ? text.toLowerCase() : text);

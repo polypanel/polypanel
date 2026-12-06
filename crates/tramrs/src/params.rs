@@ -1,11 +1,14 @@
 //! Route parameters, read the way Laravel's `Params` reads them, without the `{tenant}` parameter
-//! of a [tenant](crate::tenancy) panel's routes.
+//! of a [tenant](crate::tenancy) panel's routes. Under a [nested resource](crate::Resource::parent)'s
+//! path, the parent record is left out and the resource's slug comes first, as in any resource's.
 
 use laravel::axum::extract::FromRequestParts;
 use laravel::axum::http::request::Parts;
 use laravel::routing::CurrentRoute;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
+
+use crate::structure::PARENT;
 
 /// The parameter that holds the tenant in a tenant panel's URLs.
 pub(crate) const TENANT: &str = "tenant";
@@ -18,22 +21,26 @@ impl<T: DeserializeOwned + Send, S: Send + Sync> FromRequestParts<S> for Params<
     type Rejection = laravel::Error;
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
-        let values: Vec<String> = match parts.extensions.get::<CurrentRoute>() {
-            Some(route) => route
-                .params()
-                .iter()
-                .filter(|(name, _)| name != TENANT)
-                .map(|(_, value)| value.clone())
-                .collect(),
+        let all: Vec<(String, String)> = match parts.extensions.get::<CurrentRoute>() {
+            Some(route) => route.params().to_vec(),
             None => {
                 let laravel::routing::Params(all) =
                     laravel::routing::Params::<Vec<(String, String)>>::from_request_parts(parts, state).await?;
-                all.into_iter()
-                    .filter(|(name, _)| name != TENANT)
-                    .map(|(_, value)| value)
-                    .collect()
+                all
             }
         };
+        let mut values: Vec<String> = Vec::with_capacity(all.len());
+        // A nested resource's path names its parent record, then the resource itself.
+        if all.iter().any(|(name, _)| name == PARENT)
+            && let Some(nesting) = crate::structure::nesting()
+        {
+            values.push(nesting.child);
+        }
+        values.extend(
+            all.into_iter()
+                .filter(|(name, _)| name != TENANT && name != PARENT)
+                .map(|(_, value)| value),
+        );
         parse(&values).map(Params).ok_or_else(|| laravel::abort(404))
     }
 }

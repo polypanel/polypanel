@@ -12,7 +12,7 @@ import { Emphasis, useLanguage, useT } from '../components/i18n';
 import { Layout } from '../components/Layout';
 import { ConfirmModal } from '../components/Modal';
 import { RecordModal, type RecordModalState } from '../components/RecordModal';
-import type { ActionSchema, Column, FilterIndicator, FormSchema, ListQuery, Paginator, PanelProps, RecordData, ResourceProps, TableSchema } from '../types';
+import type { ActionSchema, Column, FilterIndicator, FormSchema, ListQuery, Paginator, PanelProps, RecordData, ResourceProps, SubNavigationItem, TableSchema } from '../types';
 
 type Props = {
     panel: PanelProps;
@@ -24,6 +24,8 @@ type Props = {
     query: ListQuery;
     /** A simple resource's create form, for its modal. */
     createForm?: { form: FormSchema; record: RecordData } | null;
+    /** A nested resource's parent record's sub-navigation. */
+    subNavigation?: SubNavigationItem[];
 };
 
 /** Elements in a row whose clicks are their own, not the row's. */
@@ -51,7 +53,7 @@ type PendingDelete = { ids: unknown[]; label: string; force?: boolean } | null;
 
 type RowPermissions = { trashed: boolean; view: boolean; edit: boolean; delete: boolean; restore: boolean; forceDelete: boolean };
 
-export default function ListRecords({ panel, resource, table, records, summaries = {}, indicators = [], query, createForm }: Props) {
+export default function ListRecords({ panel, resource, table, records, summaries = {}, indicators = [], query, createForm, subNavigation }: Props) {
     const t = useT();
     const { locale } = useLanguage();
     // English labels read better lowercased mid-sentence; other languages keep their case.
@@ -293,7 +295,8 @@ export default function ListRecords({ panel, resource, table, records, summaries
         <Layout
             panel={panel}
             title={pluralLabel}
-            breadcrumbs={[{ label: pluralLabel, url: resource.url }, { label: t('List') }]}
+            breadcrumbs={[...(resource.breadcrumbs ?? []).map((crumb) => ({ ...crumb, label: t(crumb.label) })), { label: pluralLabel, url: resource.url }, { label: t('List') }]}
+            subNavigation={subNavigation}
             actions={
                 <>
                     <ActionList actions={table.headerActions} url={resource.url} scope="header" bindKeys />

@@ -14,6 +14,7 @@ use crate::pages::{CustomPage, NavigationItem, UserMenuItem};
 use crate::plugins::Plugin;
 use crate::render_hooks::{HookComponent, RenderHook, RenderHooks};
 use crate::resource::Resource;
+use crate::structure::Cluster;
 use crate::widgets::Widget;
 
 /// The first segments of a tenant panel's URLs that aren't under a tenant: the user's own pages.
@@ -122,6 +123,7 @@ struct PanelInner {
     user_key: String,
     resources: Vec<Arc<dyn Resource>>,
     pages: Vec<Arc<dyn CustomPage>>,
+    clusters: Vec<Cluster>,
     navigation_items: Vec<NavigationItem>,
     navigation_groups: Vec<String>,
     widgets: Vec<Widget>,
@@ -225,6 +227,7 @@ impl Panel {
                 user_key: "id".into(),
                 resources: Vec::new(),
                 pages: Vec::new(),
+                clusters: Vec::new(),
                 navigation_items: Vec::new(),
                 navigation_groups: Vec::new(),
                 widgets: Vec::new(),
@@ -426,6 +429,18 @@ impl Panel {
         self.inner.pages.iter().find(|page| page.slug() == slug)
     }
 
+    pub fn pages(&self) -> &[Arc<dyn CustomPage>] {
+        &self.inner.pages
+    }
+
+    pub fn clusters(&self) -> &[Cluster] {
+        &self.inner.clusters
+    }
+
+    pub fn cluster(&self, slug: &str) -> Option<&Cluster> {
+        self.inner.clusters.iter().find(|cluster| cluster.slug == slug)
+    }
+
     /// The plugin of type `P` the panel took, to read its options:
     /// `panel.plugin::<BlogPlugin>()`.
     pub fn plugin<P: Plugin>(&self) -> Option<&P> {
@@ -465,7 +480,13 @@ impl Panel {
             url.push('/');
             url.push_str(&tenant.slug);
         }
-        for segment in segments {
+        // A clustered resource or page is under its cluster, a nested resource under its parent
+        // record.
+        let before = segments
+            .first()
+            .map(|first| crate::structure::segments_before(self, first))
+            .unwrap_or_default();
+        for segment in before.iter().map(String::as_str).chain(segments.iter().copied()) {
             url.push('/');
             url.push_str(segment);
         }
@@ -524,16 +545,29 @@ impl Panel {
     /// The props every panel page receives: branding, and navigation to the resources `viewer`
     /// may list.
     pub(crate) async fn shell(&self, active: Option<&str>, viewer: &Viewer) -> laravel::Result<Value> {
+        // Nested resources are reached from their parent's records.
         let resources: Vec<&Arc<dyn Resource>> = self
             .inner
             .resources
             .iter()
-            .filter(|resource| resource.can_view_any(viewer))
+            .filter(|resource| resource.parent().is_none() && resource.can_view_any(viewer))
             .collect();
+        let hooks = self.render_hooks(active.unwrap_or("dashboard"));
+        // A nested resource's pages are its parent's, in the navigation.
+        let active: Option<String> = active.map(|slug| {
+            self.resource(slug)
+                .and_then(|resource| resource.parent())
+                .map_or_else(|| slug.to_owned(), |parent| parent.resource().to_owned())
+        });
+        let active = active.as_deref();
+        let active_cluster = active.and_then(|slug| match self.resource(slug) {
+            Some(resource) => resource.cluster(),
+            None => self.page(slug).and_then(|page| page.cluster()),
+        });
 
-        // (group, sort, item) for resources, custom pages, and links alike.
+        // (group, sort, item) for resources, custom pages, clusters, and links alike.
         let mut entries: Vec<(Option<String>, i32, Value)> = Vec::new();
-        for resource in &resources {
+        for resource in resources.iter().filter(|resource| resource.cluster().is_none()) {
             let slug = resource.slug();
             let badge = resource.navigation_badge(viewer).await?;
             entries.push((
@@ -554,7 +588,7 @@ impl Panel {
             ));
         }
         for page in &self.inner.pages {
-            if !page.show_in_navigation() || !page.can_access(viewer) {
+            if !page.show_in_navigation() || page.cluster().is_some() || !page.can_access(viewer) {
                 continue;
             }
             let badge = page.navigation_badge(viewer).await?;
@@ -568,6 +602,36 @@ impl Panel {
                     "active": active == Some(page.slug()),
                     "external": false,
                     "badge": badge.map(|text| json!({ "text": text, "color": page.navigation_badge_color() })),
+                }),
+            ));
+        }
+        let mut sub_navigation = Value::Null;
+        for cluster in &self.inner.clusters {
+            let members = crate::structure::members(self, &cluster.slug, viewer);
+            if members.is_empty() {
+                continue;
+            }
+            let current = active_cluster == Some(cluster.slug.as_str());
+            if current {
+                let items: Vec<Value> = members
+                    .into_iter()
+                    .map(|mut item| {
+                        item["active"] = json!(active == item["slug"].as_str());
+                        item
+                    })
+                    .collect();
+                sub_navigation = json!({ "label": cluster.label, "items": items });
+            }
+            entries.push((
+                cluster.group.clone(),
+                cluster.sort,
+                json!({
+                    "label": cluster.label,
+                    "icon": cluster.icon,
+                    "url": self.url(&[&cluster.slug]),
+                    "active": current,
+                    "external": false,
+                    "badge": null,
                 }),
             ));
         }
@@ -628,7 +692,8 @@ impl Panel {
             "dashboardUrl": self.inner.path,
             "dashboardActive": active.is_none(),
             "navigation": navigation,
-            "hooks": self.render_hooks(active.unwrap_or("dashboard")),
+            "subNavigation": sub_navigation,
+            "hooks": hooks,
             "searchUrl": resources
                 .iter()
                 .any(|resource| !resource.globally_searchable_attributes().is_empty())
@@ -1006,6 +1071,14 @@ impl PanelBuilder {
         self
     }
 
+    /// Add a [cluster](Cluster): resources and pages that return its slug from their `cluster`
+    /// share one navigation item, and a sub-navigation of their own.
+    #[must_use]
+    pub fn cluster(mut self, cluster: Cluster) -> Self {
+        self.inner.clusters.push(cluster);
+        self
+    }
+
     /// Add a link to the navigation.
     #[must_use]
     pub fn navigation_item(mut self, item: NavigationItem) -> Self {
@@ -1060,6 +1133,33 @@ impl PanelBuilder {
             inner.login.is_some() || inner.notifications.is_none(),
             "database notifications need the panel's login: call `.login::<User>()`"
         );
+        for resource in &inner.resources {
+            if let Some(cluster) = resource.cluster() {
+                assert!(
+                    inner.clusters.iter().any(|known| known.slug == cluster),
+                    "the resource `{}` is in the cluster `{cluster}`, which the panel doesn't have: call `.cluster(Cluster::make(\"{cluster}\"))`",
+                    resource.slug()
+                );
+            }
+            if let Some(parent) = resource.parent() {
+                let found = inner.resources.iter().find(|known| known.slug() == parent.resource());
+                assert!(
+                    found.is_some_and(|parent| parent.parent().is_none()),
+                    "the resource `{}` is nested under `{}`, which the panel doesn't have as a resource of its own",
+                    resource.slug(),
+                    parent.resource()
+                );
+            }
+        }
+        for page in &inner.pages {
+            if let Some(cluster) = page.cluster() {
+                assert!(
+                    inner.clusters.iter().any(|known| known.slug == cluster),
+                    "the page `{}` is in the cluster `{cluster}`, which the panel doesn't have",
+                    page.slug()
+                );
+            }
+        }
         Panel {
             inner: Arc::new(self.inner),
         }

@@ -30,7 +30,7 @@ async fn content(slug: &str) -> serde_json::Value {
 #[laravel::test]
 async fn the_form_describes_the_editor_and_the_blocks(app: Application) {
     let admin = admin().await;
-    let page = app.get("/admin/collections/create").acting_as(&admin).await;
+    let page = app.get("/admin/catalog/collections/create").acting_as(&admin).await;
     let inertia = page.assert_inertia();
     let fields = inertia.prop("form.fields").unwrap().as_array().unwrap().clone();
     let field = |name: &str| fields.iter().find(|field| field["name"] == name).unwrap().clone();
@@ -60,7 +60,7 @@ async fn the_form_describes_the_editor_and_the_blocks(app: Application) {
 #[laravel::test]
 async fn rich_text_is_cleaned_before_it_is_saved(app: Application) {
     let admin = admin().await;
-    app.post("/admin/collections")
+    app.post("/admin/catalog/collections")
         .acting_as(&admin)
         .json(json!({
             "name": "Spring",
@@ -73,7 +73,7 @@ async fn rich_text_is_cleaned_before_it_is_saved(app: Application) {
             ],
         }))
         .await
-        .assert_redirect_to("/admin/collections");
+        .assert_redirect_to("/admin/catalog/collections");
 
     let body: Option<String> = laravel::db::table("collections")
         .filter(laravel::db::col("slug").eq("spring"))
@@ -96,11 +96,11 @@ async fn rich_text_is_cleaned_before_it_is_saved(app: Application) {
 
     // A rich editor with nothing but markup in it saves as empty.
     let spring = collection("spring").await;
-    app.put(format!("/admin/collections/{spring}"))
+    app.put(format!("/admin/catalog/collections/{spring}"))
         .acting_as(&admin)
         .json(json!({ "name": "Spring", "slug": "spring", "body": "<p><br></p>", "content": [] }))
         .await
-        .assert_redirect_to("/admin/collections");
+        .assert_redirect_to("/admin/catalog/collections");
     app.assert_database_has("collections", json!({ "slug": "spring", "body": null }))
         .await;
 }
@@ -109,9 +109,9 @@ async fn rich_text_is_cleaned_before_it_is_saved(app: Application) {
 async fn builder_blocks_are_validated_with_their_own_fields(app: Application) {
     let admin = admin().await;
     let send = |content: serde_json::Value| {
-        app.post("/admin/collections")
+        app.post("/admin/catalog/collections")
             .acting_as(&admin)
-            .from("/admin/collections/create")
+            .from("/admin/catalog/collections/create")
             .json(json!({ "name": "Spring", "slug": "spring", "content": content }))
             .header("X-Inertia", "true")
             .header("Accept", INERTIA_ACCEPT)
@@ -143,7 +143,7 @@ async fn builder_blocks_are_validated_with_their_own_fields(app: Application) {
         { "type": "heading", "data": { "text": "Welcome", "level": "h3" } },
     ]))
     .await
-    .assert_redirect_to("/admin/collections");
+    .assert_redirect_to("/admin/catalog/collections");
     assert_eq!(
         content("spring").await,
         json!([
@@ -157,7 +157,10 @@ async fn builder_blocks_are_validated_with_their_own_fields(app: Application) {
 async fn the_view_page_shows_rich_text_and_blocks(app: Application) {
     let admin = admin().await;
     let best = collection("best-sellers").await;
-    let page = app.get(format!("/admin/collections/{best}")).acting_as(&admin).await;
+    let page = app
+        .get(format!("/admin/catalog/collections/{best}"))
+        .acting_as(&admin)
+        .await;
     let inertia = page.assert_inertia();
     let fields = inertia.prop("infolist.fields").unwrap().as_array().unwrap().clone();
     let entry = |name: &str| fields.iter().find(|field| field["name"] == name).unwrap().clone();

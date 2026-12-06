@@ -114,6 +114,7 @@ const ARABIC: &[(&str, &str)] = &[
     ("Collapse sidebar", "طي القائمة الجانبية"),
     ("Expand sidebar", "توسيع القائمة الجانبية"),
     ("Navigation", "التنقل"),
+    ("Record navigation", "التنقل في السجل"),
     ("Show password", "إظهار كلمة المرور"),
     ("Hide password", "إخفاء كلمة المرور"),
     (

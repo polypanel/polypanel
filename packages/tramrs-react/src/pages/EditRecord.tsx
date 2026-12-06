@@ -7,7 +7,7 @@ import { Layout } from '../components/Layout';
 import { ConfirmModal } from '../components/Modal';
 import { RelationManagers } from '../components/RelationManagers';
 import { RecordForm } from '../components/RecordForm';
-import type { FormSchema, PanelProps, RecordData, RelationManagerSchema, ResourceProps } from '../types';
+import type { FormSchema, PanelProps, RecordData, RelationGroupSchema, RelationManagerSchema, ResourceProps, SubNavigationItem } from '../types';
 
 type Props = {
     panel: PanelProps;
@@ -17,9 +17,11 @@ type Props = {
     recordTitle: string | null;
     recordUrl: string;
     relationManagers?: RelationManagerSchema[];
+    relationGroups?: RelationGroupSchema[];
+    subNavigation?: SubNavigationItem[];
 };
 
-export default function EditRecord({ panel, resource, form, record, recordTitle, recordUrl, relationManagers }: Props) {
+export default function EditRecord({ panel, resource, form, record, recordTitle, recordUrl, relationManagers, relationGroups, subNavigation }: Props) {
     const [confirming, setConfirming] = useState(false);
     const [deleting, setDeleting] = useState(false);
     const t = useT();
@@ -31,7 +33,8 @@ export default function EditRecord({ panel, resource, form, record, recordTitle,
         <Layout
             panel={panel}
             title={t('Edit :label', { label: name })}
-            breadcrumbs={[{ label: t(resource.pluralLabel), url: resource.url }, { label: name }, { label: t('Edit') }]}
+            breadcrumbs={[...(resource.breadcrumbs ?? []).map((crumb) => ({ ...crumb, label: t(crumb.label) })), { label: t(resource.pluralLabel), url: resource.url }, { label: name }, { label: t('Edit') }]}
+            subNavigation={subNavigation}
             actions={
                 <>
                     {resource.canView && (
@@ -48,7 +51,7 @@ export default function EditRecord({ panel, resource, form, record, recordTitle,
             }
         >
             <RecordForm schema={form} record={record} action={recordUrl} method="put" submitLabel={t('Save changes')} cancelUrl={resource.url} liveUrl={`${resource.url}/form-state`} recordKey={record[resource.primaryKey]} endpoint={resource.url} />
-            <RelationManagers managers={relationManagers} />
+            <RelationManagers managers={relationManagers} groups={relationGroups} />
 
             {confirming && (
                 <ConfirmModal

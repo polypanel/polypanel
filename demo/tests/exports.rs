@@ -164,7 +164,7 @@ async fn the_queue_endpoint_queues_any_export_of_a_table_that_queues_them(app: A
         .acting_as(&admin)
         .await
         .assert_forbidden();
-    app.post("/admin/categories/export")
+    app.post("/admin/catalog/categories/export")
         .acting_as(&admin)
         .await
         .assert_forbidden();

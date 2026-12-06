@@ -11,6 +11,7 @@ pub(super) const FRENCH: &[(&str, &str)] = &[
     ("Collapse sidebar", "Réduire le menu latéral"),
     ("Expand sidebar", "Déplier le menu latéral"),
     ("Navigation", "Navigation"),
+    ("Record navigation", "Navigation de l’enregistrement"),
     ("Show password", "Afficher le mot de passe"),
     ("Hide password", "Masquer le mot de passe"),
     (

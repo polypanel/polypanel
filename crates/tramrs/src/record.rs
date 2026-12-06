@@ -177,13 +177,14 @@ pub(crate) fn now() -> DbValue<'static> {
 /// A query on `name`, with only the current tenant's rows when the table belongs to tenants.
 pub(crate) fn table(name: &str) -> db::Builder {
     let builder = db::table(name.to_owned());
-    match crate::tenancy::current() {
+    let builder = match crate::tenancy::current() {
         Some(tenant) if tenant.scopes(name) => {
             let (column, key) = tenant.ownership();
             builder.filter(db::col(format!("{name}.{column}")).eq(key))
         }
         _ => builder,
-    }
+    };
+    crate::structure::scope(builder, name)
 }
 
 /// Parse JSON stored as text back into lists and objects, for fields that hold JSON.

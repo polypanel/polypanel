@@ -17,8 +17,9 @@ impl Resource for CollectionResource {
         "rectangle-stack"
     }
 
-    fn navigation_group(&self) -> Option<&str> {
-        Some("Shop")
+    /// In the catalog cluster, with categories: `/admin/catalog/collections`.
+    fn cluster(&self) -> Option<&str> {
+        Some("catalog")
     }
 
     fn navigation_sort(&self) -> i32 {

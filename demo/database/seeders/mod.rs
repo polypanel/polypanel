@@ -200,9 +200,28 @@ pub async fn database() -> laravel::Result<()> {
         ("Zoe Miller", "zoe@example.com", "US", 0),
     ] {
         let joined = laravel::now().minus(days_ago.days());
-        db::table("customers")
-            .insert(values! { name: name, email: email, country: country, is_active: true, created_at: &joined, updated_at: &joined })
+        let customer = db::table("customers")
+            .insert_get_id(
+                values! { name: name, email: email, country: country, is_active: true, created_at: &joined, updated_at: &joined },
+                "id",
+            )
             .await?;
+        // Ahmed's addresses and notes, under his record.
+        if email == "ahmed@example.com" {
+            for (label, line, city, is_default) in [
+                ("Home", "12 Tahrir Street", "Cairo", true),
+                ("Office", "5 Corniche Road", "Alexandria", false),
+            ] {
+                db::table("addresses")
+                    .insert(values! { customer_id: customer, label: label, line: line, city: city, country: "EG", is_default: is_default, created_at: &now, updated_at: &now })
+                    .await?;
+            }
+            for body in ["Prefers delivery after 5 pm.", "Asked about bulk prices for keyboards."] {
+                db::table("customer_notes")
+                    .insert(values! { customer_id: customer, body: body, created_at: &now, updated_at: &now })
+                    .await?;
+            }
+        }
     }
 
     // A few notifications under the bell, the oldest already read.

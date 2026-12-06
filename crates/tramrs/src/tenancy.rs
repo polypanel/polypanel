@@ -182,6 +182,8 @@ pub fn set(tenant: Option<&Tenant>) {
 
 /// `values` with the current tenant's key, when `table` is scoped to it.
 pub(crate) fn owned(values: Values, table: &str) -> Values {
+    // And with a nested resource's parent record's key.
+    let values = crate::structure::owned(values, table);
     match current() {
         Some(tenant) if tenant.scopes(table) => {
             let (column, key) = tenant.ownership();

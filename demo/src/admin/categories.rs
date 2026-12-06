@@ -16,8 +16,9 @@ impl Resource for CategoryResource {
         "tag"
     }
 
-    fn navigation_group(&self) -> Option<&str> {
-        Some("Shop")
+    /// In the catalog cluster, with collections: `/admin/catalog/categories`.
+    fn cluster(&self) -> Option<&str> {
+        Some("catalog")
     }
 
     fn navigation_sort(&self) -> i32 {

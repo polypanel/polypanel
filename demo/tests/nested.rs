@@ -109,11 +109,11 @@ async fn uploads_work_inside_repeater_items_and_builder_blocks(app: Application)
     disk.assert_missing(&photo).await;
 
     // A builder block's field: the builder, the block, then the field.
-    let block = upload("/admin/collections/upload", "content.image.image").await;
+    let block = upload("/admin/catalog/collections/upload", "content.image.image").await;
     block.assert_ok();
     let image = block.json()["path"].as_str().unwrap().to_owned();
     assert!(image.starts_with("collections/"), "{image}");
-    app.post("/admin/collections")
+    app.post("/admin/catalog/collections")
         .acting_as(&admin)
         .with_cookies_from(&block)
         .json(json!({
@@ -159,10 +159,12 @@ async fn live_fields_run_inside_repeaters_relation_managers_and_action_modals(ap
     // A relation manager's form.
     let category = row("categories", "slug", "keyboards").await["id"].clone();
     let state = |body: serde_json::Value| {
-        app.post(format!("/admin/categories/{category}/relations/products/form-state"))
-            .acting_as(&admin)
-            .header("Accept", "application/json")
-            .json(body)
+        app.post(format!(
+            "/admin/catalog/categories/{category}/relations/products/form-state"
+        ))
+        .acting_as(&admin)
+        .header("Accept", "application/json")
+        .json(body)
     };
     let response = state(json!({ "field": "name", "data": { "name": "Split keyboard", "sku": "" } })).await;
     response.assert_ok();

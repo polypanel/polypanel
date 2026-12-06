@@ -20,7 +20,7 @@ async fn the_dashboard_shows_stats_and_navigation(app: Application) {
         .assert_inertia()
         .component("Tram/Dashboard")
         .equals("panel.brandName", "Tram Store")
-        .has_count("panel.navigation", 8)
+        .has_count("panel.navigation", 7)
         .equals("widgets.0.label", "Products")
         .equals("widgets.0.value", 5)
         .equals("widgets.1.value", 3)
@@ -209,7 +209,10 @@ async fn related_columns_are_joined_searched_sorted_and_filtered(app: Applicatio
         .assert_inertia()
         .equals("records.total", 2);
 
-    let page = app.get("/admin/categories?search=monitors").acting_as(&admin).await;
+    let page = app
+        .get("/admin/catalog/categories?search=monitors")
+        .acting_as(&admin)
+        .await;
     let monitors = page.assert_inertia().prop("records.data.0.id").cloned().unwrap();
 
     app.get(format!("/admin/products?filters[category_id]={monitors}"))
@@ -553,21 +556,24 @@ async fn policies_decide_per_viewer_and_per_record(app: Application) {
 
     // Only staff can add categories.
     let visitor = create!(User::factory() { email: "visitor@example.org" }).await.unwrap();
-    app.get("/admin/categories")
+    app.get("/admin/catalog/categories")
         .acting_as(&visitor)
         .await
         .assert_inertia()
         .equals("resource.canCreate", false);
-    app.get("/admin/categories/create")
+    app.get("/admin/catalog/categories/create")
         .acting_as(&visitor)
         .await
         .assert_status(403);
-    app.post("/admin/categories")
+    app.post("/admin/catalog/categories")
         .acting_as(&visitor)
         .json(json!({ "name": "Speakers" }))
         .await
         .assert_status(403);
-    app.get("/admin/categories/create").acting_as(&admin).await.assert_ok();
+    app.get("/admin/catalog/categories/create")
+        .acting_as(&admin)
+        .await
+        .assert_ok();
 
     // Active customers can't be deleted, alone or in bulk.
     app.get("/admin/customers?sort=name")
@@ -699,11 +705,11 @@ async fn soft_deleted_records_go_to_the_trash(app: Application) {
 #[laravel::test]
 async fn hooks_can_fill_in_input_before_saving(app: Application) {
     let admin = admin().await;
-    app.post("/admin/categories")
+    app.post("/admin/catalog/categories")
         .acting_as(&admin)
         .json(json!({ "name": "Gaming Chairs" }))
         .await
-        .assert_redirect_to("/admin/categories");
+        .assert_redirect_to("/admin/catalog/categories");
     app.assert_database_has(
         "categories",
         json!({ "name": "Gaming Chairs", "slug": "gaming-chairs" }),
@@ -931,7 +937,7 @@ async fn tables_export_csv(app: Application) {
     assert!(body.contains("4K Monitor"));
 
     // Tables that aren't exportable answer 403.
-    app.get("/admin/categories/export")
+    app.get("/admin/catalog/categories/export")
         .acting_as(&admin)
         .await
         .assert_status(403);
@@ -972,7 +978,7 @@ async fn reorderable_tables_save_the_dragged_order(app: Application) {
             })
             .collect()
     };
-    let page = app.get("/admin/categories").acting_as(&admin).await;
+    let page = app.get("/admin/catalog/categories").acting_as(&admin).await;
     assert_eq!(names(&page), ["Keyboards", "Mice", "Monitors"]);
     page.assert_inertia()
         .equals("table.reorderColumn", "sort_order")
@@ -983,19 +989,19 @@ async fn reorderable_tables_save_the_dragged_order(app: Application) {
         .collect();
 
     // Move Monitors to the top.
-    app.post("/admin/categories/reorder")
+    app.post("/admin/catalog/categories/reorder")
         .acting_as(&admin)
         .json(json!({ "ids": [ids[2], ids[0], ids[1]] }))
         .await
         .assert_redirect();
     let page = app
-        .get("/admin/categories?sort=sort_order&direction=asc")
+        .get("/admin/catalog/categories?sort=sort_order&direction=asc")
         .acting_as(&admin)
         .await;
     assert_eq!(names(&page), ["Monitors", "Keyboards", "Mice"]);
 
     // A new category goes to the end.
-    app.post("/admin/categories")
+    app.post("/admin/catalog/categories")
         .acting_as(&admin)
         .json(json!({ "name": "Speakers", "is_visible": true }))
         .await
@@ -1043,8 +1049,8 @@ async fn custom_pages_and_links_join_the_navigation(app: Application) {
         [
             "Customers",
             "Products",
-            "Categories",
-            "Collections",
+            // Categories and collections, in the catalog cluster.
+            "Catalog",
             "Coupons",
             "Reports",
             "Storefront",
@@ -1052,9 +1058,9 @@ async fn custom_pages_and_links_join_the_navigation(app: Application) {
         ]
     );
     inertia
-        .equals("panel.navigation.5.active", true)
-        .equals("panel.navigation.6.external", true)
-        .equals("panel.navigation.6.newTab", true);
+        .equals("panel.navigation.4.active", true)
+        .equals("panel.navigation.5.external", true)
+        .equals("panel.navigation.5.newTab", true);
 }
 
 #[laravel::test]
@@ -1092,19 +1098,19 @@ async fn the_panel_switches_to_arabic_and_right_to_left(app: Application) {
 
     // Messages from Rust come in Arabic too.
     let page = app
-        .get("/admin/categories")
+        .get("/admin/catalog/categories")
         .acting_as(&admin)
         .with_cookies_from(&switched)
         .await;
     let id = page.assert_inertia().prop("records.data.0.id").cloned().unwrap();
     let saved = app
-        .put(format!("/admin/categories/{id}"))
+        .put(format!("/admin/catalog/categories/{id}"))
         .acting_as(&admin)
         .with_cookies_from(&switched)
         .json(json!({ "name": "Keyboards", "slug": "keyboards", "is_visible": true }))
         .await;
     saved.assert_redirect();
-    app.get("/admin/categories")
+    app.get("/admin/catalog/categories")
         .acting_as(&admin)
         .with_cookies_from(&saved)
         .await
@@ -1158,7 +1164,7 @@ async fn the_panel_also_speaks_french_and_spanish(app: Application) {
         .json(json!({ "locale": "es" }))
         .await;
     let page = app
-        .get("/admin/categories")
+        .get("/admin/catalog/categories")
         .acting_as(&admin)
         .with_cookies_from(&spanish)
         .await;
@@ -1168,12 +1174,12 @@ async fn the_panel_also_speaks_french_and_spanish(app: Application) {
         .missing("panel.language.translations.Products");
     let id = page.assert_inertia().prop("records.data.0.id").cloned().unwrap();
     let saved = app
-        .put(format!("/admin/categories/{id}"))
+        .put(format!("/admin/catalog/categories/{id}"))
         .acting_as(&admin)
         .with_cookies_from(&spanish)
         .json(json!({ "name": "Keyboards", "slug": "keyboards", "is_visible": true }))
         .await;
-    app.get("/admin/categories")
+    app.get("/admin/catalog/categories")
         .acting_as(&admin)
         .with_cookies_from(&saved)
         .await
@@ -1236,7 +1242,7 @@ async fn live_fields_run_their_hooks_and_return_the_changes(app: Application) {
 
     // Leaving the name fills a blank slug, and leaves a typed one alone.
     let response = state(
-        "categories",
+        "catalog/categories",
         json!({ "field": "name", "data": { "name": "Gaming Chairs", "slug": "" } }),
     )
     .await;
@@ -1245,7 +1251,7 @@ async fn live_fields_run_their_hooks_and_return_the_changes(app: Application) {
     assert_eq!(body["changes"], json!({ "slug": "gaming-chairs" }));
 
     let response = state(
-        "categories",
+        "catalog/categories",
         json!({ "field": "name", "data": { "name": "Gaming Chairs", "slug": "chairs" } }),
     )
     .await;
@@ -1315,12 +1321,15 @@ async fn dependent_selects_only_accept_their_parents_options(app: Application) {
 #[laravel::test]
 async fn relation_managers_list_create_edit_and_delete_related_records(app: Application) {
     let admin = admin().await;
-    let page = app.get("/admin/categories?search=keyboards").acting_as(&admin).await;
+    let page = app
+        .get("/admin/catalog/categories?search=keyboards")
+        .acting_as(&admin)
+        .await;
     let category = page.assert_inertia().prop("records.data.0.id").cloned().unwrap();
-    let page = app.get("/admin/categories?search=mice").acting_as(&admin).await;
+    let page = app.get("/admin/catalog/categories?search=mice").acting_as(&admin).await;
     let other = page.assert_inertia().prop("records.data.0.id").cloned().unwrap();
-    let url = format!("/admin/categories/{category}/relations/products");
-    let edit = format!("/admin/categories/{category}/edit");
+    let url = format!("/admin/catalog/categories/{category}/relations/products");
+    let edit = format!("/admin/catalog/categories/{category}/edit");
 
     // The edit and view pages describe the manager; only the edit page lets the viewer add records.
     app.get(&edit)
@@ -1334,7 +1343,7 @@ async fn relation_managers_list_create_edit_and_delete_related_records(app: Appl
         .equals("relationManagers.0.canCreate", true)
         .has_count("relationManagers.0.table.columns", 4)
         .has_count("relationManagers.0.form.fields", 6);
-    app.get(format!("/admin/categories/{category}"))
+    app.get(format!("/admin/catalog/categories/{category}"))
         .acting_as(&admin)
         .await
         .assert_inertia()
@@ -1393,7 +1402,7 @@ async fn relation_managers_list_create_edit_and_delete_related_records(app: Appl
 
     // Another category's products are out of reach.
     let body: serde_json::Value = app
-        .get(format!("/admin/categories/{other}/relations/products"))
+        .get(format!("/admin/catalog/categories/{other}/relations/products"))
         .acting_as(&admin)
         .header("Accept", "application/json")
         .await
@@ -1403,7 +1412,7 @@ async fn relation_managers_list_create_edit_and_delete_related_records(app: Appl
         .acting_as(&admin)
         .await
         .assert_not_found();
-    app.get(format!("/admin/categories/{category}/relations/nothing"))
+    app.get(format!("/admin/catalog/categories/{category}/relations/nothing"))
         .acting_as(&admin)
         .await
         .assert_not_found();
@@ -1693,7 +1702,7 @@ async fn many_to_many_selects_save_through_the_pivot_table(app: Application) {
 
     // The other side of the relationship sees the change.
     let listed = app
-        .get(format!("/admin/collections/{clearance}/relations/products"))
+        .get(format!("/admin/catalog/collections/{clearance}/relations/products"))
         .acting_as(&admin)
         .await
         .json();
@@ -1704,21 +1713,21 @@ async fn many_to_many_selects_save_through_the_pivot_table(app: Application) {
 #[laravel::test]
 async fn many_to_many_relation_managers_attach_and_detach(app: Application) {
     let admin = admin().await;
-    app.post("/admin/collections")
+    app.post("/admin/catalog/collections")
         .acting_as(&admin)
         .json(json!({ "name": "New in", "slug": "new-in" }))
         .await
-        .assert_redirect_to("/admin/collections");
+        .assert_redirect_to("/admin/catalog/collections");
     let new_in = laravel::db::table("collections")
         .filter(laravel::db::col("slug").eq("new-in"))
         .value::<i64>("id")
         .await
         .unwrap()
         .unwrap();
-    let url = format!("/admin/collections/{new_in}/relations/products");
+    let url = format!("/admin/catalog/collections/{new_in}/relations/products");
 
     let page = app
-        .get(format!("/admin/collections/{new_in}/edit"))
+        .get(format!("/admin/catalog/collections/{new_in}/edit"))
         .acting_as(&admin)
         .await;
     page.assert_inertia()
@@ -1801,7 +1810,7 @@ async fn many_to_many_relation_managers_attach_and_detach(app: Application) {
     .await;
 
     // A has-many relation manager has no pivot to attach through.
-    app.get("/admin/categories/1/relations/products/attachable")
+    app.get("/admin/catalog/categories/1/relations/products/attachable")
         .acting_as(&admin)
         .await
         .assert_not_found();

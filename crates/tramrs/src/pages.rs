@@ -50,6 +50,12 @@ pub trait CustomPage: Send + Sync + 'static {
         None
     }
 
+    /// The [cluster](crate::Cluster) the page belongs to, by slug, as
+    /// [`Resource::cluster`](crate::Resource::cluster).
+    fn cluster(&self) -> Option<&str> {
+        None
+    }
+
     fn navigation_sort(&self) -> i32 {
         0
     }

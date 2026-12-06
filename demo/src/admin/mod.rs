@@ -1,3 +1,4 @@
+mod addresses;
 mod arabic;
 pub(crate) mod categories;
 mod collections;
@@ -12,6 +13,7 @@ use tram::prelude::*;
 
 use crate::plugins::store_tools::StoreToolsPlugin;
 
+pub use addresses::AddressResource;
 pub use arabic::TRANSLATIONS;
 pub use categories::CategoryResource;
 pub use collections::CollectionResource;
@@ -48,7 +50,16 @@ pub fn panel() -> Panel {
         .resource(CollectionResource)
         .resource(CouponResource)
         .resource(CustomerResource)
+        .resource(AddressResource)
         .page(ReportsPage)
+        // Categories and collections share one navigation item, with a sub-navigation of their
+        // own, under `/admin/catalog`.
+        .cluster(
+            Cluster::make("catalog")
+                .icon("squares-2x2")
+                .navigation_group("Shop")
+                .navigation_sort(2),
+        )
         // In the user menu: the reports page, and Tram's documentation in a new tab.
         .user_menu_item(UserMenuItem::make("Reports", "reports").icon("chart-bar"))
         .user_menu_item(

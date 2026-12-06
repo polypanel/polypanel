@@ -76,13 +76,19 @@ pub(crate) async fn atomic<T>(
     }
 }
 
+/// The resource with the slug `slug`, when the request's URL is where it's served: under its
+/// cluster, or its parent record.
 pub(crate) fn find(panel: &Panel, slug: &str) -> laravel::Result<Arc<dyn Resource>> {
-    panel.resource(slug).cloned().or_abort(404)
+    panel
+        .resource(slug)
+        .filter(|resource| crate::structure::serves(resource.as_ref()))
+        .cloned()
+        .or_abort(404)
 }
 
 /// The resource's labels and URL, with what `viewer` may do: to `record` on a record's own
 /// pages, and in general on the list and create pages (where rows carry their own `_can`).
-fn resource_props(
+pub(crate) fn resource_props(
     panel: &Panel,
     resource: &dyn Resource,
     viewer: &Viewer,
@@ -106,6 +112,7 @@ fn resource_props(
         "trashed": can["trashed"],
         "softDeletes": resource.soft_deletes(),
         "simple": resource.simple(),
+        "breadcrumbs": crate::structure::breadcrumbs(panel, resource),
     })
 }
 
@@ -219,6 +226,8 @@ pub async fn index(
 ) -> laravel::Result<Page> {
     if panel.resource(&slug).is_none()
         && let Some(page) = panel.page(&slug)
+        && page.cluster().map(str::to_owned) == crate::structure::cluster()
+        && crate::structure::nesting().is_none()
     {
         return custom_page(&panel, page.as_ref(), &request).await;
     }
@@ -332,6 +341,7 @@ pub async fn index(
         props! {
             panel => panel.shell(Some(&slug), &viewer).await?,
             resource => resource_props(&panel, resource.as_ref(), &viewer, None),
+            subNavigation => crate::structure::sub_navigation(&panel, resource.as_ref(), &viewer, None, ""),
             table => schema,
             indicators,
             records,
@@ -374,6 +384,7 @@ pub async fn create(panel: CurrentPanel, Params(slug): Params<String>, request: 
         props! {
             panel => panel.shell(Some(&slug), &viewer).await?,
             resource => resource_props(&panel, resource.as_ref(), &viewer, None),
+            subNavigation => crate::structure::sub_navigation(&panel, resource.as_ref(), &viewer, None, ""),
             form => form.to_json(false).await?,
             record => create_defaults(&form),
         },
@@ -541,7 +552,7 @@ pub(crate) fn normalize(resource: &dyn Resource, found: &mut Record) {
 }
 
 /// The value of the resource's title attribute, such as "Keyboard" in "Edit Keyboard".
-fn record_title(resource: &dyn Resource, record: &Record) -> Option<String> {
+pub(crate) fn record_title(resource: &dyn Resource, record: &Record) -> Option<String> {
     let value = record.0.get(resource.record_title_attribute()?)?;
     match value {
         Value::Null => None,
@@ -604,11 +615,15 @@ pub async fn view(
         .collect();
     uploads::attach_urls(&files, &mut record.0).await;
     let managers = relation_managers::props(&panel, resource.as_ref(), &viewer, &record, &id, false).await?;
+    let sub_navigation =
+        crate::structure::sub_navigation(&panel, resource.as_ref(), &viewer, Some((&record.0, &id)), "view");
     Ok(inertia::render(
         "Tram/ViewRecord",
         props! {
             panel => panel.shell(Some(&slug), &viewer).await?,
             resource => props,
+            subNavigation => sub_navigation,
+            relationGroups => crate::structure::relation_groups(resource.as_ref()),
             infolist => infolist.to_json().await?,
             actions => actions::to_json(&table.actions).await?,
             hiddenActions => hidden,
@@ -645,6 +660,8 @@ pub async fn edit(
 
     let title = record_title(resource.as_ref(), &record);
     let managers = relation_managers::props(&panel, resource.as_ref(), &viewer, &record, &id, true).await?;
+    let sub_navigation =
+        crate::structure::sub_navigation(&panel, resource.as_ref(), &viewer, Some((&record.0, &id)), "edit");
     let values = edit_values(resource.as_ref(), &form, &mut record, &id).await?;
 
     Ok(inertia::render(
@@ -652,6 +669,8 @@ pub async fn edit(
         props! {
             panel => panel.shell(Some(&slug), &viewer).await?,
             resource => props,
+            subNavigation => sub_navigation,
+            relationGroups => crate::structure::relation_groups(resource.as_ref()),
             form => form.to_json(true).await?,
             record => values,
             recordTitle => title,
@@ -1169,7 +1188,8 @@ pub async fn global_search(
 
     for resource in panel.resources() {
         let attributes = resource.globally_searchable_attributes();
-        if attributes.is_empty() || !resource.can_view_any(&viewer) {
+        // A nested resource's records are only reached under their parent's.
+        if attributes.is_empty() || resource.parent().is_some() || !resource.can_view_any(&viewer) {
             continue;
         }
         let details = resource.global_search_details();

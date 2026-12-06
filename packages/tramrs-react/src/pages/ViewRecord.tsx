@@ -11,7 +11,7 @@ import { ConfirmModal } from '../components/Modal';
 import { RelationManagers } from '../components/RelationManagers';
 import { shows } from '../components/conditions';
 import { Components } from '../components/Schema';
-import type { ActionSchema, FormSchema, PanelProps, RecordData, RelationManagerSchema, ResourceProps } from '../types';
+import type { ActionSchema, FormSchema, PanelProps, RecordData, RelationGroupSchema, RelationManagerSchema, ResourceProps, SubNavigationItem } from '../types';
 
 type Props = {
     panel: PanelProps;
@@ -21,11 +21,13 @@ type Props = {
     recordTitle: string | null;
     recordUrl: string;
     relationManagers?: RelationManagerSchema[];
+    relationGroups?: RelationGroupSchema[];
+    subNavigation?: SubNavigationItem[];
     actions: ActionSchema[];
     hiddenActions: string[];
 };
 
-export default function ViewRecord({ panel, resource, infolist, record, recordTitle, recordUrl, relationManagers, actions, hiddenActions }: Props) {
+export default function ViewRecord({ panel, resource, infolist, record, recordTitle, recordUrl, relationManagers, relationGroups, subNavigation, actions, hiddenActions }: Props) {
     const [confirming, setConfirming] = useState(false);
     const [deleting, setDeleting] = useState(false);
     const t = useT();
@@ -38,7 +40,8 @@ export default function ViewRecord({ panel, resource, infolist, record, recordTi
         <Layout
             panel={panel}
             title={name}
-            breadcrumbs={[{ label: t(resource.pluralLabel), url: resource.url }, { label: name }, { label: t('View') }]}
+            breadcrumbs={[...(resource.breadcrumbs ?? []).map((crumb) => ({ ...crumb, label: t(crumb.label) })), { label: t(resource.pluralLabel), url: resource.url }, { label: name }, { label: t('View') }]}
+            subNavigation={subNavigation}
             actions={
                 <>
                     <ActionList
@@ -80,7 +83,7 @@ export default function ViewRecord({ panel, resource, infolist, record, recordTi
                 </div>
             )}
             <Components fields={infolist.fields} columns={infolist.columns} card errors={{}} visible={(field) => shows(field, record)} render={(field) => <Entry field={field} record={record} />} />
-            <RelationManagers managers={relationManagers} readOnly />
+            <RelationManagers managers={relationManagers} groups={relationGroups} readOnly />
 
             {confirming && (
                 <ConfirmModal

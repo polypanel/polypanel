@@ -94,7 +94,7 @@ async fn the_navigation_badge_counts_drafts(app: Application) {
     assert_eq!(badge["color"], "warning");
     assert_eq!(badge["tooltip"], "Drafts");
     // Resources without a badge send none.
-    assert_eq!(item(&navigation, "Categories")["badge"], json!(null));
+    assert_eq!(item(&navigation, "Catalog")["badge"], json!(null));
 
     // Publishing every draft takes the badge away.
     laravel::db::table("products")

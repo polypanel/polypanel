@@ -13,6 +13,14 @@ export type NavigationItem = {
     badge?: NavigationBadge | null;
 };
 
+/** A link in a cluster's or a record's sub-navigation. */
+export type SubNavigationItem = { label: string; icon: string; url: string; active: boolean };
+
+export type Breadcrumb = { label: string; url?: string };
+
+/** Relation managers shown together under one tab. */
+export type RelationGroupSchema = { label: string; icon: string | null; managers: string[] };
+
 export type NavigationBadge = { text: string; color: string; tooltip?: string | null };
 
 /** The panel's logo and favicon. */
@@ -79,6 +87,8 @@ export type PanelProps = {
     dashboardUrl: string;
     dashboardActive: boolean;
     navigation: NavigationItem[];
+    /** The current cluster's resources and pages. */
+    subNavigation?: { label: string; items: SubNavigationItem[] } | null;
     searchUrl: string | null;
     account: { name: string | null; email: string | null; profileUrl: string; logoutUrl: string; items?: UserMenuItem[] } | null;
     /** The bell of database notifications, when the panel has them and someone is signed in. */
@@ -106,6 +116,8 @@ export type ResourceProps = {
     canDelete: boolean;
     /** Whether records are created and edited in modals on the list page. */
     simple?: boolean;
+    /** The breadcrumbs before the resource's own: its cluster's, or its parent record's. */
+    breadcrumbs?: Breadcrumb[];
 };
 
 export type ColumnFormat =

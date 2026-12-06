@@ -42,6 +42,7 @@ pub mod relationships;
 pub mod render_hooks;
 mod replicate;
 pub mod resource;
+pub mod structure;
 pub mod tables;
 pub mod tenancy;
 pub mod testing;
@@ -57,6 +58,7 @@ use laravel::routing::Router;
 pub use accounts::EmailChangeEmail;
 pub use panel::{CurrentPanel, Panel, PanelBuilder, Panels};
 pub use resource::Resource;
+pub use structure::{Cluster, ParentResource, RecordPage, RelationGroup};
 
 /// Everything a resource file needs, in one import.
 pub mod prelude {
@@ -81,6 +83,7 @@ pub mod prelude {
     pub use crate::relationships::BelongsTo;
     pub use crate::render_hooks::{HookComponent, RenderHook};
     pub use crate::resource::{BadgeFuture, Resource};
+    pub use crate::structure::{Cluster, ParentResource, RecordPage, RelationGroup};
     pub use crate::tables::{
         Column, CustomColumn, DateFilter, Filter, FilterData, Group, IconColumn, ImageColumn, SelectColumn,
         SelectFilter, Summary, Table, TernaryFilter, TextColumn, TextInputColumn, ToggleColumn,
@@ -161,6 +164,25 @@ fn serve(app: &mut Registrar, panel: Panel) {
             // Tram's routes, then the application's and plugins' own.
             let routes = |route: &mut Router| {
                 routes(route);
+                // Clusters' resources and pages under the cluster's path, and nested resources
+                // under their parent record's.
+                let (clusters, nested) = structure::prefixes(&panel);
+                for slug in clusters {
+                    route.get(&format!("/{slug}"), structure::cluster_index);
+                    route
+                        .prefix(&format!("/{slug}"))
+                        .middleware(structure::ClusterScope { slug: slug.clone() })
+                        .group(|clustered| resource_routes(clustered, "/{resource}"));
+                }
+                for (prefix, child) in nested {
+                    route
+                        .prefix(&prefix)
+                        .middleware(structure::NestedScope {
+                            panel: panel.clone(),
+                            child,
+                        })
+                        .group(|nested| resource_routes(nested, ""));
+                }
                 for extra in panel.extra_routes() {
                     extra(route);
                 }
@@ -265,80 +287,96 @@ fn routes(route: &mut Router) {
     route.post("/notifications/{notification}/read", notifications::mark_read);
     route.post("/notifications/{notification}/unread", notifications::mark_unread);
     route.delete("/notifications/{notification}", notifications::destroy);
-    route.get("/{resource}", handlers::index);
-    route.post("/{resource}", handlers::store);
-    route.get("/{resource}/create", handlers::create);
-    route.get("/{resource}/export", handlers::export);
-    route.post("/{resource}/export", exports::store);
-    route.post("/{resource}/import", imports::store);
-    route.get("/{resource}/import/example", imports::example);
-    route.post("/{resource}/bulk-delete", handlers::bulk_destroy);
-    route.post("/{resource}/reorder", handlers::reorder);
-    route.post("/{resource}/form-state", handlers::form_state);
-    route.post("/{resource}/upload", uploads::upload);
-    route.get("/{resource}/options/{field}", options::index);
-    route.post("/{resource}/options/{field}", options::store);
-    route.post("/{resource}/bulk-restore", handlers::bulk_restore);
-    route.post("/{resource}/bulk-force-delete", handlers::bulk_force_destroy);
-    route.post("/{resource}/{record}/restore", handlers::restore);
-    route.patch("/{resource}/{record}/columns/{column}", columns::update);
-    route.get("/{resource}/{record}/relations/{relation}", relation_managers::index);
-    route.post("/{resource}/{record}/relations/{relation}", relation_managers::store);
+    resource_routes(route, "/{resource}");
+}
+
+/// A resource's routes, after `base`: `/{resource}`, or nothing under a nested resource's path,
+/// which names the resource.
+fn resource_routes(route: &mut Router, base: &str) {
+    route.get(&format!("{base}/"), handlers::index);
+    route.post(&format!("{base}/"), handlers::store);
+    route.get(&format!("{base}/create"), handlers::create);
+    route.get(&format!("{base}/export"), handlers::export);
+    route.post(&format!("{base}/export"), exports::store);
+    route.post(&format!("{base}/import"), imports::store);
+    route.get(&format!("{base}/import/example"), imports::example);
+    route.post(&format!("{base}/bulk-delete"), handlers::bulk_destroy);
+    route.post(&format!("{base}/reorder"), handlers::reorder);
+    route.post(&format!("{base}/form-state"), handlers::form_state);
+    route.post(&format!("{base}/upload"), uploads::upload);
+    route.get(&format!("{base}/options/{{field}}"), options::index);
+    route.post(&format!("{base}/options/{{field}}"), options::store);
+    route.post(&format!("{base}/bulk-restore"), handlers::bulk_restore);
+    route.post(&format!("{base}/bulk-force-delete"), handlers::bulk_force_destroy);
+    route.post(&format!("{base}/{{record}}/restore"), handlers::restore);
+    route.patch(&format!("{base}/{{record}}/columns/{{column}}"), columns::update);
+    route.get(
+        &format!("{base}/{{record}}/relations/{{relation}}"),
+        relation_managers::index,
+    );
     route.post(
-        "/{resource}/{record}/relations/{relation}/upload",
+        &format!("{base}/{{record}}/relations/{{relation}}"),
+        relation_managers::store,
+    );
+    route.post(
+        &format!("{base}/{{record}}/relations/{{relation}}/upload"),
         relation_managers::upload,
     );
     route.post(
-        "/{resource}/{record}/relations/{relation}/form-state",
+        &format!("{base}/{{record}}/relations/{{relation}}/form-state"),
         relation_managers::form_state,
     );
     route.get(
-        "/{resource}/{record}/relations/{relation}/attachable",
+        &format!("{base}/{{record}}/relations/{{relation}}/attachable"),
         relation_managers::attachable,
     );
     route.post(
-        "/{resource}/{record}/relations/{relation}/attach",
+        &format!("{base}/{{record}}/relations/{{relation}}/attach"),
         relation_managers::attach,
     );
     route.post(
-        "/{resource}/{record}/relations/{relation}/detach",
+        &format!("{base}/{{record}}/relations/{{relation}}/detach"),
         relation_managers::detach,
     );
     route.get(
-        "/{resource}/{record}/relations/{relation}/options/{field}",
+        &format!("{base}/{{record}}/relations/{{relation}}/options/{{field}}"),
         relation_managers::options,
     );
     route.post(
-        "/{resource}/{record}/relations/{relation}/options/{field}",
+        &format!("{base}/{{record}}/relations/{{relation}}/options/{{field}}"),
         relation_managers::create_option,
     );
     route.get(
-        "/{resource}/{record}/relations/{relation}/{related}",
+        &format!("{base}/{{record}}/relations/{{relation}}/{{related}}"),
         relation_managers::show,
     );
     route.put(
-        "/{resource}/{record}/relations/{relation}/{related}",
+        &format!("{base}/{{record}}/relations/{{relation}}/{{related}}"),
         relation_managers::update,
     );
     route.delete(
-        "/{resource}/{record}/relations/{relation}/{related}",
+        &format!("{base}/{{record}}/relations/{{relation}}/{{related}}"),
         relation_managers::destroy,
     );
-    route.delete("/{resource}/{record}/force", handlers::force_destroy);
-    route.post("/{resource}/actions/{scope}/{action}", handlers::run_action);
+    route.delete(&format!("{base}/{{record}}/force"), handlers::force_destroy);
+    route.post(&format!("{base}/actions/{{scope}}/{{action}}"), handlers::run_action);
     route.post(
-        "/{resource}/actions/{scope}/{action}/upload",
+        &format!("{base}/actions/{{scope}}/{{action}}/upload"),
         uploads::upload_for_action,
     );
     route.post(
-        "/{resource}/actions/{scope}/{action}/form-state",
+        &format!("{base}/actions/{{scope}}/{{action}}/form-state"),
         handlers::action_form_state,
     );
-    route.get("/{resource}/{record}", handlers::view);
-    route.get("/{resource}/{record}/edit", handlers::edit);
-    route.get("/{resource}/{record}/form", handlers::edit_form);
-    route.put("/{resource}/{record}", handlers::update);
-    route.delete("/{resource}/{record}", handlers::destroy);
+    route.get(&format!("{base}/{{record}}"), handlers::view);
+    route.get(&format!("{base}/{{record}}/edit"), handlers::edit);
+    route.get(&format!("{base}/{{record}}/form"), handlers::edit_form);
+    route.put(&format!("{base}/{{record}}"), handlers::update);
+    route.delete(&format!("{base}/{{record}}"), handlers::destroy);
+    route.get(
+        &format!("{base}/{{record}}/related/{{relation}}"),
+        structure::manage_related,
+    );
 }
 
 /// `order_items` → `Order Items`.
