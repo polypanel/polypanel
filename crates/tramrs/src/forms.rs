@@ -492,6 +492,34 @@ pub struct Field {
     unique: bool,
     #[serde(skip)]
     pub(crate) hidden_on_edit: bool,
+    /// Text beside the label, such as "Optional" or a link's hint.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hint: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hint_icon: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    prefix_icon: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    suffix_icon: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    read_only: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    autofocus: bool,
+    /// An input mask: `9` a digit, `a` a letter, `*` either, anything else itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mask: Option<String>,
+    /// The input's `autocomplete` attribute, such as `email` or `off`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    autocomplete: Option<String>,
+    /// A repeater whose items can be copied.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    cloneable: bool,
+    /// A repeater item's title, with `:name` placeholders for the item's values.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    item_label: Option<String>,
+    /// A repeater shown as a table, a row per item and a column per field.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    table: bool,
 }
 
 impl Field {
@@ -547,6 +575,17 @@ impl Field {
             blocks: Vec::new(),
             toolbar_buttons: None,
             dehydrated: true,
+            hint: None,
+            hint_icon: None,
+            prefix_icon: None,
+            suffix_icon: None,
+            read_only: false,
+            autofocus: false,
+            mask: None,
+            autocomplete: None,
+            cloneable: false,
+            item_label: None,
+            table: false,
             unique: false,
             hidden_on_edit: false,
         }
@@ -812,6 +851,90 @@ impl Field {
     pub fn disabled(mut self) -> Self {
         self.disabled = true;
         self.dehydrated = false;
+        self
+    }
+
+    /// Show the field's value as a read-only input, which users can focus, select, and copy but not
+    /// change. Like [`disabled`](Self::disabled) fields, read-only fields are never saved, whatever
+    /// a request sends for them.
+    #[must_use]
+    pub fn read_only(mut self) -> Self {
+        self.read_only = true;
+        self.dehydrated = false;
+        self
+    }
+
+    /// Focus the field when the form opens.
+    #[must_use]
+    pub fn autofocus(mut self) -> Self {
+        self.autofocus = true;
+        self
+    }
+
+    /// Text beside the field's label, such as "Optional", and an icon before it.
+    #[must_use]
+    pub fn hint(mut self, hint: impl Into<String>) -> Self {
+        self.hint = Some(hint.into());
+        self
+    }
+
+    /// A Heroicons name shown before the [hint](Self::hint), or alone, with the hint as its tooltip.
+    #[must_use]
+    pub fn hint_icon(mut self, icon: impl Into<String>) -> Self {
+        self.hint_icon = Some(icon.into());
+        self
+    }
+
+    /// A Heroicons name shown inside the input, at its start.
+    #[must_use]
+    pub fn prefix_icon(mut self, icon: impl Into<String>) -> Self {
+        self.prefix_icon = Some(icon.into());
+        self
+    }
+
+    /// A Heroicons name shown inside the input, at its end.
+    #[must_use]
+    pub fn suffix_icon(mut self, icon: impl Into<String>) -> Self {
+        self.suffix_icon = Some(icon.into());
+        self
+    }
+
+    /// Shape the text as it is typed: `9` is a digit, `a` a letter, `*` either, and anything else
+    /// is typed for the user, as in `+20 999 999 9999` or `aa-9999`. The server checks that a filled
+    /// value matches the mask too.
+    #[must_use]
+    pub fn mask(mut self, mask: impl Into<String>) -> Self {
+        self.mask = Some(mask.into());
+        self
+    }
+
+    /// The input's `autocomplete` attribute, which tells browsers and password managers what to
+    /// fill in: `email`, `tel`, `one-time-code`, `off`, and so on.
+    #[must_use]
+    pub fn autocomplete(mut self, value: impl Into<String>) -> Self {
+        self.autocomplete = Some(value.into());
+        self
+    }
+
+    /// Let users copy a [`Repeater`]'s items.
+    #[must_use]
+    pub fn cloneable(mut self) -> Self {
+        self.cloneable = true;
+        self
+    }
+
+    /// A [`Repeater`] item's title, with `:name` placeholders filled from the item's fields, as
+    /// `":name (:sku)"`. Collapsed items show it too.
+    #[must_use]
+    pub fn item_label(mut self, label: impl Into<String>) -> Self {
+        self.item_label = Some(label.into());
+        self
+    }
+
+    /// Show a [`Repeater`] as a table: a row per item, and a column per field.
+    #[must_use]
+    pub fn table(mut self) -> Self {
+        self.table = true;
         self
     }
 
@@ -1415,6 +1538,9 @@ impl Field {
                 Some(id) => unique.ignore(id).into(),
                 None => unique.into(),
             });
+        }
+        if let Some(mask) = &self.mask {
+            rules.push(Rule::regex(mask_pattern(mask)).expect("a mask's pattern is valid"));
         }
         rules.extend(self.extra_rules.iter().cloned());
         rules
@@ -2229,8 +2355,44 @@ fn collect(result: Result<(), ValidationError>, prefix: &str, into: &mut Invalid
     }
 }
 
+/// The pattern a masked value has to match: `9` a digit, `a` a letter, `*` either, and any other
+/// character itself.
+fn mask_pattern(mask: &str) -> String {
+    let mut pattern = String::from("^");
+    for character in mask.chars() {
+        match character {
+            '9' => pattern.push_str("[0-9]"),
+            'a' => pattern.push_str("[A-Za-z]"),
+            '*' => pattern.push_str("[A-Za-z0-9]"),
+            other => {
+                let mut buffer = [0; 4];
+                pattern.push_str(&regex_escape(other.encode_utf8(&mut buffer)));
+            }
+        }
+    }
+    pattern.push('$');
+    pattern
+}
+
+fn regex_escape(text: &str) -> String {
+    text.chars()
+        .flat_map(|character| {
+            let special = "\\.+*?()|[]{}^$-".contains(character);
+            special.then_some('\\').into_iter().chain(std::iter::once(character))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn masks_become_anchored_patterns() {
+        assert_eq!(super::mask_pattern("99/aa"), "^[0-9][0-9]/[A-Za-z][A-Za-z]$");
+        assert_eq!(super::mask_pattern("+20 (9)*"), "^\\+20 \\([0-9]\\)[A-Za-z0-9]$");
+        let rule = laravel::validation::Rule::regex(super::mask_pattern("+9.9-9"));
+        assert!(rule.is_ok());
+    }
+
     use serde_json::{Map, Value, json};
 
     use super::*;

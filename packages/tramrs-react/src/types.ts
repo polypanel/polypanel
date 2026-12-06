@@ -268,6 +268,24 @@ export type Field = {
     rows?: number;
     prefix?: string;
     suffix?: string;
+    /** Text beside the label, and an icon before it. */
+    hint?: string;
+    hintIcon?: string;
+    /** Icons inside the input, at its start and end. */
+    prefixIcon?: string;
+    suffixIcon?: string;
+    /** Shown in a read-only input; never saved. */
+    readOnly?: boolean;
+    autofocus?: boolean;
+    /** Shapes text as it's typed: `9` a digit, `a` a letter, `*` either, anything else itself. */
+    mask?: string;
+    autocomplete?: string;
+    /** A repeater whose items can be copied. */
+    cloneable?: boolean;
+    /** A repeater item's title, with `:name` placeholders for the item's values. */
+    itemLabel?: string;
+    /** A repeater shown as a table. */
+    table?: boolean;
     columnSpan: number;
     disabled: boolean;
     description?: string;

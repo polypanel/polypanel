@@ -36,8 +36,13 @@ Done:
 
 ## Phase 5: closing the gap with Filament
 
-Done: action presentation (item 24, [#8](https://github.com/tramrs/tramrs/issues/8)): action
-groups, button, link, and icon styles, slide-overs, modal widths, and select actions.
+Done:
+
+- action presentation (item 24, [#8](https://github.com/tramrs/tramrs/issues/8)): action groups,
+  button, link, and icon styles, slide-overs, modal widths, and select actions;
+- field options (item 26, [#10](https://github.com/tramrs/tramrs/issues/10)): hints, icons,
+  read-only fields, autofocus, autocomplete, input masks, and repeaters that clone items, title
+  them, and show as a table.
 
 The same items, with acceptance criteria for each, are a GitSynk plan at
 `.onsynk/gitsynk/plans/phase-5.text`, and each is a GitHub issue.
@@ -49,7 +54,6 @@ The same items, with acceptance criteria for each, are a GitSynk plan at
 | 22 | Resource structure | Clusters, sub-navigation between a record's pages, nested resources, pages that manage related records, and relation manager groups | L | [#6](https://github.com/tramrs/tramrs/issues/6) |
 | 23 | Associate and dissociate | Associate and dissociate actions for has-many relation managers, one record or in bulk | S | [#7](https://github.com/tramrs/tramrs/issues/7) |
 | 25 | More fields | Slider, ToggleButtons, CodeEditor, OneTimeCodeInput, MorphToSelect, and TableSelect | L | [#9](https://github.com/tramrs/tramrs/issues/9) |
-| 26 | Field options | Hints, prefix and suffix icons, read-only fields, autofocus, input masks, autocomplete, and repeaters that clone items, label them, and show as a table | M | [#10](https://github.com/tramrs/tramrs/issues/10) |
 | 27 | More columns | ColorColumn, CheckboxColumn, column groups, tooltips, alignment, and relative times | M | [#11](https://github.com/tramrs/tramrs/issues/11) |
 | 28 | Advanced filtering | A query builder filter with text, number, date, boolean, select, and relationship constraints; multi-select filters; and searching one column at a time | L | [#12](https://github.com/tramrs/tramrs/issues/12) |
 | 29 | Responsive tables | Split, stack, and grid layouts on small screens, deferred loading, and polling | M | [#13](https://github.com/tramrs/tramrs/issues/13) |

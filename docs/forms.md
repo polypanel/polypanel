@@ -49,10 +49,29 @@ Every field takes:
 | `placeholder` | Placeholder text |
 | `default` | The value on the create page |
 | `prefix`, `suffix` | Text beside the input, such as `$` or `kg` |
+| `prefix_icon`, `suffix_icon` | A Heroicons icon inside the input, at its start or end |
+| `hint`, `hint_icon` | Text, an icon, or both beside the label, such as "Optional" |
 | `column_span(n)`, `column_span_full()` | How many grid columns the field takes |
 | `disabled()` | Shown but not editable, and never saved |
+| `read_only()` | Shown in a read-only input users can select and copy; never saved, whatever a request sends |
+| `autofocus()` | Focused when the form opens |
+| `autocomplete(value)` | The input's `autocomplete` attribute: `email`, `tel`, `one-time-code`, `off`, … |
+| `mask(pattern)` | [Shapes text as it's typed](#input-masks), and checks it on the server |
 | `hidden_on_edit()` | Only on the create page |
 | `inline()` | Radio buttons and checkboxes in a row |
+
+### Input masks
+
+`mask` shapes text as the user types: `9` takes a digit, `a` a letter, `*` either, and any other
+character of the mask is typed for them. Eastern Arabic digits (٠١٢) count as digits.
+
+```rust
+TextInput::make("phone").mask("+99 999 999 9999").autocomplete("tel")
+```
+
+Typing `201001234567` shows `+20 100 123 4567`. The server checks that a filled value matches the
+mask too, so a request that skips the browser can't save `0100 123 4567`; an empty value is
+fine unless the field is `required()`.
 
 ## Validation
 
@@ -167,6 +186,27 @@ Repeater::make("variants")
         TextInput::make("price").numeric().prefix("$"),
     ])
 ```
+
+| Method | |
+| --- | --- |
+| `add_action_label(text)` | The add button's text ("Add item" by default) |
+| `min_items(n)`, `max_items(n)` | How many items it takes |
+| `columns(n)` | The grid columns of each item |
+| `item_label(template)` | Each item's title, with `:name` placeholders for its values, as `":name (:sku)"` |
+| `cloneable()` | A button that copies an item, placed after it |
+| `table()` | A table instead of cards: a row per item and a column per field |
+
+```rust
+Repeater::make("price_tiers")
+    .table()
+    .schema([
+        TextInput::make("min_quantity").numeric().required().min_value(2.0),
+        TextInput::make("price").numeric().required().prefix("$"),
+    ])
+```
+
+Each item's fields are validated, and their errors are shown on the field in the item, such as
+`price_tiers.1.price`.
 
 ## Rich text
 

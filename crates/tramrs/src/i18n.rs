@@ -216,6 +216,7 @@ const ARABIC: &[(&str, &str)] = &[
     ("Move down", "نقل لأسفل"),
     ("Remove row", "حذف الصف"),
     ("Remove", "إزالة"),
+    ("Clone", "نسخ العنصر"),
     ("Add a tag…", "أضف وسمًا…"),
     ("Choose a file", "اختر ملفًا"),
     ("or drag it here", "أو اسحبه إلى هنا"),

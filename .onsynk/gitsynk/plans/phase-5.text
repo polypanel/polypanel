@@ -132,14 +132,14 @@
 - **Description**: Fields lack common options from Filament: hints, prefix and suffix icons, read-only, autofocus, input masks, and autocomplete. Repeaters can't clone items, label each item, or lay out as a table.
 - **Proposed Solution**: Add `hint`, `hint_icon`, `prefix_icon`, `suffix_icon`, `read_only`, `autofocus`, `mask`, and `autocomplete` to `Field`; add `cloneable`, `item_label`, and `table` to `Repeater`. The server ignores values sent for read-only fields.
 - **Acceptance Criteria**:
-  - [ ] Read-only fields can't be changed by a crafted request
-  - [ ] Masks format input as typed
-  - [ ] Repeater items clone, show labels, and render as a table
-  - [ ] HTTP tests in `demo/tests/` cover the new behavior
-  - [ ] Browser check passes in English and in right-to-left Arabic, with no console errors
-  - [ ] The demo uses the feature
-  - [ ] Docs updated, plus Arabic strings in `crates/tramrs/src/i18n.rs` (French and Spanish too)
-  - [ ] CI passes: fmt, clippy, tests, types:check, build
+  - [x] Read-only fields can't be changed by a crafted request
+  - [x] Masks format input as typed
+  - [x] Repeater items clone, show labels, and render as a table
+  - [x] HTTP tests in `demo/tests/` cover the new behavior
+  - [x] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [x] The demo uses the feature
+  - [x] Docs updated, plus Arabic strings in `crates/tramrs/src/i18n.rs` (French and Spanish too)
+  - [x] CI passes: fmt, clippy, tests, types:check, build
 
 ---
 

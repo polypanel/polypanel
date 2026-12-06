@@ -74,8 +74,18 @@ impl Resource for CustomerResource {
                 .columns(2)
                 .schema([
                     TextInput::make("name").required().max_length(255),
-                    TextInput::make("email").email().required().unique(),
-                    TextInput::make("phone").max_length(32),
+                    TextInput::make("email")
+                        .email()
+                        .required()
+                        .unique()
+                        .prefix_icon("envelope")
+                        .autocomplete("email"),
+                    // Typed as +20 100 123 4567, whatever the user types between the digits.
+                    TextInput::make("phone")
+                        .max_length(32)
+                        .mask("+99 999 999 9999")
+                        .autocomplete("tel")
+                        .hint("Optional"),
                 ]),
             Step::make("Address")
                 .description("Where they live")

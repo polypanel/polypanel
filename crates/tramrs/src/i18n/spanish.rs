@@ -116,6 +116,7 @@ pub(super) const SPANISH: &[(&str, &str)] = &[
     ("Move down", "Bajar"),
     ("Remove row", "Quitar fila"),
     ("Remove", "Quitar"),
+    ("Clone", "Duplicar elemento"),
     ("Add a tag…", "Añadir una etiqueta…"),
     ("Choose a file", "Elige un archivo"),
     ("or drag it here", "o arrástralo aquí"),

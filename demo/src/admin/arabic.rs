@@ -212,4 +212,13 @@ pub const TRANSLATIONS: &[(&str, &str)] = &[
         "The copy starts as a draft, with the same details, images, and collections.",
         "تبدأ النسخة مسودةً، بالتفاصيل والصور والمجموعات نفسها.",
     ),
+    // Field options
+    ("Such as KB-001", "مثل KB-001"),
+    ("Not saved yet", "لم يُحفظ بعد"),
+    ("Price tiers", "شرائح الأسعار"),
+    ("Quantity discounts", "خصومات الكمية"),
+    ("Add tier", "إضافة شريحة"),
+    ("From quantity", "من كمية"),
+    ("Unit price", "سعر الوحدة"),
+    ("Optional", "اختياري"),
 ];

@@ -14,7 +14,42 @@ import { FileUpload } from './upload';
 export type FieldValue = string | number | boolean | null | FieldValue[] | { [key: string]: FieldValue };
 
 export const inputClasses =
-    'block w-full rounded-lg border-0 px-3 py-2 text-sm text-gray-950 shadow-sm ring-1 ring-gray-300 ring-inset placeholder:text-gray-400 focus:ring-2 focus:ring-(--tram-primary-600) disabled:bg-gray-50 disabled:text-gray-500';
+    'block w-full rounded-lg border-0 px-3 py-2 text-sm text-gray-950 shadow-sm ring-1 ring-gray-300 ring-inset placeholder:text-gray-400 focus:ring-2 focus:ring-(--tram-primary-600) disabled:bg-gray-50 disabled:text-gray-500 read-only:bg-gray-50';
+
+/**
+ * `input` shaped by `mask`: `9` takes a digit, `a` a letter, `*` either, and any other character of
+ * the mask is typed for the user. Characters that don't fit are dropped.
+ */
+export function applyMask(mask: string, input: string): string {
+    const accepts: Record<string, RegExp> = { '9': /[0-9]/, a: /[A-Za-z]/, '*': /[A-Za-z0-9]/ };
+    // Eastern Arabic and Persian digits count as the digits they are.
+    const typed = [...input.replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x6f0))];
+    let result = '';
+    let at = 0;
+    for (const token of mask) {
+        if (at >= typed.length) break;
+        const accept = accepts[token];
+        if (!accept) {
+            result += token;
+            if (typed[at] === token) at++;
+            continue;
+        }
+        while (at < typed.length && !accept.test(typed[at])) at++;
+        if (at >= typed.length) break;
+        result += typed[at++];
+    }
+    return result;
+}
+
+/** `template` with each `:name` replaced by `values[name]`, longest names first. */
+function fill(template: string, values: Record<string, unknown>): string {
+    return Object.keys(values)
+        .sort((a, b) => b.length - a.length)
+        .reduce((text, name) => text.split(`:${name}`).join(values[name] === null || values[name] === undefined ? '' : String(values[name])), template)
+        .trim();
+}
+
+const readOnlyKinds = ['text', 'email', 'password', 'number', 'date', 'date_time', 'time', 'textarea', 'color_picker'];
 
 const checkClasses = 'size-4 rounded border-gray-300 text-(--tram-primary-600) focus:ring-(--tram-primary-600)';
 
@@ -66,6 +101,8 @@ type FieldProps = {
     idPrefix?: string;
     /** The field's place in the form's schema, such as `variants.photo` in a repeater: what uploads and selects ask the server about. */
     schemaPath?: string;
+    /** Keep the label for screen readers only, as in a repeater's table. */
+    hideLabel?: boolean;
     onChange: (value: FieldValue) => void;
 };
 
@@ -110,11 +147,13 @@ export function FieldInput(props: FieldProps) {
     );
 }
 
-function FieldControl({ field: given, value, error, errors = {}, path, idPrefix = 'field', schemaPath, onChange }: FieldProps) {
+function FieldControl({ field: given, value, error, errors = {}, path, idPrefix = 'field', schemaPath, hideLabel = false, onChange }: FieldProps) {
     const t = useT();
     // Options this select's create option form added.
     const [created, setCreated] = useState<SelectOption[]>([]);
-    const field = created.length && given.options ? { ...given, options: [...given.options, ...created] } : given;
+    const withCreated = created.length && given.options ? { ...given, options: [...given.options, ...created] } : given;
+    // Only text inputs have a read-only state; other read-only fields show as disabled.
+    const field = withCreated.readOnly && !readOnlyKinds.includes(withCreated.kind) ? { ...withCreated, disabled: true } : withCreated;
     const id = `${idPrefix}-${(path ?? field.name).replace(/\./g, '-')}`;
     const describedBy = error ? `${id}-error` : field.helperText ? `${id}-help` : undefined;
     const invalid = error ? 'ring-rose-500 focus:ring-rose-500' : '';
@@ -175,7 +214,9 @@ function FieldControl({ field: given, value, error, errors = {}, path, idPrefix 
         name: field.name,
         required: field.required,
         disabled: field.disabled,
-        placeholder: field.placeholder ? t(field.placeholder) : undefined,
+        readOnly: field.readOnly,
+        autoFocus: field.autofocus,
+        placeholder: field.placeholder ? t(field.placeholder) : field.mask,
         'aria-invalid': Boolean(error),
         'aria-describedby': describedBy,
     };
@@ -312,6 +353,8 @@ function FieldControl({ field: given, value, error, errors = {}, path, idPrefix 
             control = (
                 <div className={`flex rounded-lg ${field.prefix || field.suffix ? 'shadow-sm' : ''}`}>
                     {field.prefix && <span className="inline-flex items-center rounded-s-lg bg-gray-50 px-3 text-sm text-gray-500 ring-1 ring-gray-300 ring-inset">{field.prefix}</span>}
+                    <div className="relative min-w-0 flex-1">
+                    {field.prefixIcon && <Icon name={field.prefixIcon} className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-gray-400" />}
                     <input
                         {...common}
                         type={type}
@@ -321,10 +364,21 @@ function FieldControl({ field: given, value, error, errors = {}, path, idPrefix 
                         step={field.step ?? (field.kind === 'number' ? 'any' : undefined)}
                         minLength={field.minLength}
                         maxLength={field.maxLength}
-                        autoComplete={field.kind === 'password' ? 'new-password' : undefined}
-                        onChange={(event) => onChange(field.kind === 'number' && event.target.value !== '' ? Number(event.target.value) : event.target.value)}
-                        className={`${inputClasses} ${invalid} ${field.prefix ? 'rounded-s-none' : ''} ${field.suffix ? 'rounded-e-none' : ''}`}
+                        autoComplete={field.autocomplete ?? (field.kind === 'password' ? 'new-password' : undefined)}
+                        inputMode={field.mask && !/[a*]/.test(field.mask) ? 'numeric' : undefined}
+                        onChange={(event) =>
+                            onChange(
+                                field.kind === 'number' && event.target.value !== ''
+                                    ? Number(event.target.value)
+                                    : field.mask
+                                      ? applyMask(field.mask, event.target.value)
+                                      : event.target.value,
+                            )
+                        }
+                        className={`${inputClasses} ${invalid} ${field.prefix ? 'rounded-s-none' : ''} ${field.suffix ? 'rounded-e-none' : ''} ${field.prefixIcon ? 'ps-9' : ''} ${field.suffixIcon ? 'pe-9' : ''}`}
                     />
+                    {field.suffixIcon && <Icon name={field.suffixIcon} className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-gray-400" />}
+                    </div>
                     {field.suffix && <span className="inline-flex items-center rounded-e-lg bg-gray-50 px-3 text-sm text-gray-500 ring-1 ring-gray-300 ring-inset">{field.suffix}</span>}
                 </div>
             );
@@ -336,13 +390,28 @@ function FieldControl({ field: given, value, error, errors = {}, path, idPrefix 
 
     return (
         <div>
-            <Label id={`${id}-label`} {...(grouped ? {} : { htmlFor: id })} className="mb-2 block text-sm font-medium text-gray-950">
-                {t(field.label)}
-                {field.required && <span className="ms-0.5 text-rose-600">*</span>}
-            </Label>
+            <div className={hideLabel ? 'sr-only' : 'mb-2 flex items-baseline justify-between gap-3'}>
+                <Label id={`${id}-label`} {...(grouped ? {} : { htmlFor: id })} className="block text-sm font-medium text-gray-950">
+                    {t(field.label)}
+                    {field.required && <span className="ms-0.5 text-rose-600">*</span>}
+                </Label>
+                <FieldHint field={field} />
+            </div>
             {control}
             <Hint id={id} field={field} error={error} />
         </div>
+    );
+}
+
+/** A field's hint, beside its label. */
+function FieldHint({ field }: { field: Field }) {
+    const t = useT();
+    if (!field.hint && !field.hintIcon) return null;
+    return (
+        <span className="inline-flex items-center gap-1 text-sm text-gray-500">
+            {field.hintIcon && <Icon name={field.hintIcon} className="size-4" />}
+            {field.hint && <span>{t(field.hint)}</span>}
+        </span>
     );
 }
 
@@ -422,8 +491,8 @@ function KeyValue({ field, value, onChange }: { field: Field; value: Record<stri
             <table className="w-full text-sm">
                 <thead className="bg-gray-50 text-start text-gray-500">
                     <tr>
-                        <th className="px-3 py-2 font-medium">Key</th>
-                        <th className="px-3 py-2 font-medium">Value</th>
+                        <th className="px-3 py-2 font-medium">{t('Key')}</th>
+                        <th className="px-3 py-2 font-medium">{t('Value')}</th>
                         <th className="w-10" />
                     </tr>
                 </thead>
@@ -560,60 +629,134 @@ function Repeater({ field, schemaPath, value, errors, path, idPrefix, error, onC
     const children = leaves(field.schema ?? []);
     const columns = field.columns ?? 2;
     const full = field.maxItems !== undefined && value.length >= field.maxItems;
+    const editable = !field.disabled && !field.readOnly;
 
     const add = () => onChange([...value, Object.fromEntries(children.map((child) => [child.name, emptyValue(child)]))]);
     const remove = (index: number) => onChange(value.filter((_, i) => i !== index));
+    // A deep copy, placed after the original.
+    const clone = (index: number) => onChange([...value.slice(0, index + 1), structuredClone(value[index]), ...value.slice(index + 1)]);
     const move = (index: number, by: number) => {
         const next = [...value];
         [next[index], next[index + by]] = [next[index + by], next[index]];
         onChange(next);
     };
     const set = (index: number, name: string, item: FieldValue) => onChange(value.map((row, i) => (i === index ? { ...row, [name]: item } : row)));
+    const title = (row: Record<string, FieldValue>, index: number) => (field.itemLabel ? fill(t(field.itemLabel), row) || `#${index + 1}` : `#${index + 1}`);
+
+    const controls = (index: number) =>
+        editable && (
+            <div className="flex gap-1 text-gray-400">
+                <button type="button" disabled={index === 0} onClick={() => move(index, -1)} className="rounded p-1 hover:text-gray-700 disabled:opacity-30">
+                    <span className="sr-only">{t('Move up')}</span>
+                    <Icon name="chevron-up" className="size-4" />
+                </button>
+                <button type="button" disabled={index === value.length - 1} onClick={() => move(index, 1)} className="rounded p-1 hover:text-gray-700 disabled:opacity-30">
+                    <span className="sr-only">{t('Move down')}</span>
+                    <Icon name="chevron-down" className="size-4" />
+                </button>
+                {field.cloneable && !full && (
+                    <button type="button" onClick={() => clone(index)} title={t('Clone')} className="rounded p-1 hover:text-gray-700">
+                        <span className="sr-only">
+                            {t('Clone')} {title(value[index], index)}
+                        </span>
+                        <Icon name="square-2-stack" className="size-4" />
+                    </button>
+                )}
+                <button type="button" onClick={() => remove(index)} className="rounded p-1 hover:text-rose-600">
+                    <span className="sr-only">
+                        {t('Remove')} {title(value[index], index)}
+                    </span>
+                    <Icon name="trash" className="size-4" />
+                </button>
+            </div>
+        );
+
+    const input = (row: Record<string, FieldValue>, index: number, child: Field, hideLabel = false) => {
+        const key = `${path}.${index}.${child.name}`;
+        return (
+            <FieldInput
+                field={child}
+                value={row[child.name]}
+                error={errors[key]}
+                errors={errors}
+                path={key}
+                schemaPath={`${schemaPath}.${child.name}`}
+                idPrefix={idPrefix}
+                hideLabel={hideLabel}
+                onChange={(item) => set(index, child.name, item)}
+            />
+        );
+    };
 
     return (
         <div>
-            <p className="mb-2 block text-sm font-medium text-gray-950">
-                {t(field.label)}
-                {field.required && <span className="ms-0.5 text-rose-600">*</span>}
-            </p>
-            <div className="space-y-3">
-                {value.map((row, index) => (
-                    <div key={index} className="rounded-lg ring-1 ring-gray-950/10">
-                        <div className="flex items-center justify-between border-b border-gray-200 bg-gray-50 px-3 py-1.5">
-                            <span className="text-xs font-medium text-gray-500">#{index + 1}</span>
-                            {!field.disabled && (
-                                <div className="flex gap-1 text-gray-400">
-                                    <button type="button" disabled={index === 0} onClick={() => move(index, -1)} className="rounded p-1 hover:text-gray-700 disabled:opacity-30">
-                                        <span className="sr-only">{t('Move up')}</span>
-                                        <Icon name="chevron-up" className="size-4" />
-                                    </button>
-                                    <button type="button" disabled={index === value.length - 1} onClick={() => move(index, 1)} className="rounded p-1 hover:text-gray-700 disabled:opacity-30">
-                                        <span className="sr-only">{t('Move down')}</span>
-                                        <Icon name="chevron-down" className="size-4" />
-                                    </button>
-                                    <button type="button" onClick={() => remove(index)} className="rounded p-1 hover:text-rose-600">
-                                        <span className="sr-only">{t('Remove')} {index + 1}</span>
-                                        <Icon name="trash" className="size-4" />
-                                    </button>
-                                </div>
-                            )}
-                        </div>
-                        <div className={`grid grid-cols-1 gap-4 p-4 ${columns >= 2 ? 'sm:grid-cols-2' : ''}`}>
-                            {leaves(field.schema ?? [], row)
-                                .filter((child) => child.kind !== 'hidden')
-                                .map((child) => {
-                                    const key = `${path}.${index}.${child.name}`;
-                                    return (
-                                        <div key={child.name} className={child.columnSpan >= columns ? 'sm:col-span-full' : ''}>
-                                            <FieldInput field={child} value={row[child.name]} error={errors[key]} errors={errors} path={key} schemaPath={`${schemaPath}.${child.name}`} idPrefix={idPrefix} onChange={(item) => set(index, child.name, item)} />
-                                        </div>
-                                    );
-                                })}
-                        </div>
-                    </div>
-                ))}
+            <div className="mb-2 flex items-baseline justify-between gap-3">
+                <p className="block text-sm font-medium text-gray-950">
+                    {t(field.label)}
+                    {field.required && <span className="ms-0.5 text-rose-600">*</span>}
+                </p>
+                <FieldHint field={field} />
             </div>
-            {!field.disabled && !full && (
+            {field.table ? (
+                value.length > 0 && (
+                    <div className="overflow-x-auto rounded-lg ring-1 ring-gray-950/10">
+                        <table className="min-w-full divide-y divide-gray-200 text-sm">
+                            <thead className="bg-gray-50">
+                                <tr>
+                                    {children
+                                        .filter((child) => child.kind !== 'hidden')
+                                        .map((child) => (
+                                            <th key={child.name} scope="col" className="px-3 py-2 text-start font-medium text-gray-950">
+                                                {t(child.label)}
+                                                {child.required && <span className="ms-0.5 text-rose-600">*</span>}
+                                            </th>
+                                        ))}
+                                    {editable && (
+                                        <th scope="col" className="w-0 px-3 py-2">
+                                            <span className="sr-only">{t('Actions')}</span>
+                                        </th>
+                                    )}
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-200">
+                                {value.map((row, index) => (
+                                    <tr key={index} className="align-top">
+                                        {children
+                                            .filter((child) => child.kind !== 'hidden')
+                                            .map((child) => (
+                                                <td key={child.name} className="px-3 py-2">
+                                                    {shows(child, row) && input(row, index, child, true)}
+                                                </td>
+                                            ))}
+                                        {editable && <td className="px-3 py-2">{controls(index)}</td>}
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )
+            ) : (
+                <div className="space-y-3">
+                    {value.map((row, index) => (
+                        <div key={index} className="rounded-lg ring-1 ring-gray-950/10">
+                            <div className="flex items-center justify-between border-b border-gray-200 bg-gray-50 px-3 py-1.5">
+                                <span className="text-xs font-medium text-gray-500">{title(row, index)}</span>
+                                {controls(index)}
+                            </div>
+                            <div className={`grid grid-cols-1 gap-4 p-4 ${columns >= 2 ? 'sm:grid-cols-2' : ''}`}>
+                                {leaves(field.schema ?? [], row)
+                                    .filter((child) => child.kind !== 'hidden')
+                                    .map((child) => (
+                                        <div key={child.name} className={child.columnSpan >= columns ? 'sm:col-span-full' : ''}>
+                                            {input(row, index, child)}
+                                        </div>
+                                    ))}
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            )}
+            {editable && !full && (
                 <button type="button" onClick={add} className="mt-3 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-(--tram-primary-600) ring-1 ring-gray-300 hover:bg-gray-50">
                     <Icon name="plus" className="size-4" />
                     {t(field.addActionLabel ?? 'Add item')}

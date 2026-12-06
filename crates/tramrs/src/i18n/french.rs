@@ -116,6 +116,7 @@ pub(super) const FRENCH: &[(&str, &str)] = &[
     ("Move down", "Descendre"),
     ("Remove row", "Supprimer la ligne"),
     ("Remove", "Retirer"),
+    ("Clone", "Dupliquer l’élément"),
     ("Add a tag…", "Ajouter une étiquette…"),
     ("Choose a file", "Choisir un fichier"),
     ("or drag it here", "ou glissez-le ici"),

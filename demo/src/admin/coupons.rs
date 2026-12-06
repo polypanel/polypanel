@@ -49,6 +49,8 @@ impl Resource for CouponResource {
                 .required()
                 .max_length(32)
                 .unique()
+                .prefix_icon("ticket")
+                .autocomplete("off")
                 .helper_text("What customers type at checkout, such as WINTER25."),
             TextInput::make("discount")
                 .label("Discount (%)")

@@ -57,8 +57,14 @@ impl Resource for ProductResource {
                 .columns(2)
                 .column_span(2)
                 .schema([
-                    TextInput::make("name").required().max_length(255),
-                    TextInput::make("sku").label("SKU").required().max_length(64).unique(),
+                    TextInput::make("name").required().max_length(255).autofocus(),
+                    TextInput::make("sku")
+                        .label("SKU")
+                        .required()
+                        .max_length(64)
+                        .unique()
+                        .hint("Such as KB-001")
+                        .autocomplete("off"),
                     Select::make("category_id")
                         .label("Category")
                         .relationship("categories", "name")
@@ -97,7 +103,18 @@ impl Resource for ProductResource {
                         .min_value(0.0)
                         .step(0.01)
                         .prefix("$"),
-                    TextInput::make("stock").numeric().required().min_value(0.0).default(0),
+                    TextInput::make("stock")
+                        .numeric()
+                        .required()
+                        .min_value(0.0)
+                        .default(0)
+                        .suffix_icon("archive-box"),
+                    // Shown, never saved: the server ignores whatever a request sends for it.
+                    TextInput::make("updated_at")
+                        .label("Last updated")
+                        .read_only()
+                        .placeholder("Not saved yet")
+                        .hint_icon("clock"),
                 ]),
                 Section::make("Publishing").collapsible().schema([
                     Select::make("status")
@@ -138,6 +155,9 @@ impl Resource for ProductResource {
                 Tab::make("Variants").schema([Repeater::make("variants")
                     .columns(3)
                     .add_action_label("Add variant")
+                    // Each item is titled by its name and SKU, and can be copied.
+                    .item_label(":name (:sku)")
+                    .cloneable()
                     .max_items(20)
                     .schema([
                         TextInput::make("name")
@@ -169,6 +189,24 @@ impl Resource for ProductResource {
                             .directory("variants")
                             .max_size(2048)
                             .column_span_full(),
+                    ])]),
+                Tab::make("Price tiers").schema([Repeater::make("price_tiers")
+                    .label("Quantity discounts")
+                    .table()
+                    .add_action_label("Add tier")
+                    .max_items(5)
+                    .schema([
+                        TextInput::make("min_quantity")
+                            .label("From quantity")
+                            .numeric()
+                            .required()
+                            .min_value(2.0),
+                        TextInput::make("price")
+                            .label("Unit price")
+                            .numeric()
+                            .required()
+                            .min_value(0.0)
+                            .prefix("$"),
                     ])]),
                 Tab::make("Attributes")
                     .schema([KeyValue::make("attributes").helper_text("Shown in the product's specification table.")]),
