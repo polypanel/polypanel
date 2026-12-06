@@ -6,7 +6,7 @@
         <script>
             // Apply the panel's saved theme before the first paint, so dark mode doesn't flash.
             (function () {
-                var theme = localStorage.getItem('tram.theme');
+                var theme = localStorage.getItem('polypanel.theme');
                 if (theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) {
                     document.documentElement.classList.add('dark');
                 }

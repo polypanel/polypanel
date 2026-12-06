@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
-use tram::prelude::*;
+use laravel::validation::Rule;
+use polypanel::prelude::*;
 
 use crate::admin::categories::ProductsRelationManager;
 
@@ -16,8 +17,9 @@ impl Resource for CollectionResource {
         "rectangle-stack"
     }
 
-    fn navigation_group(&self) -> Option<&str> {
-        Some("Shop")
+    /// In the catalog cluster, with categories: `/admin/catalog/collections`.
+    fn cluster(&self) -> Option<&str> {
+        Some("catalog")
     }
 
     fn navigation_sort(&self) -> i32 {
@@ -33,6 +35,42 @@ impl Resource for CollectionResource {
             TextInput::make("name").required().max_length(120),
             TextInput::make("slug").required().max_length(120).unique(),
             Textarea::make("description").column_span_full(),
+            RichEditor::make("body").label("Introduction"),
+            Builder::make("content").label("Page content").blocks([
+                Block::make("heading").icon("bars-3").columns(2).schema([
+                    TextInput::make("text").required().max_length(120),
+                    Select::make("level")
+                        .options([("h2", "Large"), ("h3", "Small")])
+                        .default("h2"),
+                ]),
+                Block::make("paragraph")
+                    .icon("document-text")
+                    .schema([RichEditor::make("text").required().toolbar_buttons([
+                        "bold",
+                        "italic",
+                        "link",
+                        "bulletList",
+                    ])]),
+                Block::make("call_to_action")
+                    .label("Call to action")
+                    .icon("link")
+                    .columns(2)
+                    .schema([
+                        TextInput::make("label").required().max_length(40),
+                        TextInput::make("url")
+                            .label("URL")
+                            .required()
+                            .rule(Rule::url(["http", "https"])),
+                    ]),
+                Block::make("image").icon("photo").columns(2).schema([
+                    FileUpload::make("image")
+                        .image()
+                        .directory("collections")
+                        .required()
+                        .max_size(2048),
+                    TextInput::make("caption").max_length(120),
+                ]),
+            ]),
         ])
     }
 
@@ -45,8 +83,12 @@ impl Resource for CollectionResource {
             .columns([
                 TextColumn::make("name").searchable().sortable(),
                 TextColumn::make("slug").searchable(),
+                TextColumn::make("description").limit(80),
                 TextColumn::make("created_at").label("Created").date().sortable(),
             ])
+            // Collections show as cards, two or three side by side, and load after the page.
+            .content_grid([(Breakpoint::Md, 2), (Breakpoint::Xl, 3)])
+            .defer_loading()
             .default_sort("name", false)
     }
 }

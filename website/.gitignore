@@ -1,0 +1,4 @@
+# Copied from docs/ by `npm run sync`.
+src/content/docs/docs/
+dist/
+.astro/

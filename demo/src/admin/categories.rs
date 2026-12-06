@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
+use polypanel::prelude::*;
 use serde_json::{Map, Value};
-use tram::prelude::*;
 
 use crate::models::User;
 
@@ -16,8 +16,9 @@ impl Resource for CategoryResource {
         "tag"
     }
 
-    fn navigation_group(&self) -> Option<&str> {
-        Some("Shop")
+    /// In the catalog cluster, with collections: `/admin/catalog/categories`.
+    fn cluster(&self) -> Option<&str> {
+        Some("catalog")
     }
 
     fn navigation_sort(&self) -> i32 {
@@ -32,11 +33,12 @@ impl Resource for CategoryResource {
         vec![Arc::new(ProductsRelationManager)]
     }
 
-    /// Only users with a verified email address add categories.
+    /// Only staff, with an `@example.com` address, add categories. People who sign up on the
+    /// registration page can browse them.
     fn can_create(&self, viewer: &Viewer) -> bool {
         viewer
             .user::<User>()
-            .is_some_and(|user| user.email_verified_at.is_some())
+            .is_some_and(|user| user.email.ends_with("@example.com"))
     }
 
     fn mutate_before_create(&self, data: &mut Map<String, Value>, _viewer: &Viewer) {
@@ -45,6 +47,21 @@ impl Resource for CategoryResource {
 
     fn mutate_before_save(&self, data: &mut Map<String, Value>, _record: &Map<String, Value>, _viewer: &Viewer) {
         fill_slug(data);
+    }
+
+    /// The category's details, and its products in a tab of their own.
+    fn infolist(&self, infolist: Infolist) -> Infolist {
+        infolist.schema([Tabs::make("Category").persist_tab_in_query_string().tabs([
+            Tab::make("Details").columns(2).schema([
+                TextEntry::make("name"),
+                TextEntry::make("slug"),
+                TextEntry::make("description")
+                    .placeholder("No description")
+                    .column_span_full(),
+                IconEntry::make("is_visible").label("Visible to customers"),
+            ]),
+            Tab::make("Products").schema([RelationTable::make("products")]),
+        ])])
     }
 
     fn form(&self, form: Form) -> Form {
@@ -83,6 +100,11 @@ impl Resource for CategoryResource {
                     .sortable(),
             ])
             .filters([TernaryFilter::make("is_visible").label("Visibility")])
+            // A category's row lists its products.
+            .record_url(|record| {
+                let id = record.get("id")?;
+                Some(format!("/admin/products?filters[category_id]={id}"))
+            })
             .reorderable("sort_order")
             .default_sort("sort_order", false)
     }
@@ -104,9 +126,37 @@ impl RelationManager for ProductsRelationManager {
         "category_id"
     }
 
+    /// Products without a category can be put in this one, and products taken out of it.
+    fn associates(&self) -> bool {
+        true
+    }
+
+    /// Only staff, with an `@example.com` address, move products between categories.
+    fn can_associate(&self, viewer: &Viewer, _owner: &Map<String, Value>) -> bool {
+        viewer
+            .user::<User>()
+            .is_some_and(|user| user.email.ends_with("@example.com"))
+    }
+
+    /// Published products stay in their category: unpublish one before taking it out.
+    fn can_dissociate(&self, viewer: &Viewer, owner: &Map<String, Value>, record: &Map<String, Value>) -> bool {
+        self.can_associate(viewer, owner) && record.get("status").and_then(Value::as_str) != Some("published")
+    }
+
     fn form(&self, form: Form) -> Form {
         form.columns(2).schema([
-            TextInput::make("name").required().max_length(255),
+            TextInput::make("name")
+                .required()
+                .max_length(255)
+                .live_on_blur()
+                .after_state_updated(|state| {
+                    // A live field in a relation manager's form: a SKU from the name.
+                    let blank = state.text("sku").is_none_or(|sku| sku.trim().is_empty());
+                    if let (true, Some(name)) = (blank, state.text("name")) {
+                        let sku = crate::admin::sku_part(name);
+                        state.set("sku", sku);
+                    }
+                }),
             TextInput::make("sku").label("SKU").required().max_length(64).unique(),
             TextInput::make("price")
                 .numeric()

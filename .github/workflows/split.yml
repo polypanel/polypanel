@@ -22,8 +22,8 @@ jobs:
             fail-fast: false
             matrix:
                 package:
-                    - { prefix: crates/tramrs, repository: tramrs/tram }
-                    - { prefix: packages/tramrs-react, repository: tramrs/react }
+                    - { prefix: crates/polypanel, repository: polypanel/rust }
+                    - { prefix: packages/polypanel-react, repository: polypanel/react }
         steps:
             - uses: actions/checkout@v4
               with:

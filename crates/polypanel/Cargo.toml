@@ -1,0 +1,38 @@
+[package]
+name = "polypanel"
+version = "0.1.0"
+# Written out rather than inherited from the workspace, so the crate builds on its own too.
+edition = "2024"
+rust-version = "1.99"
+license = "MIT"
+description = "Filament-style admin panels for Laravel for Rust, rendered with Inertia + React."
+repository = "https://github.com/polypanel/polypanel"
+homepage = "https://github.com/polypanel/polypanel"
+documentation = "https://docs.rs/polypanel"
+readme = "README.md"
+keywords = ["admin", "panel", "laravel", "inertia", "crud"]
+categories = ["web-programming", "web-programming::http-server"]
+# The read-only copy's own workflows stay out of the published crate.
+exclude = [".github"]
+
+[dependencies]
+laravel-rust = { version = "0.2", default-features = false, features = ["database", "inertia"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ammonia = "4"
+sha2 = "0.11"
+sha1 = "0.11"
+hmac = "0.13"
+getrandom = "0.3"
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+tokio = { version = "1", features = ["sync", "time", "macros"] }
+
+[features]
+# Applications choose their driver on `laravel-rust`; these let PolyPanel build and test on its own.
+sqlite = ["laravel-rust/database-sqlite"]
+postgres = ["laravel-rust/database-postgres"]
+mysql = ["laravel-rust/database-mysql"]
+
+[package.metadata.docs.rs]
+# laravel-rust's database layer needs one driver to build.
+features = ["sqlite"]

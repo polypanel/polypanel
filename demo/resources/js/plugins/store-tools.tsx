@@ -1,5 +1,5 @@
-import { type CustomColumnProps, type CustomEntryProps, type CustomFieldProps, definePlugin, type HookComponentProps, useT } from '@tramrs/react';
-import { useState } from 'react';
+import { type CustomColumnProps, type CustomEntryProps, type CustomFieldProps, type CustomWidgetProps, definePlugin, fetchJson, type HookComponentProps, useT } from '@polypanel/react';
+import { useEffect, useState } from 'react';
 
 /** The browser half of the demo's `StoreToolsPlugin`: the components its Rust half names. */
 export default definePlugin({
@@ -8,6 +8,7 @@ export default definePlugin({
     columns: { 'star-rating': StarRatingColumn },
     entries: { 'star-rating': StarRatingEntry },
     components: { 'store-status': StoreStatus, announcement: Announcement },
+    widgets: { 'publishing-goal': PublishingGoal },
 });
 
 function maxOf(props: Record<string, unknown>): number {
@@ -59,7 +60,7 @@ function StarRatingField({ value, onChange, props, id, labelId, describedBy, dis
                         disabled={disabled}
                         onMouseEnter={() => setHovered(stars)}
                         onClick={() => onChange(current === stars ? null : stars)}
-                        className="rounded p-0.5 focus-visible:outline-2 focus-visible:outline-(--tram-primary-600)"
+                        className="rounded p-0.5 focus-visible:outline-2 focus-visible:outline-(--polypanel-primary-600)"
                     >
                         <Star filled={stars <= shown} className="size-6" />
                     </button>
@@ -77,13 +78,39 @@ function StarRatingEntry({ value, props }: CustomEntryProps) {
     return <Stars value={value} max={maxOf(props)} />;
 }
 
-function StoreStatus() {
+/** Whether the store is open, from the plugin's own route; clicking it opens or closes the store. */
+function StoreStatus({ panel }: HookComponentProps) {
     const t = useT();
+    const url = `${panel.dashboardUrl ?? ''}/store-tools/status`;
+    const [open, setOpen] = useState<boolean | null>(null);
+    const [busy, setBusy] = useState(false);
+
+    useEffect(() => {
+        fetchJson<{ open: boolean }>(url)
+            .then((status) => setOpen(status.open))
+            .catch(() => {});
+    }, [url]);
+
+    function toggle() {
+        setBusy(true);
+        fetchJson<{ open: boolean }>(url, { method: 'POST', body: { open: !open } })
+            .then((status) => setOpen(status.open))
+            .catch(() => {})
+            .finally(() => setBusy(false));
+    }
+
+    if (open === null) return null;
     return (
-        <span className="hidden items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 ring-1 ring-emerald-600/20 sm:inline-flex">
-            <span className="size-1.5 rounded-full bg-emerald-500" />
-            {t('Store open')}
-        </span>
+        <button
+            type="button"
+            onClick={toggle}
+            disabled={busy}
+            title={open ? t('Close the store') : t('Open the store')}
+            className={`hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ring-1 sm:inline-flex ${open ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/20' : 'bg-gray-50 text-gray-600 ring-gray-500/20'}`}
+        >
+            <span className={`size-1.5 rounded-full ${open ? 'bg-emerald-500' : 'bg-gray-400'}`} />
+            {open ? t('Store open') : t('Store closed')}
+        </button>
     );
 }
 
@@ -92,11 +119,31 @@ function Announcement({ props }: HookComponentProps) {
     const [open, setOpen] = useState(true);
     if (!open || typeof props.message !== 'string') return null;
     return (
-        <div className="flex items-center gap-3 rounded-xl bg-(--tram-primary-50) px-4 py-3 text-sm text-(--tram-primary-700) ring-1 ring-(--tram-primary-600)/20">
+        <div className="flex items-center gap-3 rounded-xl bg-(--polypanel-primary-50) px-4 py-3 text-sm text-(--polypanel-primary-700) ring-1 ring-(--polypanel-primary-600)/20">
             <p className="flex-1">{t(props.message)}</p>
             <button type="button" onClick={() => setOpen(false)} className="font-medium hover:underline">
                 {t('Dismiss')}
             </button>
+        </div>
+    );
+}
+
+/** Published products against the goal the plugin was given, as a progress bar. */
+function PublishingGoal({ props }: CustomWidgetProps) {
+    const t = useT();
+    const goal = Math.max(1, Number(props.goal) || 1);
+    const published = Number(props.published) || 0;
+    const percent = Math.min(100, Math.round((published / goal) * 100));
+    return (
+        <div>
+            <div className="flex items-baseline justify-between gap-3">
+                <p className="text-3xl font-semibold tracking-tight text-gray-950">{percent}%</p>
+                {published >= goal && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700">{t('Goal reached')}</span>}
+            </div>
+            <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-gray-100" role="progressbar" aria-valuemin={0} aria-valuemax={goal} aria-valuenow={published}>
+                <div className="h-full rounded-full bg-emerald-500 transition-[width]" style={{ width: `${percent}%` }} />
+            </div>
+            <p className="mt-2 text-sm text-gray-500">{t(':count of :goal products published', { count: published, goal })}</p>
         </div>
     );
 }

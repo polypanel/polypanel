@@ -1,0 +1,281 @@
+# PolyPanel: phase 5 of docs/roadmap.md, closing the gap with Filament
+# Tasks keep the roadmap's item numbers (20 to 33).
+
+### [TASK-20] Add panel chrome: logo, favicon, collapsible sidebar, top navigation, user menu items, navigation badges
+- **Type**: enhancement
+- **Priority**: ⚡ Medium
+- **Scope**: panel/layout
+- **Pillar**: Architecture & Code Quality
+- **Target**: crates/polypanel/src/panel.rs, packages/polypanel-react/src/components/Layout.tsx
+- **Description**: Panels can't show a brand logo or favicon, the sidebar can't collapse on desktop, there is no top navigation layout, the user menu can't take extra items, and navigation links can't show a count badge. Filament has all of these.
+- **Proposed Solution**: Add `brand_logo`, `dark_mode_brand_logo`, `brand_logo_height`, `favicon`, `sidebar_collapsible_on_desktop`, `top_navigation`, and `user_menu_item` to `PanelBuilder`. Add `navigation_badge` to `Resource` (and to custom pages), computed per request. Share them in the panel props and render them in `Layout.tsx`.
+- **Acceptance Criteria**:
+  - [x] Logo (light and dark) and favicon render on panel and login pages
+  - [x] Sidebar collapses to icons on desktop, and the choice survives a reload
+  - [x] `top_navigation()` puts the navigation in the top bar
+  - [x] User menu items and navigation badges render
+  - [x] HTTP tests in `demo/tests/` cover the new behavior
+  - [x] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [x] The demo uses the feature
+  - [x] Docs updated, plus Arabic strings in `crates/polypanel/src/i18n.rs` (French and Spanish too)
+  - [x] CI passes: fmt, clippy, tests, types:check, build
+
+---
+
+### [TASK-21] Make saving safer: unsaved changes alerts, database transactions, revealable passwords, email change verification
+- **Type**: enhancement
+- **Priority**: ⚡ Medium
+- **Scope**: forms/auth
+- **Pillar**: Critical Bugs & Runtime Safety
+- **Target**: crates/polypanel/src/handlers.rs, crates/polypanel/src/accounts.rs, packages/polypanel-react/src/components/RecordForm.tsx
+- **Description**: Leaving a dirty form loses work without a warning. Create, save, and delete aren't wrapped in a transaction, so a failing `after_save` hook can leave half-saved records. Passwords can't be revealed, and a changed email takes effect without verification.
+- **Proposed Solution**: Add `unsaved_changes_alerts()` (beforeunload plus an Inertia navigation guard), `database_transactions()` around create/save/delete/actions and their hooks, `revealable()` on password fields, and `email_change_verification()`: the new address is applied only after its link is opened.
+- **Acceptance Criteria**:
+  - [x] A dirty form warns before navigating away
+  - [x] An error in `after_save` rolls the whole save back
+  - [x] The password field has a show/hide button
+  - [x] A changed email waits for verification from the new address
+  - [x] HTTP tests in `demo/tests/` cover the new behavior
+  - [x] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [x] The demo uses the feature
+  - [x] Docs updated, plus Arabic strings in `crates/polypanel/src/i18n.rs` (French and Spanish too)
+  - [x] CI passes: fmt, clippy, tests, types:check, build
+
+---
+
+### [TASK-22] Add resource structure: clusters, record sub-navigation, nested resources, related-record pages, relation groups
+- **Type**: enhancement
+- **Priority**: ⚡ Medium
+- **Scope**: resources/navigation
+- **Pillar**: Architecture & Code Quality
+- **Target**: crates/polypanel/src/resource.rs, crates/polypanel/src/relation_managers.rs, crates/polypanel/src/pages.rs
+- **Description**: Resources can't be grouped into clusters with their own sub-navigation, a record's pages (view, edit, related records) have no sub-navigation, child resources can't be nested under a parent's URL, and relation managers can't be grouped into one tab.
+- **Proposed Solution**: Add a `Cluster` trait and `Resource::cluster()`; record sub-navigation across view, edit, and manage-related pages; `Resource::parent()` for nested URLs like `/admin/posts/{post}/comments`; a `ManageRelatedRecords` page; and `RelationGroup`.
+- **Acceptance Criteria**:
+  - [x] Clustered resources sit under the cluster's URL and sub-navigation
+  - [x] Nested resources scope their queries and authorization to the parent
+  - [x] Relation groups show several managers in one tab
+  - [x] HTTP tests in `demo/tests/` cover the new behavior
+  - [x] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [x] The demo uses the feature
+  - [x] Docs updated, plus Arabic strings in `crates/polypanel/src/i18n.rs` (French and Spanish too)
+  - [x] CI passes: fmt, clippy, tests, types:check, build
+
+---
+
+### [TASK-23] Add associate and dissociate actions to has-many relation managers
+- **Type**: enhancement
+- **Priority**: 🌱 Regular
+- **Scope**: relation-managers
+- **Pillar**: Architecture & Code Quality
+- **Target**: crates/polypanel/src/relation_managers.rs, packages/polypanel-react/src/components/RelationManagers.tsx
+- **Description**: Has-many relation managers can create and edit children but can't associate an existing record or dissociate one by setting its foreign key, as Filament's AssociateAction and DissociateAction do.
+- **Proposed Solution**: Add `associate` and `dissociate` header, record, and bulk actions that set or clear the foreign key, with a searchable select of unassociated records and `can_associate` / `can_dissociate` policies.
+- **Acceptance Criteria**:
+  - [x] Associating sets the foreign key; dissociating clears it
+  - [x] Only unassociated records are offered
+  - [x] Policies are enforced
+  - [x] HTTP tests in `demo/tests/` cover the new behavior
+  - [x] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [x] The demo uses the feature
+  - [x] Docs updated, plus Arabic strings in `crates/polypanel/src/i18n.rs` (French and Spanish too)
+  - [x] CI passes: fmt, clippy, tests, types:check, build
+
+---
+
+### [TASK-24] Improve action presentation: action groups, slide-overs, modal widths, link and icon actions, select actions
+- **Type**: enhancement
+- **Priority**: 🚨 High-Top
+- **Scope**: actions
+- **Pillar**: Architecture & Code Quality
+- **Target**: crates/polypanel/src/actions.rs, packages/polypanel-react/src/components/
+- **Description**: Custom row actions all share one "more" menu, and header and bulk actions are all buttons, so long lists can't be grouped. Actions can't open in a slide-over, set a modal width, or render as links or icon buttons, and there is no SelectAction.
+- **Proposed Solution**: Add `ActionGroup` (a dropdown with an icon and a label), `.slide_over()`, `.modal_width(..)`, `.link()` / `.icon_button()`, and `SelectAction` for header actions.
+- **Acceptance Criteria**:
+  - [x] Grouped row actions open from a dropdown with keyboard support
+  - [x] Slide-overs open from the end side (left in RTL)
+  - [x] Link and icon button styles render
+  - [x] HTTP tests in `demo/tests/` cover the new behavior
+  - [x] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [x] The demo uses the feature
+  - [x] Docs updated, plus Arabic strings in `crates/polypanel/src/i18n.rs` (French and Spanish too)
+  - [x] CI passes: fmt, clippy, tests, types:check, build
+
+---
+
+### [TASK-25] Add fields: Slider, ToggleButtons, CodeEditor, OneTimeCodeInput, MorphToSelect, TableSelect
+- **Type**: enhancement
+- **Priority**: ⚡ Medium
+- **Scope**: forms/fields
+- **Pillar**: Architecture & Code Quality
+- **Target**: crates/polypanel/src/forms.rs, packages/polypanel-react/src/components/fields.tsx
+- **Description**: Six Filament field types are missing.
+- **Proposed Solution**: Add each field to `FieldKind` with server validation and a React component. TableSelect picks records from a modal table; MorphToSelect picks a type and then a record.
+- **Acceptance Criteria**:
+  - [x] Each field saves, validates, and works in repeaters and modals
+  - [x] MorphToSelect stores both type and id
+  - [x] The CodeEditor is usable without a heavy dependency
+  - [x] HTTP tests in `demo/tests/` cover the new behavior
+  - [x] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [x] The demo uses the feature
+  - [x] Docs updated, plus Arabic strings in `crates/polypanel/src/i18n.rs` (French and Spanish too)
+  - [x] CI passes: fmt, clippy, tests, types:check, build
+
+---
+
+### [TASK-26] Add field options: hints, icons, read-only, autofocus, masks, autocomplete, and repeater cloning, item labels, and table layout
+- **Type**: enhancement
+- **Priority**: 🚨 High-Top
+- **Scope**: forms/fields
+- **Pillar**: Architecture & Code Quality
+- **Target**: crates/polypanel/src/forms.rs, packages/polypanel-react/src/components/
+- **Description**: Fields lack common options from Filament: hints, prefix and suffix icons, read-only, autofocus, input masks, and autocomplete. Repeaters can't clone items, label each item, or lay out as a table.
+- **Proposed Solution**: Add `hint`, `hint_icon`, `prefix_icon`, `suffix_icon`, `read_only`, `autofocus`, `mask`, and `autocomplete` to `Field`; add `cloneable`, `item_label`, and `table` to `Repeater`. The server ignores values sent for read-only fields.
+- **Acceptance Criteria**:
+  - [x] Read-only fields can't be changed by a crafted request
+  - [x] Masks format input as typed
+  - [x] Repeater items clone, show labels, and render as a table
+  - [x] HTTP tests in `demo/tests/` cover the new behavior
+  - [x] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [x] The demo uses the feature
+  - [x] Docs updated, plus Arabic strings in `crates/polypanel/src/i18n.rs` (French and Spanish too)
+  - [x] CI passes: fmt, clippy, tests, types:check, build
+
+---
+
+### [TASK-27] Add columns: ColorColumn, CheckboxColumn, column groups, tooltips, alignment, relative times
+- **Type**: enhancement
+- **Priority**: ⚡ Medium
+- **Scope**: tables/columns
+- **Pillar**: Architecture & Code Quality
+- **Target**: crates/polypanel/src/tables.rs, packages/polypanel-react/src/pages/ListRecords.tsx
+- **Description**: Tables lack ColorColumn and CheckboxColumn, columns can't be grouped under one heading, and columns can't take a tooltip, an alignment, or show relative times like "3 hours ago".
+- **Proposed Solution**: Add the two columns (CheckboxColumn saves like ToggleColumn), `ColumnGroup`, and `tooltip`, `alignment`, and `since` on columns.
+- **Acceptance Criteria**:
+  - [x] CheckboxColumn saves with authorization
+  - [x] Column groups render a grouped header
+  - [x] Relative times are translated
+  - [x] HTTP tests in `demo/tests/` cover the new behavior
+  - [x] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [x] The demo uses the feature
+  - [x] Docs updated, plus Arabic strings in `crates/polypanel/src/i18n.rs` (French and Spanish too)
+  - [x] CI passes: fmt, clippy, tests, types:check, build
+
+---
+
+### [TASK-28] Add advanced filtering: a query builder filter, multi-select filters, and per-column search
+- **Type**: enhancement
+- **Priority**: ⚡ Medium
+- **Scope**: tables/filters
+- **Pillar**: Architecture & Code Quality
+- **Target**: crates/polypanel/src/tables.rs, crates/polypanel/src/query.rs
+- **Description**: Filters can't combine conditions the way Filament's QueryBuilder does, a select filter can't pick several values, and search can't target one column.
+- **Proposed Solution**: Add `QueryBuilder` with text, number, date, boolean, select, and relationship constraints, AND/OR groups, built safely with bound parameters; `SelectFilter::multiple()`; and `searchable_individually()` on columns.
+- **Acceptance Criteria**:
+  - [x] Constraints compile to bound SQL (tested with injection-shaped input)
+  - [x] Rules survive in the URL and saved state
+  - [x] Multi-select and per-column search work
+  - [x] HTTP tests in `demo/tests/` cover the new behavior
+  - [x] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [x] The demo uses the feature
+  - [x] Docs updated, plus Arabic strings in `crates/polypanel/src/i18n.rs` (French and Spanish too)
+  - [x] CI passes: fmt, clippy, tests, types:check, build
+
+---
+
+### [TASK-29] Make tables responsive and lazy: split, stack, and grid layouts, deferred loading, polling
+- **Type**: enhancement
+- **Priority**: 🌱 Regular
+- **Scope**: tables/layout
+- **Pillar**: Performance Bottlenecks
+- **Target**: crates/polypanel/src/tables.rs, packages/polypanel-react/src/pages/ListRecords.tsx
+- **Description**: Wide tables scroll sideways on phones. Filament can lay a table out as split, stack, or grid. Large tables can't defer loading, and tables can't poll.
+- **Proposed Solution**: Add `Split`, `Stack`, and `content_grid` layouts with breakpoints, `defer_loading()` (an Inertia deferred prop), and `poll(seconds)`.
+- **Acceptance Criteria**:
+  - [x] On a phone, rows render as stacked cards
+  - [x] A deferred table renders the page first and the rows after
+  - [x] Polling refreshes without losing selection
+  - [x] HTTP tests in `demo/tests/` cover the new behavior
+  - [x] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [x] The demo uses the feature
+  - [x] Docs updated, plus Arabic strings in `crates/polypanel/src/i18n.rs` (French and Spanish too)
+  - [x] CI passes: fmt, clippy, tests, types:check, build
+
+---
+
+### [TASK-30] Add layout and infolist components: CodeEntry, Callout, Flex, EmptyState, Html, Text, Image, embedded tables, tabs in the URL
+- **Type**: enhancement
+- **Priority**: 🌱 Regular
+- **Scope**: schemas/infolists
+- **Pillar**: Architecture & Code Quality
+- **Target**: crates/polypanel/src/infolists.rs, crates/polypanel/src/forms.rs
+- **Description**: Several Filament schema components are missing from forms and infolists, view pages can't embed a table, and the open tab isn't kept in the URL.
+- **Proposed Solution**: Add the components to forms and infolists, an embedded relation table on view pages, and `persist_tab_in_query_string()` on tabs.
+- **Acceptance Criteria**:
+  - [x] Each component renders in forms and infolists
+  - [x] Html content is sanitized with ammonia
+  - [x] Reloading keeps the open tab
+  - [x] HTTP tests in `demo/tests/` cover the new behavior
+  - [x] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [x] The demo uses the feature
+  - [x] Docs updated, plus Arabic strings in `crates/polypanel/src/i18n.rs` (French and Spanish too)
+  - [x] CI passes: fmt, clippy, tests, types:check, build
+
+---
+
+### [TASK-31] Add radar, scatter, bubble, and polar area charts
+- **Type**: enhancement
+- **Priority**: 🌱 Regular
+- **Scope**: widgets/charts
+- **Pillar**: Architecture & Code Quality
+- **Target**: crates/polypanel/src/widgets.rs, packages/polypanel-react/src/components/Chart.tsx
+- **Description**: Chart widgets support line, bar, pie, and doughnut only.
+- **Proposed Solution**: Add the four chart types to `ChartType` and the React renderer, with point data for scatter and bubble.
+- **Acceptance Criteria**:
+  - [x] Each chart renders with filters and polling
+  - [x] Charts mirror correctly in RTL
+  - [x] HTTP tests in `demo/tests/` cover the new behavior
+  - [x] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [x] The demo uses the feature
+  - [x] Docs updated, plus Arabic strings in `crates/polypanel/src/i18n.rs` (French and Spanish too)
+  - [x] CI passes: fmt, clippy, tests, types:check, build
+
+---
+
+### [TASK-32] Add tenant pages and email codes: tenant profile and registration, tenant domains, a billing hook, email MFA
+- **Type**: enhancement
+- **Priority**: 🌱 Regular
+- **Scope**: tenancy/auth
+- **Pillar**: Security & Concurrency
+- **Target**: crates/polypanel/src/tenancy.rs, crates/polypanel/src/mfa.rs
+- **Description**: Users can't create a team or edit their team's profile, tenants can't be found by domain, there is no billing hook, and multi-factor codes can only come from an app.
+- **Proposed Solution**: Add `tenant_registration` and `tenant_profile` pages, `tenant_domain`, a `TenantBilling` trait with a `requires_tenant_subscription()` check, and email codes as a second MFA provider (hashed, expiring, rate-limited).
+- **Acceptance Criteria**:
+  - [x] Registering a tenant makes its creator a member
+  - [x] Domain-resolved tenants can't be reached through other domains
+  - [x] Email codes expire, are single-use, and are rate-limited
+  - [x] HTTP tests in `demo/tests/` cover the new behavior
+  - [x] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [x] The demo uses the feature
+  - [x] Docs updated, plus Arabic strings in `crates/polypanel/src/i18n.rs` (French and Spanish too)
+  - [x] CI passes: fmt, clippy, tests, types:check, build
+
+---
+
+### [TASK-33] Add broadcast notifications
+- **Type**: enhancement
+- **Priority**: 🌱 Regular
+- **Scope**: notifications
+- **Pillar**: Performance Bottlenecks
+- **Target**: crates/polypanel/src/notifications.rs, packages/polypanel-react/src/components/
+- **Description**: Database notifications arrive only through polling.
+- **Proposed Solution**: Push notifications over laravel-rust broadcasting (or server-sent events if it has none) on a private per-user channel, and fall back to polling.
+- **Acceptance Criteria**:
+  - [x] A notification sent from a job shows without a reload
+  - [x] Users only receive their own channel
+  - [x] Polling still works when broadcasting is off
+  - [x] HTTP tests in `demo/tests/` cover the new behavior
+  - [x] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [x] The demo uses the feature
+  - [x] Docs updated, plus Arabic strings in `crates/polypanel/src/i18n.rs` (French and Spanish too)
+  - [x] CI passes: fmt, clippy, tests, types:check, build

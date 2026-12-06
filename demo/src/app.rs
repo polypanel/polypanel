@@ -1,6 +1,6 @@
 use laravel::foundation::ApplicationBuilder;
 use laravel::{Application, inertia, model};
-use tram::TramServiceProvider;
+use polypanel::PolyPanelServiceProvider;
 
 use crate::http::middleware::HandleInertiaRequests;
 use crate::models::User;
@@ -13,7 +13,11 @@ pub fn configure() -> ApplicationBuilder {
         .with_migrations(migrations())
         .with_schema(laravel::db::schema!("database/schema"))
         .with_providers(|providers| {
-            providers.add(TramServiceProvider::new(crate::admin::panel()));
+            providers.add(
+                PolyPanelServiceProvider::new(crate::admin::panel())
+                    .panel(crate::support::panel())
+                    .panel(crate::workspace::panel()),
+            );
         })
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();

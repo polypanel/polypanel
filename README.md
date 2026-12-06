@@ -1,9 +1,13 @@
-# Tram
+# PolyPanel
 
 Filament-style admin panels for [Laravel for Rust](https://github.com/laravel/rust).
 
+PolyPanel's pages are rendered by one React package that only reads JSON sent through Inertia, so
+the same panels can be served by more than one backend. Rust comes first; Go and PHP backends and a
+Vue package are on the [roadmap](docs/roadmap.md#phase-7-more-languages).
+
 Declare a resource's **form** and **table** in Rust with a fluent API you already know from
-[Filament](https://filamentphp.com). Tram serves the list, create, and edit pages through
+[Filament](https://filamentphp.com). PolyPanel serves the list, create, and edit pages through
 [Inertia](https://inertiajs.com) and renders them with a set of React + Tailwind components.
 
 ![List page](docs/screenshots/list.png)
@@ -22,15 +26,15 @@ Declare a resource's **form** and **table** in Rust with a fluent API you alread
 Read the [guides](docs/README.md): [getting started](docs/getting-started.md),
 [panels](docs/panels.md), [resources](docs/resources.md), [forms](docs/forms.md),
 [tables](docs/tables.md), [view pages](docs/infolists.md), [actions](docs/actions.md),
-[dashboard](docs/dashboard.md), [custom pages](docs/custom-pages.md), and
+[notifications](docs/notifications.md), [dashboard](docs/dashboard.md), [custom pages](docs/custom-pages.md), and
 [the React package](docs/frontend.md).
 
 ## Why not Filament itself?
 
 Filament is built on Livewire and Blade, which run on PHP. Laravel for Rust has neither: its UI
-layer is Inertia. Tram keeps Filament's developer experience and moves the rendering to React.
+layer is Inertia. PolyPanel keeps Filament's developer experience and moves the rendering to React.
 
-| | Filament (PHP) | Tram (Rust) |
+| | Filament (PHP) | PolyPanel (Rust) |
 | --- | --- | --- |
 | Resource definition | PHP classes | Rust `impl Resource` |
 | Rendering | Livewire + Blade | Inertia + React |
@@ -40,7 +44,7 @@ layer is Inertia. Tram keeps Filament's developer experience and moves the rende
 ## Example
 
 ```rust
-use tram::prelude::*;
+use polypanel::prelude::*;
 
 pub struct ProductResource;
 
@@ -84,10 +88,10 @@ impl Resource for ProductResource {
 Register a panel in `src/app.rs`:
 
 ```rust
-use tram::prelude::*;
+use polypanel::prelude::*;
 
 Application::configure().with_providers(|providers| {
-    providers.add(TramServiceProvider::new(
+    providers.add(PolyPanelServiceProvider::new(
         Panel::make()
             .path("/admin")
             .brand_name("Acme")
@@ -106,34 +110,34 @@ Application::configure().with_providers(|providers| {
 
     ```toml
     [dependencies]
-    tramrs = { git = "https://github.com/tramrs/tramrs" }
+    polypanel = { git = "https://github.com/polypanel/polypanel" }
     ```
 
-2. Add the React package to your frontend with `npm install github:tramrs/react` (a read-only
-   copy of `packages/tramrs-react`), and let Tailwind scan it in `resources/css/app.css`:
+2. Add the React package to your frontend with `npm install github:polypanel/react` (a read-only
+   copy of `packages/polypanel-react`), and let Tailwind scan it in `resources/css/app.css`:
 
     ```css
-    @source '../../node_modules/@tramrs/react/src';
+    @source '../../node_modules/@polypanel/react/src';
     ```
 
-3. Serve a panel from a service provider. `TramServiceProvider` also adds Tram's console commands:
+3. Serve a panel from a service provider. `PolyPanelServiceProvider` also adds PolyPanel's console commands:
 
     ```rust
-    providers.add(TramServiceProvider::new(Panel::make().build()));
+    providers.add(PolyPanelServiceProvider::new(Panel::make().build()));
     ```
 
-4. Run `tram:install`. It writes the one-line page files Inertia (and Vite) need to find the
+4. Run `polypanel:install`. It writes the one-line page files Inertia (and Vite) need to find the
    panel's pages, the way you would publish a package's views in Laravel, and a panel in
    `src/admin/mod.rs`:
 
     ```shell
-    cargo run -- tram:install
+    cargo run -- polypanel:install
     ```
 
     ```tsx
-    // resources/js/pages/Tram/ListRecords.tsx (and Dashboard, CreateRecord, EditRecord, ViewRecord,
-    // Login, EditProfile)
-    export { default } from '@tramrs/react/pages/ListRecords';
+    // resources/js/pages/PolyPanel/ListRecords.tsx (and Dashboard, CreateRecord, EditRecord, ViewRecord,
+    // Login, Register, RequestPasswordReset, ResetPassword, EmailVerificationPrompt, EditProfile)
+    export { default } from '@polypanel/react/pages/ListRecords';
     ```
 
     Then add `pub mod admin;` to `src/lib.rs` and serve `crate::admin::panel()` instead.
@@ -141,10 +145,15 @@ Application::configure().with_providers(|providers| {
 ## Generators
 
 ```shell
-cargo run -- make:tram-resource Product              # src/admin/products.rs, for the products table
-cargo run -- make:tram-resource Product --generate   # build the form and table from the columns
-cargo run -- make:tram-resource Person --table people
-cargo run -- make:tram-page SalesOverview            # a custom page and its React component
+cargo run -- make:polypanel-resource Product              # src/admin/products.rs, for the products table
+cargo run -- make:polypanel-resource Product --generate   # build the form and table from the columns
+cargo run -- make:polypanel-resource Person --table people
+cargo run -- make:polypanel-page SalesOverview            # a custom page and its React component
+cargo run -- make:polypanel-plugin Blog                   # a plugin's Rust and React halves
+cargo run -- polypanel:notifications-table               # the migration for database notifications
+cargo run -- polypanel:imports-table                     # the migration for CSV imports
+cargo run -- polypanel:exports-table                     # the migration for queued exports
+cargo run -- polypanel:mfa-table                         # the users table's columns for multi-factor authentication
 ```
 
 Each command registers what it writes in `src/admin/mod.rs`: the `mod` line and a `.resource(..)`
@@ -153,23 +162,30 @@ migration first. It picks a field and a column from each column's type: toggles 
 numeric inputs, date pickers, text areas for long text, and a relationship select and
 `category.name` column for a `category_id` foreign key. Generators never overwrite a file unless
 you pass `--force`. Without the service provider, add the commands with
-`.with_commands(|commands, _| tram::commands::register(commands))`.
+`.with_commands(|commands, _| polypanel::commands::register(commands))`.
 
 ## Features
 
-- **Panel**: path, brand, primary color, sidebar navigation with groups, optional authentication.
+- **Panel**: path, brand name, logo (with a dark mode logo) and favicon, primary color, sidebar
+  navigation with groups and badges, a sidebar that folds to icons or navigation in the top bar,
+  user menu items, optional authentication, database transactions around saves and their hooks,
+  unsaved changes alerts, and email changes confirmed from the new address.
 - **Resources**: list, create, edit, delete and bulk delete, with labels and slugs derived from the
   table name.
 - **Forms**: `TextInput` (text, email, password, numeric), `Textarea`, `Select`, `Toggle`,
   `Checkbox`, `Radio`, `CheckboxList`, `TagsInput`, `KeyValue`, `ColorPicker`, `MarkdownEditor`,
-  `Repeater`, `DatePicker`, `DateTimePicker`, `TimePicker`, `Hidden`, and `Placeholder`, laid out with
-  `Section`, `Grid`, `Fieldset`, and `Tabs`. Required fields, length, value and item limits, select
+  `RichEditor`, `Repeater`, `Builder`, `DatePicker`, `DateTimePicker`, `TimePicker`, `Slider`,
+  `ToggleButtons`, `CodeEditor`, `OneTimeCodeInput`, `MorphToSelect` (a type and a row, in two
+  columns), `TableSelect` (rows picked from a modal table), `Hidden`, and `Placeholder`, laid out with `Section`, `Grid`, `Fieldset`, `Tabs`, and `Wizard` steps, each
+  checked on the server before the next. Required fields, length, value and item limits, select
   options, and `unique()` (ignoring the record being edited) become validation rules automatically,
-  including the fields inside each repeater item. Lists and objects are stored as JSON text.
-  Passwords are hashed, and left unchanged when blank on edit.
+  including the fields inside each repeater item and builder block. Lists and objects are stored as
+  JSON text, and rich text is cleaned on the server to formatting only. Passwords are hashed, and
+  left unchanged when blank on edit.
 - **File uploads**: `FileUpload` stores one file or a list on a storage disk, with image previews,
-  accepted types, and a maximum size. Saving accepts only paths the session uploaded, and deletes
-  replaced files. `ImageColumn`, `ImageEntry`, and `FileEntry` show what it stored.
+  accepted types, and a maximum size, in any form: inside repeater items and builder blocks, and
+  in relation manager and action modals. Saving accepts only paths the session uploaded, and
+  deletes replaced files. `ImageColumn`, `ImageEntry`, and `FileEntry` show what it stored.
 - **Relationships**: relationship selects search the related table as the user types, or
   `preload()` their options, and `create_option_form` creates a related row from a modal.
   `pivot(table)` saves a multiple select's choices in a many-to-many pivot table, and a layout's
@@ -177,26 +193,48 @@ you pass `--force`. Without the service provider, add the commands with
 - **Reactive fields**: `visible_when("status", "published")` shows a field from another field's
   value, in the browser and on the server, where hidden fields are neither validated nor saved.
   `after_state_updated` runs a Rust hook when a live field changes, to fill or work out other
-  fields, and `depends_on("country")` limits a select's options to those of another field.
+  fields, in any form and inside repeater items (where `../` reaches the outer form), and
+  `depends_on("country")` limits a select's options to those of another field.
 - **Relation managers**: a `RelationManager` lists an owner record's has-many records below its
   edit form and on its view page, with search, filters, sorting, and pages, and creates, edits,
   and deletes them in a modal form that keeps the foreign key pointing at the owner. Over a pivot
-  table, it attaches and detaches many-to-many records.
+  table, it attaches and detaches many-to-many records; with `associates()`, a has-many manager
+  associates existing records that belong to no owner and dissociates them. `relation_groups` puts several managers
+  under one tab, and `RecordPage::related("notes")` gives one a page of its own.
+- **Resource structure**: a `Cluster` gathers resources and pages under one navigation item, with
+  their own sub-navigation and URLs (`/admin/catalog/categories`); `record_sub_navigation` links a
+  record's view and edit pages, its related records, and its nested resources; and `parent()` nests
+  a resource under a parent record (`/admin/customers/1/addresses`), scoping its queries and new
+  records to the parent and checking that the user may view it.
 - **View pages and infolists**: a read-only page for each record, with `TextEntry` (text, badge,
-  date, money, number, list, markdown, copyable), `IconEntry`, `ColorEntry`, `KeyValueEntry`, and
-  `RepeatableEntry`, laid out with the same sections, grids and tabs as forms. Entries read related
-  records with dotted names (`category.name`). A resource without an infolist gets one mirrored from
-  its form, with option labels in place of stored values.
+  date, money, number, list, markdown, rich text, copyable), `IconEntry`, `ColorEntry`, `KeyValueEntry`, and
+  `RepeatableEntry`, and `CodeEntry`, laid out with the same sections, grids, flex rows, and tabs as forms
+  (tabs can keep the open one in the URL). Callouts, text, cleaned HTML, images, and empty states show
+  in forms and infolists alike, and `RelationTable::make("products")` puts a relation manager's table
+  inside the infolist. Entries read related records with dotted names (`category.name`). A resource
+  without an infolist gets one mirrored from its form, with option labels in place of stored values.
 - **Tables**: searchable and sortable columns (against an allowlist), text, badge, boolean, date,
-  money and number formats, descriptions under a value, toggleable columns, select and ternary
-  filters, per-page options, and pagination. `.exportable()` adds a CSV download of the filtered
-  rows or the selected ones (fields that look like spreadsheet formulas are defused).
+  money and number formats, descriptions under a value, toggleable columns, editable columns
+  (`ToggleColumn`, `CheckboxColumn`, `SelectColumn`, `TextInputColumn`, with rules and the edit policy), select
+  (one or several options) and ternary filters, a query builder filter with "and" rules in "or" groups,
+  search boxes for single columns, date range filters and filters with forms of their own (`Filter::make("price").form([..])`)
+  shown as removable chips, rows as cards on phones or in a grid (`.layout(Split::from(Breakpoint::Md))`,
+  `.content_grid(..)`), rows loaded after the page (`.defer_loading()`), polling (`.poll(30)`), row groups (`Group::make("status")`, by day, collapsible), rows that open
+  their record, empty states with actions, state kept between visits (`.persist_state()`),
+  per-page options, and pagination. `.exportable()` adds a CSV download of the filtered
+  rows or the selected ones (fields that look like spreadsheet formulas are defused), and
+  `.queue_exports_over(1000)` exports larger ones in a queued job that notifies the user with a
+  download link.
   Columns can show summaries under the table (`.summarize(Summary::sum())`, `average`, `min`,
   `max`, `count`) computed over every filtered row.
   `.reorderable("sort_order")` lets users drag rows into order (guarded by `can_reorder`), and
   new records go to the end.
+- **Simple resources**: `fn simple() -> bool { true }` manages a small table from its list page,
+  creating and editing records in modals.
 - **Actions**: custom record actions (in each row's menu and on the view page), bulk actions, and
-  header actions, each running an async Rust closure. An action can ask for confirmation, collect
+  header actions, each running an async Rust closure. `Action::replicate()` copies a record with
+  its files and relations, and `key_bindings(["mod+shift+a"])` runs an action from the keyboard
+  (Ctrl/⌘+S saves any form, and Escape closes modals). An action can ask for confirmation, collect
   validated input in a modal form, and hide itself per record:
 
     ```rust
@@ -212,7 +250,20 @@ you pass `--force`. Without the service provider, add the commands with
 
 - **Login and profile**: `Panel::make().login::<User>()` serves a login page at `/admin/login`,
   sends guests there (and back to the page they asked for), and adds a user menu with a profile
-  page (name, email, and password) and sign-out.
+  page (name, email, and password) and sign-out. Add `.registration()` for a sign-up page,
+  `.password_reset()` for reset links by email, `.email_verification()` to keep users out
+  until they open the link emailed to them, and `.multi_factor_authentication()` for codes from an
+  authenticator app, with recovery codes, after the password, or `.email_authentication()` for
+  codes sent by email.
+- **Several panels**: serve an admin panel and, say, a support panel from one application with
+  `PolyPanelServiceProvider::new(admin).panel(support)`, each with its own id, path, resources, and
+  colors. `.can_access(|viewer| ..)` keeps a panel to the users it's for, and handlers find their
+  panel with the `CurrentPanel` argument.
+- **Multi-tenancy**: `.tenant(Tenancy::make("teams"))` puts the team's slug in every URL
+  (`/workspace/cairo/tasks`), adds a team switcher to the sidebar, and scopes lists, record
+  pages, widgets, exports, and new records to the team. Users can register teams and edit the
+  current one, teams can have their own domains, and a billing hook can require a subscription.
+  See [docs/tenancy.md](docs/tenancy.md).
 - **Authorization**: give the panel your user type with `.login::<User>()` or `.user::<User>()`, then
   decide per viewer and per record with `can_view_any`, `can_create`, `can_view`, `can_edit`, and
   `can_delete`. Buttons the viewer may not use are hidden, the routes answer 403, and bulk deletes
@@ -231,8 +282,12 @@ you pass `--force`. Without the service provider, add the commands with
 - **Lifecycle hooks**: `mutate_before_create` and `mutate_before_save` change the validated input
   (keys they add are saved too), and `after_create`, `after_save`, `before_delete`, `after_delete`,
   and `after_restore` run async code with the record.
-- **Plugins**: a `Plugin` adds its resources, pages, widgets, translations, and render hooks with
-  `Panel::make().plugin(..)`. `CustomField`, `CustomColumn`, and `CustomEntry` render React
+- **Plugins**: a `Plugin` adds its resources, pages, widgets, translations, render hooks, routes,
+  migrations, and theme (font, colors, stylesheets) with `Panel::make().plugin(..)`;
+  `make:polypanel-plugin Blog` writes one.
+- **Testing helpers**: `polypanel::testing::ResourceTest` opens a resource's list, searches, filters,
+  and sorts it, fills its forms, and runs its actions, with assertions such as `assert_can_see`
+  and `assert_errors`. See [docs/testing.md](docs/testing.md). `CustomField`, `CustomColumn`, and `CustomEntry` render React
   components a plugin registers with `registerPlugin`, and render hooks place components in the
   sidebar, top bar, page content, and login page.
 - **Custom pages and navigation**: a `CustomPage` (slug, title, Inertia component, async props,
@@ -242,9 +297,12 @@ you pass `--force`. Without the service provider, add the commands with
 - **Global search**: a search box in the top bar (focus it with `/` or Ctrl+K) finds records in
   every resource's `globally_searchable_attributes` (the record title by default, related columns
   included), shows `global_search_details` under each result, and opens its view or edit page.
-- **Dashboard widgets**: `Stat::count`, `Stat::sum`, and `Stat::avg` cards; bar, line, pie, and
-  doughnut charts grouped by a column or by day or month; and short tables of a resource's records
-  that link to their view pages:
+- **Dashboard widgets**: `Stat::count`, `Stat::sum`, and `Stat::avg` cards; bar, line, pie, doughnut,
+  radar, and polar area charts grouped by a column or by day or month; scatter and bubble charts
+  with a point per row; charts that mirror in right-to-left languages; short tables of a resource's records
+  that link to their view pages; dashboard filters (`.dashboard_filters([..])`) that widgets read
+  with `.filtered(..)`; widgets that reload on their own (`.polling(10)`); and `CustomWidget`s
+  whose React component a plugin registers with `registerWidget`:
 
     ```rust
     Panel::make()
@@ -264,15 +322,26 @@ you pass `--force`. Without the service provider, add the commands with
         )
     ```
 
-- **Notifications**: success toasts through Inertia flash data.
+- **Imports**: `table.importer(Importer::make().columns([..]))` adds an Import button. The user
+  uploads a CSV file and matches its columns, with guesses and an example file. A queued job
+  casts, validates, and saves each row (creating or updating, by `.update_existing("sku")`), and
+  reports the result in the bell with a CSV of the rows that failed. `polypanel:imports-table` writes
+  the tables' migration.
+- **Notifications**: success toasts through Inertia flash data, and database notifications under
+  a bell in the top bar (`.database_notifications()`): an unread count that polls for new ones,
+  or `.broadcast_notifications()` to push them over a server-sent event stream as they are saved,
+  read and unread state, and links or buttons in each notification. Send one with
+  `Notification::make().title("..").success().send_to(user.id)`, or from a Laravel
+  `#[notification]` through the `Database` channel. `polypanel:notifications-table` writes the
+  table's migration.
 
 ## Theme and dark mode
 
-Import Tram's theme after Tailwind in your CSS entry:
+Import PolyPanel's theme after Tailwind in your CSS entry:
 
 ```css
 @import 'tailwindcss';
-@import '@tramrs/react/theme.css';
+@import '@polypanel/react/theme.css';
 ```
 
 The top bar's theme menu switches between light, dark, and the system setting, and remembers the
@@ -282,7 +351,7 @@ choice in the browser. To avoid a flash of the light theme, add this to your HTM
 ```html
 <script>
     (function () {
-        var theme = localStorage.getItem('tram.theme');
+        var theme = localStorage.getItem('polypanel.theme');
         if (theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) {
             document.documentElement.classList.add('dark');
         }
@@ -292,23 +361,23 @@ choice in the browser. To avoid a flash of the light theme, add this to your HTM
 
 ## Localization and right-to-left layouts
 
-Tram ships English and Arabic. Pick the panel's default language and the ones users can switch to,
+PolyPanel ships English, Arabic, French, and Spanish. Pick the panel's default language and the ones users can switch to,
 and add translations for your own labels:
 
 ```rust
 Panel::make()
     .locale("en")
-    .locales(["en", "ar"])
+    .locales(["en", "ar", "fr", "es"])
     .translations("ar", [("Products", "المنتجات"), ("Price", "السعر")])
 ```
 
 With more than one locale the top bar shows a language menu, which stores the choice in the
-session. Tram translates its own interface, plus the resource labels, field labels, columns, and
+session. PolyPanel translates its own interface, plus the resource labels, field labels, columns, and
 navigation groups it finds in a panel's translations. Arabic, Hebrew, Persian and Urdu pages are
-laid out right to left: Tram sets `<html lang dir>`, and every component uses logical
+laid out right to left: PolyPanel sets `<html lang dir>`, and every component uses logical
 (start/end) spacing, so nothing needs mirroring by hand.
 
-In your own pages, `useT()` from `@tramrs/react` translates a string with the panel's translations,
+In your own pages, `useT()` from `@polypanel/react` translates a string with the panel's translations,
 replacing `:name` placeholders:
 
 ```tsx
@@ -319,9 +388,10 @@ t('Showing :count products', { count: 5 });
 ## Repository layout
 
 ```
-crates/tramrs/            The Rust crate: panel, resources, forms, tables, widgets, handlers
-packages/tramrs-react/    The React pages and components
-demo/                  A Laravel for Rust app (SQLite) with Products, Categories and Customers
+crates/polypanel/            The Rust crate: panel, resources, forms, tables, widgets, handlers
+packages/polypanel-react/    The React pages and components
+demo/                  A Laravel for Rust app (SQLite) with an admin panel (products, categories,
+                       customers), a support panel, and a workspace panel with teams
 ```
 
 ## Running the demo
@@ -339,21 +409,35 @@ cargo run -- serve   # http://localhost:8000/admin, as test@example.com / passwo
 ## Tests
 
 ```shell
-cargo test --workspace --features tramrs/sqlite
+cargo test --workspace --features polypanel/sqlite
 npm run types:check --workspace demo
 ```
 
 The demo's HTTP tests (`demo/tests/admin.rs`) cover the dashboard, searching, sorting, filtering,
 validation, creating, editing, deleting, bulk deleting, view pages, actions, policies, hooks,
 login, soft deletes, dashboard widgets, global search, table extras, custom pages, reactive fields,
-relation managers, plugins, file uploads, relationships, and Arabic localization.
+relation managers, plugins, file uploads, relationships, and localization in Arabic, French, and Spanish;
+`demo/tests/tenancy.rs` and `demo/tests/tenant_pages.rs` cover multi-tenancy,
+`demo/tests/mfa.rs` and `demo/tests/email_codes.rs` multi-factor authentication,
+`demo/tests/live_notifications.rs` notifications pushed as they are saved, and `demo/tests/plugins.rs` plugin routes, migrations, and themes;
+`demo/tests/resource_testing.rs` uses PolyPanel's testing helpers.
 
 ## Roadmap
 
-[docs/roadmap.md](docs/roadmap.md) lists what's next, in four phases: complete authentication
-and editable columns first, then advanced forms and tables,
-notifications and import, and multi-tenancy.
+[docs/roadmap.md](docs/roadmap.md) records the four phases that brought PolyPanel close to Filament:
+complete authentication and editable columns, advanced forms and tables, notifications and
+import, and the framework: several panels, multi-tenancy, multi-factor authentication, plugins,
+testing helpers, and publishing. All four are done; phase 5 lists what PolyPanel still lacks next to
+Filament, from panel logos and action groups to a query builder filter.
+
+## Releases
+
+PolyPanel hasn't been published to crates.io or npm yet; until then, install it from GitHub as above.
+[CHANGELOG.md](CHANGELOG.md) records what changes in each version, and
+[docs/releasing.md](docs/releasing.md) is the release checklist. The documentation is also built
+into a site with [Astro](https://astro.build/) in `website/`: run
+`npm run dev --workspace polypanel-website`.
 
 ## License
 
-Tram is open-source software licensed under the [MIT license](LICENSE.md).
+PolyPanel is open-source software licensed under the [MIT license](LICENSE.md).
