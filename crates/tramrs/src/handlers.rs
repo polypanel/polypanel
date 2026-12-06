@@ -745,6 +745,19 @@ pub(crate) fn form_values(form: &Form, record: &mut Record, key: &str) -> Map<St
     for field in form.visible(true) {
         let value = match field.kind() {
             FieldKind::Password => Value::Null,
+            FieldKind::MorphToSelect => {
+                let column = |suffix: &str| {
+                    record
+                        .0
+                        .get(&format!("{}_{suffix}", field.name()))
+                        .cloned()
+                        .filter(|value| !value.is_null())
+                };
+                match (column("type"), column("id")) {
+                    (Some(kind), Some(id)) => json!({ "type": kind, "id": id }),
+                    _ => Value::Null,
+                }
+            }
             _ => record
                 .0
                 .get(field.name())

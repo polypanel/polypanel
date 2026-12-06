@@ -52,6 +52,9 @@ Done:
   dissociate one or several, with `can_associate` and `can_dissociate` policies;
 - action presentation (item 24, [#8](https://github.com/tramrs/tramrs/issues/8)): action groups,
   button, link, and icon styles, slide-overs, modal widths, and select actions;
+- more fields (item 25, [#9](https://github.com/tramrs/tramrs/issues/9)): sliders, toggle
+  buttons, a code editor, one-time code inputs, morph-to selects that store a type and a key, and
+  table selects that pick rows from a modal table;
 - field options (item 26, [#10](https://github.com/tramrs/tramrs/issues/10)): hints, icons,
   read-only fields, autofocus, autocomplete, input masks, and repeaters that clone items, title
   them, and show as a table.
@@ -61,7 +64,6 @@ The same items, with acceptance criteria for each, are a GitSynk plan at
 
 | # | Item | Scope | Size | Issue |
 | --- | --- | --- | --- | --- |
-| 25 | More fields | Slider, ToggleButtons, CodeEditor, OneTimeCodeInput, MorphToSelect, and TableSelect | L | [#9](https://github.com/tramrs/tramrs/issues/9) |
 | 27 | More columns | ColorColumn, CheckboxColumn, column groups, tooltips, alignment, and relative times | M | [#11](https://github.com/tramrs/tramrs/issues/11) |
 | 28 | Advanced filtering | A query builder filter with text, number, date, boolean, select, and relationship constraints; multi-select filters; and searching one column at a time | L | [#12](https://github.com/tramrs/tramrs/issues/12) |
 | 29 | Responsive tables | Split, stack, and grid layouts on small screens, deferred loading, and polling | M | [#13](https://github.com/tramrs/tramrs/issues/13) |

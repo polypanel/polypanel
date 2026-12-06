@@ -27,11 +27,17 @@ fn form(&self, form: Form) -> Form {
 | `MarkdownEditor` | Markdown text, with a preview |
 | `RichEditor` | Formatted text as HTML, cleaned on the server before it is saved |
 | `Select` | One of `.options([("draft", "Draft")])`, or a related record's key with `.relationship(table, title_column)`; a JSON list with `.multiple()` |
+| `TableSelect` | A related record's key (a JSON list with `.multiple()`), picked from a modal with a searchable, paginated table of `.table_columns([("sku", "SKU")])` |
+| `MorphToSelect` | A row of one of several tables: [type, then row](#morph-to-selects), stored in `{name}_type` and `{name}_id` |
 | `Radio` | One of its options, as radio buttons |
+| `ToggleButtons` | One of its options, as a row of buttons with `.icons(..)` and `.colors(..)`; a JSON list with `.multiple()` |
 | `CheckboxList` | Several of its options, as a JSON list |
 | `Toggle`, `Checkbox` | A boolean |
 | `DatePicker`, `DateTimePicker`, `TimePicker` | A date, a date and time, or a time |
 | `ColorPicker` | A hex color |
+| `Slider` | A number on a range, from `.min_value(..)` to `.max_value(..)` in `.step(..)`s (0 to 100 by 1 unless set) |
+| `CodeEditor` | Code in a monospace editor with line numbers, where Tab indents; `.language("json")` takes only valid JSON |
+| `OneTimeCodeInput` | A code of `.length(n)` digits (6 by default), a box per digit, filled from a paste or the phone's suggestion |
 | `TagsInput` | A JSON list of strings |
 | `KeyValue` | A JSON object of string pairs |
 | `Repeater` | A JSON list of objects, each with the repeater's own fields |
@@ -72,6 +78,38 @@ TextInput::make("phone").mask("+99 999 999 9999").autocomplete("tel")
 Typing `201001234567` shows `+20 100 123 4567`. The server checks that a filled value matches the
 mask too, so a request that skips the browser can't save `0100 123 4567`; an empty value is
 fine unless the field is `required()`.
+
+### Morph-to selects
+
+A `MorphToSelect` picks a row of any of its tables, as a coupon that applies to a product or a
+whole category. Users pick the table, then the row; each table's rows come with the form.
+
+```rust
+MorphToSelect::make("target").types([
+    MorphType::make("products").title_attribute("name"),
+    MorphType::make("categories").title_attribute("name").label("Category"),
+])
+```
+
+The value is `{ "type": "categories", "id": 2 }`: the table goes in `target_type` and the key in
+`target_id`, and clearing the field empties both. The server checks that the type is one of the
+field's tables and that the row exists. Inside a repeater item or builder block the object is
+stored as it is, in the item's JSON.
+
+### Table selects
+
+A `TableSelect` is a relationship select whose rows are picked from a modal table, for rows that
+need more than a name to tell apart:
+
+```rust
+TableSelect::make("gift_product_id")
+    .relationship("products", "name")
+    .table_columns([("sku", "SKU"), ("price", "Price"), ("stock", "Stock")])
+```
+
+The modal searches the title column on the server, ten rows a page, through the form's options
+route (`GET .../options/{field}?table=1&search=&page=`). It is validated like any relationship
+select: the key has to exist.
 
 ## Validation
 

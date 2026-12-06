@@ -36,6 +36,8 @@ The first release, 0.1.0. Nothing has been published to crates.io or npm yet.
   builders, repeaters (which can clone items, title them, and show as a table), file uploads, and
   relationship selects that search, preload, create options, and save many-to-many and has one
   relationships.
+- Sliders, toggle buttons, a code editor, one-time code inputs, morph-to selects that store a type
+  and a key, and table selects that pick rows from a searchable, paginated modal table.
 - Field hints, prefix and suffix icons, read-only fields that are never saved, autofocus,
   autocomplete, and input masks checked on the server.
 - Tables with search, sorting, filters (including filters with their own forms and filter chips),

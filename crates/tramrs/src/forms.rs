@@ -40,6 +40,19 @@ pub enum FieldKind {
     /// A field rendered by a React component registered under its
     /// [`component`](CustomField::make) name, such as one a plugin brings.
     Custom,
+    /// A number picked on a range between [`min_value`](Field::min_value) and
+    /// [`max_value`](Field::max_value).
+    Slider,
+    /// A row of buttons for one of [`options`](Field::options), or several with
+    /// [`multiple`](Field::multiple).
+    ToggleButtons,
+    /// Code in a monospace editor with line numbers, such as JSON or HTML.
+    CodeEditor,
+    /// A one-time code, typed or pasted into a box per digit.
+    OneTimeCode,
+    /// A row of any of several tables: its value is `{ "type", "id" }`, stored in the
+    /// `{name}_type` and `{name}_id` columns.
+    MorphToSelect,
     /// A read-only infolist entry on a view page.
     Entry,
     Section,
@@ -523,6 +536,24 @@ pub struct Field {
     /// A repeater shown as a table, a row per item and a column per field.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     table: bool,
+    /// A [`CodeEditor`]'s language, such as `json` or `html`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    language: Option<String>,
+    /// How many digits a [`OneTimeCodeInput`] takes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    length: Option<usize>,
+    /// The tables a [`MorphToSelect`] picks a row of.
+    #[serde(skip)]
+    pub(crate) morph_types: Vec<MorphType>,
+    /// The columns a [`TableSelect`]'s modal shows for each row.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) table_columns: Vec<TableSelectColumn>,
+    /// The icon of each of a [`ToggleButtons`]' options, by value.
+    #[serde(skip_serializing_if = "Map::is_empty")]
+    option_icons: Map<String, Value>,
+    /// The color of each of a [`ToggleButtons`]' options, by value.
+    #[serde(skip_serializing_if = "Map::is_empty")]
+    option_colors: Map<String, Value>,
 }
 
 impl Field {
@@ -590,6 +621,12 @@ impl Field {
             cloneable: false,
             item_label: None,
             table: false,
+            language: None,
+            length: None,
+            morph_types: Vec::new(),
+            table_columns: Vec::new(),
+            option_icons: Map::new(),
+            option_colors: Map::new(),
             unique: false,
             hidden_on_edit: false,
         }
@@ -609,7 +646,7 @@ impl Field {
     pub fn is_json(&self) -> bool {
         self.kind.is_json()
             || self.upload.as_ref().is_some_and(|upload| upload.multiple)
-            || (self.kind == FieldKind::Select && self.multiple)
+            || (matches!(self.kind, FieldKind::Select | FieldKind::ToggleButtons) && self.multiple)
     }
 
     /// Whether the browser searches the server for this select's options as the user types: a
@@ -655,17 +692,77 @@ impl Field {
         self
     }
 
-    /// Take several files, or several options of a select: the value becomes a list, stored as
-    /// JSON. Limit the count with [`min_items`](Self::min_items) and
+    /// Take several files, or several options of a select or toggle buttons: the value becomes a
+    /// list, stored as JSON. Limit the count with [`min_items`](Self::min_items) and
     /// [`max_items`](Self::max_items).
     #[must_use]
     pub fn multiple(mut self) -> Self {
         if let Some(upload) = &mut self.upload {
             upload.multiple = true;
         }
-        if self.kind == FieldKind::Select {
+        if matches!(self.kind, FieldKind::Select | FieldKind::ToggleButtons) {
             self.multiple = true;
         }
+        self
+    }
+
+    /// A [`CodeEditor`]'s language, such as `json`, `html`, `css`, `javascript`, or `sql`. A
+    /// `json` editor only takes valid JSON.
+    #[must_use]
+    pub fn language(mut self, language: impl Into<String>) -> Self {
+        self.language = Some(language.into().to_lowercase());
+        self
+    }
+
+    /// How many digits a [`OneTimeCodeInput`] takes: 6 by default.
+    #[must_use]
+    pub fn length(mut self, digits: usize) -> Self {
+        self.length = Some(digits.clamp(1, 12));
+        self
+    }
+
+    /// The tables a [`MorphToSelect`] picks a row of, each made with [`MorphType::make`].
+    #[must_use]
+    pub fn types(mut self, types: impl IntoIterator<Item = MorphType>) -> Self {
+        self.morph_types = types.into_iter().collect();
+        self
+    }
+
+    /// The columns a [`TableSelect`]'s modal shows for each row of the related table, as
+    /// `[("sku", "SKU"), ("price", "Price")]`. The title column comes first.
+    #[must_use]
+    pub fn table_columns<N: Into<String>, L: Into<String>>(
+        mut self,
+        columns: impl IntoIterator<Item = (N, L)>,
+    ) -> Self {
+        self.table_columns = columns
+            .into_iter()
+            .map(|(name, label)| TableSelectColumn {
+                name: name.into(),
+                label: label.into(),
+            })
+            .collect();
+        self
+    }
+
+    /// An icon for each of a [`ToggleButtons`]' options, by value: a Heroicons outline name.
+    #[must_use]
+    pub fn icons<V: Into<String>, I: Into<String>>(mut self, icons: impl IntoIterator<Item = (V, I)>) -> Self {
+        self.option_icons = icons
+            .into_iter()
+            .map(|(value, icon)| (value.into(), Value::String(icon.into())))
+            .collect();
+        self
+    }
+
+    /// A color for each of a [`ToggleButtons`]' options while it's on, by value: `primary`,
+    /// `success`, `warning`, `danger`, `info`, or `gray`.
+    #[must_use]
+    pub fn colors<V: Into<String>, C: Into<String>>(mut self, colors: impl IntoIterator<Item = (V, C)>) -> Self {
+        self.option_colors = colors
+            .into_iter()
+            .map(|(value, color)| (value.into(), Value::String(color.into())))
+            .collect();
         self
     }
 
@@ -1241,6 +1338,23 @@ impl Field {
         }
     }
 
+    /// This field and those inside it, through repeaters and builder blocks, that are morph-to
+    /// selects.
+    pub(crate) fn morph_selects(&self) -> Vec<&Field> {
+        let mut found = Vec::new();
+        if self.kind == FieldKind::MorphToSelect {
+            found.push(self);
+        }
+        for child in self
+            .children
+            .iter()
+            .chain(self.blocks.iter().flat_map(|block| block.children.iter()))
+        {
+            found.extend(child.morph_selects());
+        }
+        found
+    }
+
     pub(crate) fn to_json(
         &self,
         editing: bool,
@@ -1260,6 +1374,20 @@ impl Field {
         }
         if self.loads_remotely() && !options.contains_key(&self.name) {
             value["remote"] = json!(true);
+        }
+        if self.kind == FieldKind::MorphToSelect {
+            let types: Vec<Value> = self
+                .morph_types
+                .iter()
+                .map(|morph| {
+                    json!({
+                        "value": morph.table,
+                        "label": morph.resolved_label(),
+                        "options": options.get(&morph.options_key(&self.name)).cloned().unwrap_or_default(),
+                    })
+                })
+                .collect();
+            value["morphTypes"] = Value::Array(types);
         }
         if self.relationship.is_some() && !self.create_option_form.is_empty() {
             let fields: Vec<Value> = self
@@ -1405,7 +1533,7 @@ impl Field {
     /// entry formatted for its kind. Passwords, hidden fields, and placeholders have none.
     pub(crate) fn to_entry(&self) -> Option<Field> {
         let format = match self.kind {
-            FieldKind::Password | FieldKind::Hidden | FieldKind::Placeholder => return None,
+            FieldKind::Password | FieldKind::Hidden | FieldKind::Placeholder | FieldKind::MorphToSelect => return None,
             FieldKind::Entry => return Some(self.clone()),
             kind if kind.is_layout() => {
                 let mut layout = self.clone();
@@ -1429,6 +1557,7 @@ impl Field {
             FieldKind::RichEditor => EntryFormat::Html,
             FieldKind::Builder => EntryFormat::Blocks,
             FieldKind::CheckboxList | FieldKind::TagsInput => EntryFormat::List,
+            FieldKind::ToggleButtons if self.multiple => EntryFormat::List,
             FieldKind::KeyValue => EntryFormat::KeyValue,
             FieldKind::Repeater => EntryFormat::Repeatable,
             FieldKind::FileUpload => {
@@ -1468,7 +1597,7 @@ impl Field {
         }
         match self.kind {
             FieldKind::CheckboxList | FieldKind::TagsInput | FieldKind::Repeater | FieldKind::Builder => json!([]),
-            FieldKind::FileUpload | FieldKind::Select if self.is_json() => json!([]),
+            FieldKind::FileUpload | FieldKind::Select | FieldKind::ToggleButtons if self.is_json() => json!([]),
             FieldKind::KeyValue => json!({}),
             FieldKind::Toggle | FieldKind::Checkbox => json!(false),
             _ => Value::Null,
@@ -1498,9 +1627,14 @@ impl Field {
                 let source = self.relationship.as_ref().expect("checked above");
                 rules.push(source.exists_rule());
             }
-            FieldKind::Select | FieldKind::Radio if !self.options.is_empty() => {
+            // Each button of multiple toggle buttons is checked in `Form::rules`.
+            FieldKind::ToggleButtons if self.multiple => rules.push(Rule::list()),
+            FieldKind::Select | FieldKind::Radio | FieldKind::ToggleButtons if !self.options.is_empty() => {
                 rules.push(Rule::one_of(self.options.iter().map(|option| option.value.clone())));
             }
+            FieldKind::CodeEditor if self.language.as_deref() == Some("json") => rules.push(Rule::json()),
+            FieldKind::OneTimeCode => rules.push(Rule::digits(self.length.unwrap_or(6))),
+            FieldKind::MorphToSelect => rules.push(Rule::custom(MorphRule(self.morph_types.clone()))),
             FieldKind::ColorPicker => rules.push(Rule::hex_color()),
             FieldKind::CheckboxList | FieldKind::TagsInput | FieldKind::Repeater | FieldKind::Builder => {
                 rules.push(Rule::list());
@@ -1675,6 +1809,181 @@ pub struct Select;
 impl Select {
     pub fn make(name: impl Into<String>) -> Field {
         Field::new(name, FieldKind::Select)
+    }
+}
+
+/// A select that picks rows of a related table from a modal with a searchable, paginated table:
+/// `TableSelect::make("product_id").relationship("products", "name").table_columns([("sku", "SKU")])`.
+/// Chain [`multiple`](Field::multiple) to pick several.
+pub struct TableSelect;
+
+impl TableSelect {
+    pub fn make(name: impl Into<String>) -> Field {
+        Field::new(name, FieldKind::Select).searchable()
+    }
+}
+
+/// A range slider for a number, from 0 to 100 in steps of 1 unless
+/// [`min_value`](Field::min_value), [`max_value`](Field::max_value), and [`step`](Field::step) say
+/// otherwise.
+pub struct Slider;
+
+impl Slider {
+    pub fn make(name: impl Into<String>) -> Field {
+        Field::new(name, FieldKind::Slider)
+            .min_value(0.0)
+            .max_value(100.0)
+            .step(1.0)
+    }
+}
+
+/// A row of buttons for one of [`options`](Field::options), with [`icons`](Field::icons) and
+/// [`colors`](Field::colors); several with [`multiple`](Field::multiple), stored as a JSON list.
+pub struct ToggleButtons;
+
+impl ToggleButtons {
+    pub fn make(name: impl Into<String>) -> Field {
+        Field::new(name, FieldKind::ToggleButtons)
+    }
+}
+
+/// Code in a monospace editor with line numbers, where Tab indents. Name the
+/// [`language`](Field::language): a `json` editor only takes valid JSON.
+pub struct CodeEditor;
+
+impl CodeEditor {
+    pub fn make(name: impl Into<String>) -> Field {
+        Field::new(name, FieldKind::CodeEditor).rows(8)
+    }
+}
+
+/// A one-time code such as a verification code: a box per digit, filled from a paste or the
+/// phone's suggestion. Takes exactly [`length`](Field::length) digits, 6 by default.
+pub struct OneTimeCodeInput;
+
+impl OneTimeCodeInput {
+    pub fn make(name: impl Into<String>) -> Field {
+        Field::new(name, FieldKind::OneTimeCode)
+            .length(6)
+            .autocomplete("one-time-code")
+    }
+}
+
+/// A row of any of several tables, as a comment's subject that may be a product or a customer:
+/// users pick the table, then the row. The value is `{ "type": "products", "id": 3 }`, stored in
+/// the `{name}_type` and `{name}_id` columns (in a repeater item, as the object itself).
+///
+/// ```ignore
+/// MorphToSelect::make("subject").types([
+///     MorphType::make("products").title_attribute("name"),
+///     MorphType::make("customers").title_attribute("name").label("Customer"),
+/// ])
+/// ```
+pub struct MorphToSelect;
+
+impl MorphToSelect {
+    pub fn make(name: impl Into<String>) -> Field {
+        Field::new(name, FieldKind::MorphToSelect)
+    }
+}
+
+/// One of the tables a [`MorphToSelect`] picks a row of. Its type, stored in the `_type` column,
+/// is the table's name.
+#[derive(Clone, Debug)]
+pub struct MorphType {
+    pub(crate) table: String,
+    title: String,
+    key: String,
+    label: Option<String>,
+}
+
+impl MorphType {
+    pub fn make(table: impl Into<String>) -> Self {
+        Self {
+            table: table.into(),
+            title: "name".into(),
+            key: "id".into(),
+            label: None,
+        }
+    }
+
+    /// The column that labels each row: `name` by default.
+    #[must_use]
+    pub fn title_attribute(mut self, column: impl Into<String>) -> Self {
+        self.title = column.into();
+        self
+    }
+
+    /// The table's integer key column, when it isn't `id`.
+    #[must_use]
+    pub fn key(mut self, column: impl Into<String>) -> Self {
+        self.key = column.into();
+        self
+    }
+
+    #[must_use]
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    pub(crate) fn resolved_label(&self) -> String {
+        self.label
+            .clone()
+            .unwrap_or_else(|| crate::headline(&crate::singular(&self.table)))
+    }
+
+    pub(crate) fn source(&self) -> OptionsSource {
+        let mut source = OptionsSource::new(self.table.clone(), self.title.clone());
+        source.key = self.key.clone();
+        source
+    }
+
+    fn options_key(&self, field: &str) -> String {
+        format!("{field}@{}", self.table)
+    }
+}
+
+/// A column of a [`TableSelect`]'s modal.
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct TableSelectColumn {
+    pub(crate) name: String,
+    label: String,
+}
+
+/// A morph-to select's value has a known type and the id of one of its rows.
+struct MorphRule(Vec<MorphType>);
+
+impl laravel::validation::ValidationRule for MorphRule {
+    async fn validate(&self, field: &laravel::validation::Field<'_>) -> Result<(), laravel::validation::RuleError> {
+        use laravel::validation::InputValue;
+        let Some(value) = field.value.filter(|value| !value.is_null()) else {
+            return Ok(());
+        };
+        let invalid = || field.reject("The selected :attribute is invalid.");
+        let kind = match value.get("type") {
+            Some(InputValue::String(kind)) => kind.as_str(),
+            _ => return Err(invalid()),
+        };
+        let Some(morph) = self.0.iter().find(|morph| morph.table == kind) else {
+            return Err(invalid());
+        };
+        let id = match value.get("id") {
+            Some(InputValue::Number(number)) => number.as_i64(),
+            Some(InputValue::String(text)) => text.trim().parse().ok(),
+            _ => None,
+        };
+        let Some(id) = id else {
+            return Err(field.reject("The :attribute field is required."));
+        };
+        let found = crate::record::table(&morph.table)
+            .filter(laravel::db::col(morph.key.clone()).eq(id))
+            .count()
+            .await?;
+        if found == 0 {
+            return Err(invalid());
+        }
+        Ok(())
     }
 }
 
@@ -2202,6 +2511,12 @@ impl Form {
             {
                 options.insert(field.name.clone(), source.load().await?);
             }
+            // Each table of a morph-to select, in repeaters and blocks too.
+            for morph in field.morph_selects() {
+                for kind in &morph.morph_types {
+                    options.insert(kind.options_key(&morph.name), kind.source().load().await?);
+                }
+            }
             // The selects of a create option form, too.
             for child in Form::make().schema(field.create_option_form.clone()).visible(false) {
                 if let Some(source) = &child.relationship {
@@ -2241,6 +2556,10 @@ impl Form {
                         None => Rule::one_of(field.options.iter().map(|option| option.value.clone())),
                     };
                     rules = rules.each_value(field.name.clone(), [each]);
+                }
+                FieldKind::ToggleButtons if field.multiple => {
+                    let values = field.options.iter().map(|option| option.value.clone());
+                    rules = rules.each_value(field.name.clone(), [Rule::one_of(values)]);
                 }
                 _ => {}
             }

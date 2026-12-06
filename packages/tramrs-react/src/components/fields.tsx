@@ -11,6 +11,7 @@ import { CreateOption } from './createOption';
 import { RichEditor } from './richEditor';
 import { LiveContext, typedKinds } from './live';
 import { FileUpload } from './upload';
+import { CodeEditor, MorphToSelect, OneTimeCode, Slider, TableSelect, ToggleButtons } from './moreFields';
 
 export type FieldValue = string | number | boolean | null | FieldValue[] | { [key: string]: FieldValue };
 
@@ -50,7 +51,7 @@ function fill(template: string, values: Record<string, unknown>): string {
         .trim();
 }
 
-const readOnlyKinds = ['text', 'email', 'password', 'number', 'date', 'date_time', 'time', 'textarea', 'color_picker'];
+const readOnlyKinds = ['text', 'email', 'password', 'number', 'date', 'date_time', 'time', 'textarea', 'color_picker', 'code_editor'];
 
 const checkClasses = 'size-4 rounded border-gray-300 text-(--tram-primary-600) focus:ring-(--tram-primary-600)';
 
@@ -75,6 +76,7 @@ export function emptyValue(field: Field): FieldValue {
         case 'file_upload':
             return field.upload?.multiple ? [] : null;
         case 'select':
+        case 'toggle_buttons':
             return field.multiple ? [] : null;
         case 'toggle':
         case 'checkbox':
@@ -245,8 +247,25 @@ function FieldControl({ field: given, value, error, errors = {}, path, idPrefix 
         case 'markdown_editor':
             control = <MarkdownEditor common={common} rows={field.rows ?? 8} value={text} invalid={invalid} onChange={onChange} />;
             break;
+        case 'slider':
+            control = <Slider id={id} field={field} value={value} describedBy={describedBy} onChange={onChange} />;
+            break;
+        case 'toggle_buttons':
+            control = <ToggleButtons id={id} field={field} value={value} describedBy={describedBy} onChange={(next) => onChange(next as FieldValue)} />;
+            break;
+        case 'code_editor':
+            control = <CodeEditor id={id} field={field} value={value} invalid={invalid} describedBy={describedBy} onChange={onChange} />;
+            break;
+        case 'one_time_code':
+            control = <OneTimeCode id={id} field={field} value={value} describedBy={describedBy} invalid={Boolean(error)} onChange={onChange} />;
+            break;
+        case 'morph_to_select':
+            control = <MorphToSelect id={id} field={field} value={value} describedBy={describedBy} invalid={Boolean(error)} onChange={(next) => onChange(next as FieldValue)} />;
+            break;
         case 'select':
-            control = field.searchable || field.multiple || field.remote ? (
+            control = field.tableColumns?.length ? (
+                <TableSelect id={id} field={field} schemaPath={schemaPath ?? field.name} value={value} describedBy={describedBy} invalid={Boolean(error)} onChange={(next) => onChange(next as FieldValue)} />
+            ) : field.searchable || field.multiple || field.remote ? (
                 <Combobox id={id} field={field} schemaPath={schemaPath ?? field.name} value={value} describedBy={describedBy} invalid={Boolean(error)} onChange={onChange} />
             ) : (
                 <select
@@ -385,7 +404,7 @@ function FieldControl({ field: given, value, error, errors = {}, path, idPrefix 
         }
     }
 
-    const grouped = field.kind === 'radio' || field.kind === 'checkbox_list';
+    const grouped = field.kind === 'radio' || field.kind === 'checkbox_list' || field.kind === 'toggle_buttons' || field.kind === 'one_time_code';
     const Label = grouped ? 'p' : 'label';
 
     return (

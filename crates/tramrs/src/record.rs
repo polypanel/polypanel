@@ -106,8 +106,22 @@ pub(crate) async fn cast_values(
             None => field.default.clone().unwrap_or(Value::Null),
         };
         let submitted = field.clean(submitted);
+        // A morph-to select's value fills two columns: the table, and the row's key.
+        if field.kind() == FieldKind::MorphToSelect {
+            let (kind, id) = match &submitted {
+                Value::Object(morph) => (
+                    morph.get("type").and_then(text),
+                    morph.get("id").map_or(DbValue::BigInteger(None), number),
+                ),
+                _ => (None, DbValue::BigInteger(None)),
+            };
+            values = values
+                .set(format!("{}_type", field.name()), DbValue::Text(kind.map(Cow::Owned)))
+                .set(format!("{}_id", field.name()), id);
+            continue;
+        }
         let value = match field.kind() {
-            FieldKind::Number => number(&submitted),
+            FieldKind::Number | FieldKind::Slider => number(&submitted),
             FieldKind::Select if field.has_numeric_options() && !field.is_json() => number(&submitted),
             FieldKind::Toggle | FieldKind::Checkbox => DbValue::Boolean(Some(truthy(&submitted))),
             _ if field.is_json() => match submitted {

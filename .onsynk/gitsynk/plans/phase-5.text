@@ -112,14 +112,14 @@
 - **Description**: Six Filament field types are missing.
 - **Proposed Solution**: Add each field to `FieldKind` with server validation and a React component. TableSelect picks records from a modal table; MorphToSelect picks a type and then a record.
 - **Acceptance Criteria**:
-  - [ ] Each field saves, validates, and works in repeaters and modals
-  - [ ] MorphToSelect stores both type and id
-  - [ ] The CodeEditor is usable without a heavy dependency
-  - [ ] HTTP tests in `demo/tests/` cover the new behavior
-  - [ ] Browser check passes in English and in right-to-left Arabic, with no console errors
-  - [ ] The demo uses the feature
-  - [ ] Docs updated, plus Arabic strings in `crates/tramrs/src/i18n.rs` (French and Spanish too)
-  - [ ] CI passes: fmt, clippy, tests, types:check, build
+  - [x] Each field saves, validates, and works in repeaters and modals
+  - [x] MorphToSelect stores both type and id
+  - [x] The CodeEditor is usable without a heavy dependency
+  - [x] HTTP tests in `demo/tests/` cover the new behavior
+  - [x] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [x] The demo uses the feature
+  - [x] Docs updated, plus Arabic strings in `crates/tramrs/src/i18n.rs` (French and Spanish too)
+  - [x] CI passes: fmt, clippy, tests, types:check, build
 
 ---
 

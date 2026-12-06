@@ -23,6 +23,10 @@ pub struct OptionsQuery {
     pub(crate) parent: Option<String>,
     /// The key of the record being edited, if any.
     pub(crate) record: Option<String>,
+    /// Answer a table select's modal: a page of rows with their columns.
+    pub(crate) table: Option<String>,
+    /// The page of rows a table select's modal shows.
+    pub(crate) page: Option<u64>,
 }
 
 /// `GET /{panel}/{resource}/options/{field}`: the options of one of the resource form's selects
@@ -156,6 +160,22 @@ pub(crate) async fn search(form: &Form, editing: bool, name: &str, query: &Optio
             .collect()
     });
     let parent = query.parent.as_deref().filter(|parent| !parent.is_empty());
+    if query.table.is_some() {
+        let source = field
+            .relationship
+            .as_ref()
+            .filter(|_| !field.table_columns.is_empty())
+            .or_abort(404)?;
+        let columns: Vec<String> = field.table_columns.iter().map(|column| column.name.clone()).collect();
+        return source
+            .table_page(
+                &query.search,
+                parent.filter(|_| field.depends_on.is_some()),
+                &columns,
+                query.page.unwrap_or(1),
+            )
+            .await;
+    }
     let options = match &field.relationship {
         Some(source) => {
             source

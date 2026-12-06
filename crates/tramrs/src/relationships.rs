@@ -112,6 +112,60 @@ impl OptionsSource {
             .collect())
     }
 
+    /// A page of the rows whose title contains `term`, for a table select's modal: each row's key,
+    /// title, and `columns`, and the number of pages.
+    pub(crate) async fn table_page(
+        &self,
+        term: &str,
+        parent: Option<&str>,
+        columns: &[String],
+        page: u64,
+    ) -> laravel::Result<serde_json::Value> {
+        const PER_PAGE: u64 = 10;
+        let filtered = || {
+            let mut query = record::table(&self.table);
+            if !term.trim().is_empty() {
+                query = query.filter(col(self.title.clone()).contains(term.trim()));
+            }
+            if let (Some(column), Some(parent)) = (&self.parent, parent) {
+                query = query.filter(col(column.clone()).eq(record::key_from_str(parent)));
+            }
+            query
+        };
+        let total = filtered().count().await?;
+        let last_page = total.div_ceil(PER_PAGE).max(1);
+        let page = page.clamp(1, last_page);
+        let mut selected = vec![self.key.as_str(), self.title.as_str()];
+        selected.extend(
+            columns
+                .iter()
+                .map(String::as_str)
+                .filter(|column| *column != self.title),
+        );
+        let rows = filtered()
+            .select(selected)
+            .order_by(col(self.title.clone()).asc())
+            .offset((page - 1) * PER_PAGE)
+            .limit(PER_PAGE)
+            .get::<Record>()
+            .await?;
+        let rows: Vec<serde_json::Value> = rows
+            .into_iter()
+            .map(|row| {
+                let cells: serde_json::Map<String, serde_json::Value> = columns
+                    .iter()
+                    .map(|column| (column.clone(), row.0.get(column).cloned().unwrap_or_default()))
+                    .collect();
+                serde_json::json!({
+                    "value": text(row.0.get(&self.key)),
+                    "label": text(row.0.get(&self.title)),
+                    "cells": cells,
+                })
+            })
+            .collect();
+        Ok(serde_json::json!({ "rows": rows, "page": page, "lastPage": last_page, "total": total }))
+    }
+
     /// The rule that a value is one of the table's keys.
     pub(crate) fn exists_rule(&self) -> Rule {
         if self.numeric_keys {

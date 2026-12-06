@@ -66,10 +66,11 @@ pub mod prelude {
     pub use crate::actions::{Action, ActionContext, ActionGroup};
     pub use crate::auth::{HookFuture, Viewer};
     pub use crate::forms::{
-        Block, Builder, Checkbox, CheckboxList, ColorPicker, CustomField, DatePicker, DateTimePicker, Field, FieldKind,
-        Fieldset, FileUpload, Form, FormState, Grid, Hidden, KeyValue, MarkdownEditor, Placeholder, Radio, Repeater,
-        RichEditor, Section, Select, Step, Tab, Tabs, TagsInput, TextInput, TextInputExt as _, Textarea, TimePicker,
-        Toggle, Wizard,
+        Block, Builder, Checkbox, CheckboxList, CodeEditor, ColorPicker, CustomField, DatePicker, DateTimePicker,
+        Field, FieldKind, Fieldset, FileUpload, Form, FormState, Grid, Hidden, KeyValue, MarkdownEditor, MorphToSelect,
+        MorphType, OneTimeCodeInput, Placeholder, Radio, Repeater, RichEditor, Section, Select, Slider, Step, Tab,
+        TableSelect, Tabs, TagsInput, TextInput, TextInputExt as _, Textarea, TimePicker, Toggle, ToggleButtons,
+        Wizard,
     };
     pub use crate::imports::{ImportColumn, Importer};
     pub use crate::infolists::{

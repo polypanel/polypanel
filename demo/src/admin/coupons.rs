@@ -65,15 +65,65 @@ impl Resource for CouponResource {
                 .prefix_icon("ticket")
                 .autocomplete("off")
                 .helper_text("What customers type at checkout, such as WINTER25."),
-            TextInput::make("discount")
+            Slider::make("discount")
                 .label("Discount (%)")
-                .numeric()
                 .required()
-                .min_value(1.0)
+                .min_value(5.0)
                 .max_value(100.0)
-                .suffix("%"),
+                .step(5.0)
+                .default(10),
             DatePicker::make("expires_on").label("Expires on"),
             Toggle::make("is_active").label("Active").default(true),
+            ToggleButtons::make("channel")
+                .options([("online", "Online"), ("in_store", "In store"), ("both", "Both")])
+                .icons([
+                    ("online", "globe-alt"),
+                    ("in_store", "shopping-bag"),
+                    ("both", "squares-2x2"),
+                ])
+                .colors([("online", "info"), ("in_store", "warning"), ("both", "success")])
+                .default("online"),
+            ToggleButtons::make("days")
+                .label("Works on")
+                .multiple()
+                .options(DAYS)
+                .helper_text("Leave all off for every day."),
+            OneTimeCodeInput::make("pin")
+                .label("Cashier PIN")
+                .length(4)
+                .visible_when_in("channel", ["in_store", "both"])
+                .helper_text("Asked for at the till before the discount applies."),
+            MorphToSelect::make("target")
+                .label("Applies to")
+                .types([
+                    MorphType::make("products").title_attribute("name"),
+                    MorphType::make("categories").title_attribute("name"),
+                ])
+                .helper_text("Leave empty for the whole order."),
+            TableSelect::make("gift_product_id")
+                .label("Free gift")
+                .relationship("products", "name")
+                .table_columns([("sku", "SKU"), ("price", "Price"), ("stock", "Stock")]),
+            CodeEditor::make("conditions")
+                .language("json")
+                .rows(5)
+                .column_span_full()
+                .helper_text("Extra checkout conditions, as JSON: {\"min_total\": 100}."),
+            Repeater::make("bundle")
+                .label("Bundled items")
+                .column_span_full()
+                .add_action_label("Add item")
+                .schema([
+                    MorphToSelect::make("item").required().types([
+                        MorphType::make("products").title_attribute("name"),
+                        MorphType::make("collections").title_attribute("name"),
+                    ]),
+                    Slider::make("quantity")
+                        .required()
+                        .min_value(1.0)
+                        .max_value(10.0)
+                        .default(1),
+                ]),
         ])
     }
 
@@ -103,6 +153,17 @@ impl Resource for CouponResource {
             .empty_state_description("Create a code to give customers a discount at checkout.")
     }
 }
+
+/// The days a coupon can work on.
+const DAYS: [(&str, &str); 7] = [
+    ("mon", "Mon"),
+    ("tue", "Tue"),
+    ("wed", "Wed"),
+    ("thu", "Thu"),
+    ("fri", "Fri"),
+    ("sat", "Sat"),
+    ("sun", "Sun"),
+];
 
 /// Fails when more than one active coupon takes 50% or more.
 async fn one_big_discount() -> laravel::Result<()> {

@@ -17,7 +17,7 @@ export type Live = {
 export const LiveContext = createContext<Live | null>(null);
 
 /** Text-like fields wait until the user stops typing before a live update. */
-export const typedKinds = ['text', 'email', 'number', 'textarea', 'markdown_editor', 'color_picker'];
+export const typedKinds = ['text', 'email', 'number', 'textarea', 'markdown_editor', 'color_picker', 'code_editor', 'one_time_code'];
 
 type Options = {
     /** The form's `form-state` URL; without one, fields aren't live. */

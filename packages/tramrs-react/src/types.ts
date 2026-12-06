@@ -256,6 +256,11 @@ export type FieldKind =
     | 'entry'
     | 'custom'
     | 'file_upload'
+    | 'slider'
+    | 'toggle_buttons'
+    | 'code_editor'
+    | 'one_time_code'
+    | 'morph_to_select'
     | LayoutKind;
 
 export type EntryFormat =
@@ -355,7 +360,24 @@ export type Field = {
     toolbarButtons?: string[];
     /** The value the field starts with on a new record, or in a new repeater item or block. */
     default?: unknown;
+    /** A code editor's language, such as `json`. */
+    language?: string;
+    /** How many digits a one-time code takes. */
+    length?: number;
+    /** A morph-to select's tables, each with its rows as options. */
+    morphTypes?: MorphTypeSchema[];
+    /** A table select's columns, shown for each row of its modal. */
+    tableColumns?: { name: string; label: string }[];
+    /** Toggle buttons' icons and colors, by option value. */
+    optionIcons?: Record<string, string>;
+    optionColors?: Record<string, string>;
 };
+
+/** One of the tables a morph-to select picks a row of. */
+export type MorphTypeSchema = { value: string; label: string; options: SelectOption[] };
+
+/** A morph-to select's value. */
+export type MorphValue = { type: string; id: string | number };
 
 /** One kind of block a builder offers. */
 export type BlockSchema = { name: string; label: string; icon: string | null; columns: number; schema: Field[] };
