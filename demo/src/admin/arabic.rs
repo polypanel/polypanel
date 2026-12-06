@@ -277,4 +277,28 @@ pub const TRANSLATIONS: &[(&str, &str)] = &[
     (":value% off the order", "خصم :value% من الطلب"),
     // Advanced filtering
     ("Advanced", "متقدم"),
+    // Layout and infolist components
+    ("Prices include tax", "الأسعار شاملة الضريبة"),
+    (
+        "Customers pay the price you set here, with nothing added at checkout.",
+        "يدفع العملاء السعر الذي تحدده هنا دون أي إضافة عند الدفع.",
+    ),
+    ("JSON", "JSON"),
+    ("Staff only", "للموظفين فقط"),
+    ("Customers never see these notes.", "لا يرى العملاء هذه الملاحظات أبدًا."),
+    ("Reviews", "المراجعات"),
+    ("No reviews yet", "لا توجد مراجعات بعد"),
+    (
+        "Reviews customers leave in the storefront show here.",
+        "تظهر هنا المراجعات التي يتركها العملاء في المتجر.",
+    ),
+    ("About", "حول"),
+    ("Tram Store", "متجر ترام"),
+    (
+        "Prices and stock refresh every half minute on the list.",
+        "تتحدث الأسعار والمخزون كل نصف دقيقة في القائمة.",
+    ),
+    ("No description", "لا يوجد وصف"),
+    ("No attributes", "لا توجد خصائص"),
+    ("Attachments", "المرفقات"),
 ];

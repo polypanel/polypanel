@@ -65,14 +65,16 @@ Done:
   columns;
 - responsive tables (item 29, [#13](https://github.com/tramrs/tramrs/issues/13)): rows as cards
   below a breakpoint or always, card grids, columns kept for wider screens, rows loaded after the
-  page, and polling that keeps the selection.
+  page, and polling that keeps the selection;
+- layout and infolist components (item 30, [#14](https://github.com/tramrs/tramrs/issues/14)):
+  callouts, text, HTML, images, empty states, flex rows, code entries, relation tables inside
+  infolists, and tabs kept in the URL.
 
 The same items, with acceptance criteria for each, are a GitSynk plan at
 `.onsynk/gitsynk/plans/phase-5.text`, and each is a GitHub issue.
 
 | # | Item | Scope | Size | Issue |
 | --- | --- | --- | --- | --- |
-| 30 | Layout and infolist components | CodeEntry, Callout, Flex, EmptyState, Html, Text, and Image components, tables embedded in view pages, and the open tab kept in the URL | M | [#14](https://github.com/tramrs/tramrs/issues/14) |
 | 31 | More charts | Radar, scatter, bubble, and polar area charts | S | [#15](https://github.com/tramrs/tramrs/issues/15) |
 | 32 | Tenant pages and email codes | Tenant profile and registration pages, tenants found by domain, a billing hook, and multi-factor codes sent by email | L | [#16](https://github.com/tramrs/tramrs/issues/16) |
 | 33 | Broadcast notifications | Notifications pushed to the browser as they are sent, without polling | M | [#17](https://github.com/tramrs/tramrs/issues/17) |

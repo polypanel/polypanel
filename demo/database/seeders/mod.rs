@@ -129,6 +129,12 @@ pub async fn database() -> laravel::Result<()> {
             .await?;
     }
 
+    // A keyboard's attributes, shown as a table and as JSON on its view page.
+    db::table("products")
+        .filter(db::col("sku").eq("KB-001"))
+        .update(values! { attributes: r#"{"layout":"ANSI","switches":"Brown","backlight":"RGB"}"# })
+        .await?;
+
     for (name, slug, skus) in [
         ("Best sellers", "best-sellers", &["KB-001", "MS-002"][..]),
         ("Gaming gear", "gaming-gear", &["KB-001", "MS-005", "MN-003"][..]),

@@ -55,6 +55,20 @@ pub enum FieldKind {
     MorphToSelect,
     /// A read-only infolist entry on a view page.
     Entry,
+    /// A colored box with a heading, a description, and an icon. Never saved.
+    Callout,
+    /// A line of text, made with [`Text`]. Never saved.
+    TextBlock,
+    /// HTML, cleaned of scripts and anything else unsafe. Never saved.
+    Html,
+    /// An image from a URL. Never saved.
+    Image,
+    /// A heading, a description, and an icon for when there's nothing to show. Never saved.
+    EmptyState,
+    /// A relation manager's table, embedded in a view page's infolist.
+    RelationTable,
+    /// Components side by side in a row, wrapping on narrow screens.
+    Flex,
     Section,
     Grid,
     Fieldset,
@@ -82,7 +96,23 @@ impl FieldKind {
     pub fn is_layout(self) -> bool {
         matches!(
             self,
-            Self::Section | Self::Grid | Self::Fieldset | Self::Tabs | Self::Tab | Self::Wizard | Self::Step
+            Self::Section
+                | Self::Grid
+                | Self::Flex
+                | Self::Fieldset
+                | Self::Tabs
+                | Self::Tab
+                | Self::Wizard
+                | Self::Step
+        )
+    }
+
+    /// Whether this component only shows something, in forms and infolists alike, and holds no
+    /// value.
+    pub fn is_decoration(self) -> bool {
+        matches!(
+            self,
+            Self::Callout | Self::TextBlock | Self::Html | Self::Image | Self::EmptyState | Self::RelationTable
         )
     }
 }
@@ -1282,6 +1312,26 @@ impl Field {
         self
     }
 
+    /// A [`Callout`]'s or [`Text`]'s color: `info` (the default for callouts), `success`,
+    /// `warning`, `danger`, `gray`, or `primary`.
+    #[must_use]
+    pub fn color(self, color: impl Into<String>) -> Self {
+        self.prop("color", color.into())
+    }
+
+    /// Keep the open tab in the address, as `?tab=pricing`, so reloading or sharing the link opens
+    /// it again.
+    #[must_use]
+    pub fn persist_tab_in_query_string(self) -> Self {
+        self.persist_tab_in_query_string_as("tab")
+    }
+
+    /// Keep the open tab in the address under `key`, for a page with more than one set of tabs.
+    #[must_use]
+    pub fn persist_tab_in_query_string_as(self, key: impl Into<String>) -> Self {
+        self.prop("persistTab", key.into())
+    }
+
     /// Let users collapse a section.
     #[must_use]
     pub fn collapsible(mut self) -> Self {
@@ -1521,6 +1571,13 @@ impl Field {
         }
     }
 
+    /// A component that holds no value, named `name`.
+    pub(crate) fn new_decoration(kind: FieldKind, name: impl Into<String>) -> Self {
+        let mut field = Self::new(name, kind);
+        field.dehydrated = false;
+        field
+    }
+
     /// An infolist entry, made by converting an [`Entry`](crate::infolists::Entry).
     pub(crate) fn entry(name: impl Into<String>, spec: EntrySpec) -> Self {
         let mut field = Self::new(name, FieldKind::Entry);
@@ -1535,6 +1592,7 @@ impl Field {
         let format = match self.kind {
             FieldKind::Password | FieldKind::Hidden | FieldKind::Placeholder | FieldKind::MorphToSelect => return None,
             FieldKind::Entry => return Some(self.clone()),
+            kind if kind.is_decoration() => return Some(self.clone()),
             kind if kind.is_layout() => {
                 let mut layout = self.clone();
                 layout.children = self.children.iter().filter_map(Field::to_entry).collect();
@@ -2258,6 +2316,83 @@ impl Placeholder {
     }
 }
 
+/// A component that shows something and holds no value, named after `text` so it has a stable key.
+fn decoration(kind: FieldKind, text: &str) -> Field {
+    let key: String = crate::slug(text).chars().take(40).collect();
+    let mut field = Field::new(format!("{}-{key}", format!("{kind:?}").to_lowercase()), kind);
+    field.dehydrated = false;
+    field.column_span_full()
+}
+
+/// A colored box with a heading, and optionally a [description](Field::description), an
+/// [icon](Field::icon), and a [color](Field::color): `info` unless set.
+pub struct Callout;
+
+impl Callout {
+    pub fn make(heading: impl Into<String>) -> Field {
+        let heading = heading.into();
+        let mut field = decoration(FieldKind::Callout, &heading).color("info");
+        field.label = Some(heading);
+        field
+    }
+}
+
+/// A line of text, optionally in a [color](Field::color).
+pub struct Text;
+
+impl Text {
+    pub fn make(content: impl Into<String>) -> Field {
+        let content = content.into();
+        decoration(FieldKind::TextBlock, &content).content(content)
+    }
+}
+
+/// HTML you write, such as instructions with links. Scripts, event handlers, styles, and anything
+/// else unsafe are removed with [ammonia](https://docs.rs/ammonia) before it reaches the page.
+pub struct Html;
+
+impl Html {
+    pub fn make(html: impl AsRef<str>) -> Field {
+        let html = ammonia::clean(html.as_ref());
+        decoration(FieldKind::Html, &html).content(html)
+    }
+}
+
+/// An image from a URL, with its alternative text.
+pub struct Image;
+
+impl Image {
+    pub fn make(url: impl Into<String>, alt: impl Into<String>) -> Field {
+        let alt = alt.into();
+        decoration(FieldKind::Image, &alt)
+            .prop("src", url.into())
+            .prop("alt", alt)
+            .prop("height", 160)
+    }
+}
+
+/// A heading for when there's nothing to show, with an optional [description](Field::description)
+/// and [icon](Field::icon).
+pub struct EmptyState;
+
+impl EmptyState {
+    pub fn make(heading: impl Into<String>) -> Field {
+        let heading = heading.into();
+        let mut field = decoration(FieldKind::EmptyState, &heading);
+        field.label = Some(heading);
+        field
+    }
+}
+
+/// Components side by side, sharing the row's width and wrapping on narrow screens.
+pub struct Flex;
+
+impl Flex {
+    pub fn make() -> Field {
+        layout(FieldKind::Flex, None).column_span_full()
+    }
+}
+
 fn layout(kind: FieldKind, label: Option<String>) -> Field {
     let name = label
         .as_deref()
@@ -2716,6 +2851,39 @@ fn regex_escape(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn html_components_are_cleaned_of_anything_unsafe() {
+        let html = Html::make(
+            r#"<p onclick="steal()">Hi <a href="javascript:steal()">there</a> <a href="https://example.com">link</a></p><script>steal()</script><img src=x onerror="steal()"><style>p{}</style>"#,
+        );
+        let content = html.content.clone().unwrap();
+        assert!(
+            !content.contains("steal") && !content.contains("<script") && !content.contains("<style"),
+            "{content}"
+        );
+        assert!(content.contains(r#"<a href="https://example.com""#), "{content}");
+        assert!(!html.dehydrated);
+        assert!(html.kind.is_decoration());
+    }
+
+    #[test]
+    fn components_that_only_show_something_keep_their_settings() {
+        let callout = Callout::make("Heads up").description("Read this.").color("danger");
+        let json = callout.to_json(false, &std::collections::HashMap::new()).unwrap();
+        assert_eq!(json["kind"], "callout");
+        assert_eq!(json["label"], "Heads up");
+        assert_eq!(json["props"]["color"], "danger");
+        assert!(!callout.dehydrated);
+        // They show on view pages as they are.
+        assert_eq!(callout.to_entry().unwrap().kind, FieldKind::Callout);
+        assert_eq!(Text::make("Hello").content.as_deref(), Some("Hello"));
+        assert_eq!(
+            Tabs::make("Details").persist_tab_in_query_string().props["persistTab"],
+            "tab"
+        );
+        assert!(FieldKind::Flex.is_layout());
+    }
+
     #[test]
     fn masks_become_anchored_patterns() {
         assert_eq!(super::mask_pattern("99/aa"), "^[0-9][0-9]/[A-Za-z][A-Za-z]$");

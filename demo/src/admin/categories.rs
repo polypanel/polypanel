@@ -49,6 +49,21 @@ impl Resource for CategoryResource {
         fill_slug(data);
     }
 
+    /// The category's details, and its products in a tab of their own.
+    fn infolist(&self, infolist: Infolist) -> Infolist {
+        infolist.schema([Tabs::make("Category").persist_tab_in_query_string().tabs([
+            Tab::make("Details").columns(2).schema([
+                TextEntry::make("name"),
+                TextEntry::make("slug"),
+                TextEntry::make("description")
+                    .placeholder("No description")
+                    .column_span_full(),
+                IconEntry::make("is_visible").label("Visible to customers"),
+            ]),
+            Tab::make("Products").schema([RelationTable::make("products")]),
+        ])])
+    }
+
     fn form(&self, form: Form) -> Form {
         form.schema([
             TextInput::make("name")

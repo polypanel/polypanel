@@ -116,6 +116,9 @@ impl Resource for ProductResource {
                 ]),
             Grid::make(1).column_span(1).schema([
                 Section::make("Pricing").schema([
+                    Callout::make("Prices include tax")
+                        .description("Customers pay the price you set here, with nothing added at checkout.")
+                        .icon("information-circle"),
                     TextInput::make("price")
                         .numeric()
                         .required()
@@ -154,99 +157,104 @@ impl Resource for ProductResource {
                         .helper_text("Show on the storefront's home page."),
                 ]),
             ]),
-            Tabs::make("Details").column_span_full().tabs([
-                Tab::make("Sales").columns(2).schema([
-                    CheckboxList::make("channels")
-                        .label("Sales channels")
-                        .options(CHANNELS)
-                        .min_items(1),
-                    Radio::make("shipping")
-                        .options([
-                            ("standard", "Standard"),
-                            ("express", "Express"),
-                            ("pickup", "Pickup only"),
-                        ])
-                        .default("standard"),
-                    Checkbox::make("requires_age_check")
-                        .label("Requires an age check")
-                        .helper_text("Customers confirm their age at checkout."),
+            // Reloading, or sharing the link, opens the same tab: `?tab=attributes`.
+            Tabs::make("Details")
+                .column_span_full()
+                .persist_tab_in_query_string()
+                .tabs([
+                    Tab::make("Sales").columns(2).schema([
+                        CheckboxList::make("channels")
+                            .label("Sales channels")
+                            .options(CHANNELS)
+                            .min_items(1),
+                        Radio::make("shipping")
+                            .options([
+                                ("standard", "Standard"),
+                                ("express", "Express"),
+                                ("pickup", "Pickup only"),
+                            ])
+                            .default("standard"),
+                        Checkbox::make("requires_age_check")
+                            .label("Requires an age check")
+                            .helper_text("Customers confirm their age at checkout."),
+                    ]),
+                    Tab::make("Variants").schema([Repeater::make("variants")
+                        .columns(3)
+                        .add_action_label("Add variant")
+                        // Each item is titled by its name and SKU, and can be copied.
+                        .item_label(":name (:sku)")
+                        .cloneable()
+                        .max_items(20)
+                        .schema([
+                            TextInput::make("name")
+                                .required()
+                                .max_length(64)
+                                .live_on_blur()
+                                .after_state_updated(|state| {
+                                    // A variant without a SKU gets the product's, with its name:
+                                    // "KB-001" and "Red" make "KB-001-RED". `../` reaches the product.
+                                    let blank = state.text("sku").is_none_or(|sku| sku.trim().is_empty());
+                                    if let (true, Some(name), Some(product)) =
+                                        (blank, state.text("name"), state.text("../sku"))
+                                    {
+                                        let sku = format!("{product}-{}", crate::admin::sku_part(name));
+                                        state.set("sku", sku);
+                                    }
+                                }),
+                            TextInput::make("sku").label("SKU").required().max_length(64),
+                            TextInput::make("price").numeric().min_value(0.0).prefix("$"),
+                            Toggle::make("on_sale").label("On sale"),
+                            TextInput::make("sale_price")
+                                .numeric()
+                                .required()
+                                .min_value(0.0)
+                                .prefix("$")
+                                .visible_when("on_sale", true),
+                            FileUpload::make("photo")
+                                .image()
+                                .directory("variants")
+                                .max_size(2048)
+                                .column_span_full(),
+                        ])]),
+                    Tab::make("Price tiers").schema([Repeater::make("price_tiers")
+                        .label("Quantity discounts")
+                        .table()
+                        .add_action_label("Add tier")
+                        .max_items(5)
+                        .schema([
+                            TextInput::make("min_quantity")
+                                .label("From quantity")
+                                .numeric()
+                                .required()
+                                .min_value(2.0),
+                            TextInput::make("price")
+                                .label("Unit price")
+                                .numeric()
+                                .required()
+                                .min_value(0.0)
+                                .prefix("$"),
+                        ])]),
+                    Tab::make("Attributes").schema([
+                        KeyValue::make("attributes").helper_text("Shown in the product's specification table.")
+                    ]),
+                    Tab::make("Attachments").schema([FileUpload::make("attachments")
+                        .multiple()
+                        .directory("product-files")
+                        .accepted_file_types(["application/pdf", ".pdf"])
+                        .max_size(5120)
+                        .max_items(5)
+                        .helper_text("Manuals and spec sheets, as PDF files.")]),
+                    Tab::make("SEO").has_one("product_seo").columns(2).schema([
+                        TextInput::make("url_handle")
+                            .label("URL handle")
+                            .max_length(120)
+                            .unique()
+                            .helper_text("The last part of the product's storefront address."),
+                        TextInput::make("meta_title").max_length(70),
+                        Textarea::make("meta_description").max_length(160).column_span_full(),
+                    ]),
+                    Tab::make("Notes").schema([MarkdownEditor::make("notes").label("Internal notes")]),
                 ]),
-                Tab::make("Variants").schema([Repeater::make("variants")
-                    .columns(3)
-                    .add_action_label("Add variant")
-                    // Each item is titled by its name and SKU, and can be copied.
-                    .item_label(":name (:sku)")
-                    .cloneable()
-                    .max_items(20)
-                    .schema([
-                        TextInput::make("name")
-                            .required()
-                            .max_length(64)
-                            .live_on_blur()
-                            .after_state_updated(|state| {
-                                // A variant without a SKU gets the product's, with its name:
-                                // "KB-001" and "Red" make "KB-001-RED". `../` reaches the product.
-                                let blank = state.text("sku").is_none_or(|sku| sku.trim().is_empty());
-                                if let (true, Some(name), Some(product)) =
-                                    (blank, state.text("name"), state.text("../sku"))
-                                {
-                                    let sku = format!("{product}-{}", crate::admin::sku_part(name));
-                                    state.set("sku", sku);
-                                }
-                            }),
-                        TextInput::make("sku").label("SKU").required().max_length(64),
-                        TextInput::make("price").numeric().min_value(0.0).prefix("$"),
-                        Toggle::make("on_sale").label("On sale"),
-                        TextInput::make("sale_price")
-                            .numeric()
-                            .required()
-                            .min_value(0.0)
-                            .prefix("$")
-                            .visible_when("on_sale", true),
-                        FileUpload::make("photo")
-                            .image()
-                            .directory("variants")
-                            .max_size(2048)
-                            .column_span_full(),
-                    ])]),
-                Tab::make("Price tiers").schema([Repeater::make("price_tiers")
-                    .label("Quantity discounts")
-                    .table()
-                    .add_action_label("Add tier")
-                    .max_items(5)
-                    .schema([
-                        TextInput::make("min_quantity")
-                            .label("From quantity")
-                            .numeric()
-                            .required()
-                            .min_value(2.0),
-                        TextInput::make("price")
-                            .label("Unit price")
-                            .numeric()
-                            .required()
-                            .min_value(0.0)
-                            .prefix("$"),
-                    ])]),
-                Tab::make("Attributes")
-                    .schema([KeyValue::make("attributes").helper_text("Shown in the product's specification table.")]),
-                Tab::make("Attachments").schema([FileUpload::make("attachments")
-                    .multiple()
-                    .directory("product-files")
-                    .accepted_file_types(["application/pdf", ".pdf"])
-                    .max_size(5120)
-                    .max_items(5)
-                    .helper_text("Manuals and spec sheets, as PDF files.")]),
-                Tab::make("SEO").has_one("product_seo").columns(2).schema([
-                    TextInput::make("url_handle")
-                        .label("URL handle")
-                        .max_length(120)
-                        .unique()
-                        .helper_text("The last part of the product's storefront address."),
-                    TextInput::make("meta_title").max_length(70),
-                    Textarea::make("meta_description").max_length(160).column_span_full(),
-                ]),
-                Tab::make("Notes").schema([MarkdownEditor::make("notes").label("Internal notes")]),
-            ]),
         ])
     }
 
@@ -275,35 +283,61 @@ impl Resource for ProductResource {
                 IconEntry::make("is_featured").label("Featured"),
                 TextEntry::make("published_at").label("Published").date(),
             ]),
-            Tabs::make("Details").column_span_full().tabs([
-                Tab::make("Sales").columns(3).schema([
-                    TextEntry::make("channels")
-                        .label("Sales channels")
-                        .list()
-                        .options(CHANNELS),
-                    TextEntry::make("shipping").options([
-                        ("standard", "Standard"),
-                        ("express", "Express"),
-                        ("pickup", "Pickup only"),
+            Tabs::make("Details")
+                .column_span_full()
+                .persist_tab_in_query_string()
+                .tabs([
+                    Tab::make("Sales").columns(3).schema([
+                        TextEntry::make("channels")
+                            .label("Sales channels")
+                            .list()
+                            .options(CHANNELS),
+                        TextEntry::make("shipping").options([
+                            ("standard", "Standard"),
+                            ("express", "Express"),
+                            ("pickup", "Pickup only"),
+                        ]),
+                        IconEntry::make("requires_age_check").label("Age check"),
                     ]),
-                    IconEntry::make("requires_age_check").label("Age check"),
+                    Tab::make("Variants").schema([RepeatableEntry::make("variants").schema([
+                        TextEntry::make("name"),
+                        TextEntry::make("sku").label("SKU"),
+                        TextEntry::make("price").money("USD"),
+                    ])]),
+                    Tab::make("Attributes").schema([KeyValueEntry::make("attributes")]),
+                    // The same attributes, as the JSON the column stores.
+                    Tab::make("JSON").schema([CodeEntry::make("attributes")
+                        .label("Attributes")
+                        .language("json")
+                        .placeholder("No attributes")]),
+                    Tab::make("Attachments").schema([FileEntry::make("attachments")]),
+                    Tab::make("SEO").columns(2).schema([
+                        TextEntry::make("url_handle").label("URL handle").placeholder("Not set"),
+                        TextEntry::make("meta_title").placeholder("Not set"),
+                        TextEntry::make("meta_description")
+                            .placeholder("Not set")
+                            .column_span_full(),
+                    ]),
+                    Tab::make("Notes").schema([
+                        Callout::make("Staff only")
+                            .description("Customers never see these notes.")
+                            .color("warning")
+                            .icon("eye-slash"),
+                        TextEntry::make("notes").label("Internal notes").markdown().into(),
+                    ]),
+                    Tab::make("Reviews").schema([EmptyState::make("No reviews yet")
+                        .description("Reviews customers leave in the storefront show here.")
+                        .icon("chat-bubble-left-right")]),
+                    Tab::make("About").schema([Flex::make().schema([
+                        Image::make("/images/logo.svg", "Tram Store").prop("height", 64),
+                        Html::make(
+                            "<p>Sold by <strong>Tram Store</strong>. Questions? \
+                         <a href=\"https://example.com/support\">Contact support</a>.</p>\
+                         <script>alert('never runs')</script>",
+                        ),
+                        Text::make("Prices and stock refresh every half minute on the list.").color("gray"),
+                    ])]),
                 ]),
-                Tab::make("Variants").schema([RepeatableEntry::make("variants").schema([
-                    TextEntry::make("name"),
-                    TextEntry::make("sku").label("SKU"),
-                    TextEntry::make("price").money("USD"),
-                ])]),
-                Tab::make("Attributes").schema([KeyValueEntry::make("attributes")]),
-                Tab::make("Attachments").schema([FileEntry::make("attachments")]),
-                Tab::make("SEO").columns(2).schema([
-                    TextEntry::make("url_handle").label("URL handle").placeholder("Not set"),
-                    TextEntry::make("meta_title").placeholder("Not set"),
-                    TextEntry::make("meta_description")
-                        .placeholder("Not set")
-                        .column_span_full(),
-                ]),
-                Tab::make("Notes").schema([TextEntry::make("notes").label("Internal notes").markdown()]),
-            ]),
         ])
     }
 

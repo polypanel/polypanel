@@ -157,6 +157,7 @@ const ARABIC: &[(&str, &str)] = &[
     ("Create :label", "إنشاء :label"),
     ("Save changes", "حفظ التغييرات"),
     ("Saving…", "جارٍ الحفظ…"),
+    (":language code", "رمز :language"),
     ("Copied", "تم النسخ"),
     ("Copy", "نسخ"),
     // Tables

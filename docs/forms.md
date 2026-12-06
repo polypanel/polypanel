@@ -485,9 +485,38 @@ form.columns(3).schema([
 | `Grid::make(columns)` | Columns without a card |
 | `Fieldset::make(label)` | A bordered group with a label |
 | `Tabs::make(label).tabs([..])` | Tabs, each a `Tab::make(label).schema([..])` |
+| `Flex::make().schema([..])` | Components side by side, sharing the row and wrapping on narrow screens |
 | `Wizard::make().steps([..])` | A form in [steps](#wizards), each a `Step::make(label).schema([..])` |
 
 Sections, tabs, and steps take `.columns(n)` for the fields inside them.
+
+`Tabs::make(..).persist_tab_in_query_string()` keeps the open tab in the address, as
+`?tab=attributes`, so reloading or sharing the link opens it again. Name the parameter with
+`persist_tab_in_query_string_as("details")` when a page has more than one set of tabs.
+
+### Showing, not saving
+
+These components show something in a form or an infolist and hold no value: whatever a request
+sends under their names is never validated or saved.
+
+| Component | |
+| --- | --- |
+| `Callout::make(heading)` | A colored box with `.description(..)`, `.icon(..)`, and `.color(..)`: `info` (the default), `success`, `warning`, `danger`, `gray`, or `primary` |
+| `Text::make(content)` | A line of text, with an optional `.color(..)` |
+| `Html::make(html)` | HTML you write, cleaned with [ammonia](https://docs.rs/ammonia): scripts, event handlers, styles, and `javascript:` links are removed |
+| `Image::make(url, alt)` | An image, 160 pixels high unless `.prop("height", px)` says otherwise |
+| `EmptyState::make(heading)` | A heading with `.description(..)` and `.icon(..)`, for when there's nothing to show |
+
+```rust
+Section::make("Pricing").schema([
+    Callout::make("Prices include tax")
+        .description("Customers pay the price you set here, with nothing added at checkout."),
+    TextInput::make("price").numeric().required(),
+])
+```
+
+Headings, descriptions, text, and alternative text go through the panel's
+[translations](panels.md#languages); HTML is shown as written.
 
 ## Wizards
 

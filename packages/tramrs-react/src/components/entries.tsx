@@ -17,6 +17,19 @@ function optionLabel(field: Field, value: unknown): string {
     return field.options?.find((option) => option.value === String(value))?.label ?? String(value);
 }
 
+/** A code entry's text: JSON, stored or decoded, indented; anything else as it is. */
+function codeText(value: unknown, language?: string): string {
+    if (typeof value !== 'string') return JSON.stringify(value, null, 2);
+    if (language === 'json') {
+        try {
+            return JSON.stringify(JSON.parse(value), null, 2);
+        } catch {
+            return value;
+        }
+    }
+    return value;
+}
+
 /** One infolist entry: its label, then its formatted value. */
 export function Entry({ field, record }: { field: Field; record: RecordData }) {
     const t = useT();
@@ -43,7 +56,7 @@ function EntryValue({ field, value, record }: { field: Field; value: unknown; re
     }
 
     if (format.type !== 'boolean' && isEmpty(value)) {
-        return <span className="text-gray-400">{spec.placeholder ?? '—'}</span>;
+        return <span className="text-gray-400">{spec.placeholder ? t(spec.placeholder) : '—'}</span>;
     }
 
     switch (format.type) {
@@ -55,6 +68,19 @@ function EntryValue({ field, value, record }: { field: Field; value: unknown; re
                     <span className="font-mono">{color}</span>
                     {spec.copyable && <CopyButton text={color} />}
                 </span>
+            );
+        }
+        case 'code': {
+            const code = codeText(value, format.language);
+            return (
+                <div className="relative">
+                    <pre className="max-h-96 overflow-auto rounded-lg bg-gray-950 p-4 font-mono text-xs leading-relaxed text-gray-100" dir="ltr" aria-label={format.language ? t(':language code', { language: format.language.toUpperCase() }) : undefined}>
+                        <code>{code}</code>
+                    </pre>
+                    <div className="absolute end-2 top-2 rounded-md bg-gray-800 px-1 text-gray-100">
+                        <CopyButton text={code} />
+                    </div>
+                </div>
             );
         }
         case 'markdown':

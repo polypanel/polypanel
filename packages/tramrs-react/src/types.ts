@@ -265,7 +265,10 @@ export type Breakpoint = 'sm' | 'md' | 'lg' | 'xl';
 
 export type TableLayout = { type: 'table' } | { type: 'split'; from: Breakpoint } | { type: 'stack' };
 
-export type LayoutKind = 'section' | 'grid' | 'fieldset' | 'tabs' | 'tab' | 'wizard' | 'step';
+export type LayoutKind = 'section' | 'grid' | 'flex' | 'fieldset' | 'tabs' | 'tab' | 'wizard' | 'step';
+
+/** Components that only show something, in forms and infolists, and hold no value. */
+export type DecorationKind = 'callout' | 'text_block' | 'html' | 'image' | 'empty_state' | 'relation_table';
 
 export type FieldKind =
     | 'text'
@@ -298,6 +301,7 @@ export type FieldKind =
     | 'code_editor'
     | 'one_time_code'
     | 'morph_to_select'
+    | DecorationKind
     | LayoutKind;
 
 export type EntryFormat =
@@ -312,7 +316,9 @@ export type EntryFormat =
     | { type: 'key_value' }
     | { type: 'repeatable' }
     /** Links to the files, from the record's `_files`. */
-    | { type: 'files' };
+    | { type: 'files' }
+    /** Code, or JSON shown indented, in a monospace block. */
+    | { type: 'code'; language?: string };
 
 export type EntrySpec = { format: EntryFormat; placeholder?: string; copyable: boolean; limit?: number; props?: Record<string, unknown> };
 

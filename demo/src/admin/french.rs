@@ -86,4 +86,32 @@ pub const TRANSLATIONS: &[(&str, &str)] = &[
     ("Publish date", "Date de publication"),
     ("SKU", "Référence"),
     ("Name", "Nom"),
+    // Layout and infolist components
+    ("Prices include tax", "Prix TTC"),
+    (
+        "Customers pay the price you set here, with nothing added at checkout.",
+        "Les clients paient le prix indiqué ici, sans rien de plus au paiement.",
+    ),
+    ("Staff only", "Réservé au personnel"),
+    (
+        "Customers never see these notes.",
+        "Les clients ne voient jamais ces notes.",
+    ),
+    ("Reviews", "Avis"),
+    ("No reviews yet", "Aucun avis pour l'instant"),
+    (
+        "Reviews customers leave in the storefront show here.",
+        "Les avis laissés par les clients sur la boutique s'affichent ici.",
+    ),
+    ("About", "À propos"),
+    (
+        "Prices and stock refresh every half minute on the list.",
+        "Les prix et le stock se mettent à jour toutes les trente secondes dans la liste.",
+    ),
+    ("No description", "Aucune description"),
+    ("No attributes", "Aucun attribut"),
+    ("Details", "Détails"),
+    ("Attributes", "Attributs"),
+    ("Attachments", "Pièces jointes"),
+    ("Visible to customers", "Visible par les clients"),
 ];

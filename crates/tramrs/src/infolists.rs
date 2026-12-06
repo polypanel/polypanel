@@ -53,6 +53,11 @@ pub enum EntryFormat {
         #[serde(skip)]
         disk: String,
     },
+    /// Code in a monospace block, such as JSON, which is shown indented.
+    Code {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        language: Option<String>,
+    },
     /// Drawn by a React component registered under `component` with `registerEntry`.
     Custom {
         component: String,
@@ -327,6 +332,16 @@ impl Entry {
         self
     }
 
+    /// A [`CodeEntry`]'s language, such as `json` or `html`, named for screen readers and used to
+    /// indent JSON.
+    #[must_use]
+    pub fn language(mut self, language: impl Into<String>) -> Self {
+        if let EntryFormat::Code { language: current } = &mut self.spec.format {
+            *current = Some(language.into());
+        }
+        self
+    }
+
     /// The entries shown for each item of a [`RepeatableEntry`].
     #[must_use]
     pub fn schema(mut self, entries: impl IntoIterator<Item = Entry>) -> Self {
@@ -433,6 +448,27 @@ pub struct ColorEntry;
 impl ColorEntry {
     pub fn make(name: impl Into<String>) -> Entry {
         Entry::new(name, EntryFormat::Color)
+    }
+}
+
+/// Shows code, or a JSON value indented, in a monospace block with a copy button:
+/// `CodeEntry::make("settings").language("json")`.
+pub struct CodeEntry;
+
+impl CodeEntry {
+    pub fn make(name: impl Into<String>) -> Entry {
+        Entry::new(name, EntryFormat::Code { language: None })
+    }
+}
+
+/// A relation manager's table inside the infolist, such as in a tab, in place of under the page:
+/// `RelationTable::make("addresses")`, named by the manager's relationship.
+pub struct RelationTable;
+
+impl RelationTable {
+    pub fn make(relationship: impl Into<String>) -> Field {
+        let relationship = relationship.into();
+        Field::new_decoration(FieldKind::RelationTable, relationship).column_span_full()
     }
 }
 

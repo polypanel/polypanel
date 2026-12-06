@@ -8,10 +8,10 @@ import { Icon } from '../components/Icon';
 import { Emphasis, useLanguage, useT } from '../components/i18n';
 import { Layout } from '../components/Layout';
 import { ConfirmModal } from '../components/Modal';
-import { RelationManagers } from '../components/RelationManagers';
+import { RelationManager, RelationManagers } from '../components/RelationManagers';
 import { shows } from '../components/conditions';
 import { Components } from '../components/Schema';
-import type { ActionSchema, FormSchema, PanelProps, RecordData, RelationGroupSchema, RelationManagerSchema, ResourceProps, SubNavigationItem } from '../types';
+import type { ActionSchema, Field, FormSchema, PanelProps, RecordData, RelationGroupSchema, RelationManagerSchema, ResourceProps, SubNavigationItem } from '../types';
 
 type Props = {
     panel: PanelProps;
@@ -35,6 +35,17 @@ export default function ViewRecord({ panel, resource, infolist, record, recordTi
     const label = t(resource.label);
     const lower = (text: string) => (locale === 'en' ? text.toLowerCase() : text);
     const name = recordTitle ?? `${label} #${String(record[resource.primaryKey])}`;
+    // Relation managers the infolist shows in place, rather than under the page.
+    const embedded = new Set<string>();
+    const collect = (fields: Field[]) => fields.forEach((field) => (field.kind === 'relation_table' ? embedded.add(field.name) : collect(field.schema ?? [])));
+    collect(infolist.fields);
+    const below = relationManagers?.filter((manager) => !embedded.has(manager.name));
+
+    function entry(field: Field) {
+        if (field.kind !== 'relation_table') return <Entry field={field} record={record} />;
+        const manager = relationManagers?.find((candidate) => candidate.name === field.name);
+        return manager ? <RelationManager manager={manager} readOnly /> : null;
+    }
 
     return (
         <Layout
@@ -82,8 +93,8 @@ export default function ViewRecord({ panel, resource, infolist, record, recordTi
                     {t('This :label is in the trash.', { label: lower(label) })}
                 </div>
             )}
-            <Components fields={infolist.fields} columns={infolist.columns} card errors={{}} visible={(field) => shows(field, record)} render={(field) => <Entry field={field} record={record} />} />
-            <RelationManagers managers={relationManagers} groups={relationGroups} readOnly />
+            <Components fields={infolist.fields} columns={infolist.columns} card errors={{}} visible={(field) => shows(field, record)} render={entry} />
+            <RelationManagers managers={below} groups={relationGroups} readOnly />
 
             {confirming && (
                 <ConfirmModal

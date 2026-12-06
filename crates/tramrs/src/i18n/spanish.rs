@@ -57,6 +57,7 @@ pub(super) const SPANISH: &[(&str, &str)] = &[
     ("Create :label", "Crear :label"),
     ("Save changes", "Guardar cambios"),
     ("Saving…", "Guardando…"),
+    (":language code", "Código :language"),
     ("Copied", "Copiado"),
     ("Copy", "Copiar"),
     // Tables

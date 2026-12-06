@@ -212,14 +212,14 @@
 - **Description**: Several Filament schema components are missing from forms and infolists, view pages can't embed a table, and the open tab isn't kept in the URL.
 - **Proposed Solution**: Add the components to forms and infolists, an embedded relation table on view pages, and `persist_tab_in_query_string()` on tabs.
 - **Acceptance Criteria**:
-  - [ ] Each component renders in forms and infolists
-  - [ ] Html content is sanitized with ammonia
-  - [ ] Reloading keeps the open tab
-  - [ ] HTTP tests in `demo/tests/` cover the new behavior
-  - [ ] Browser check passes in English and in right-to-left Arabic, with no console errors
-  - [ ] The demo uses the feature
-  - [ ] Docs updated, plus Arabic strings in `crates/tramrs/src/i18n.rs` (French and Spanish too)
-  - [ ] CI passes: fmt, clippy, tests, types:check, build
+  - [x] Each component renders in forms and infolists
+  - [x] Html content is sanitized with ammonia
+  - [x] Reloading keeps the open tab
+  - [x] HTTP tests in `demo/tests/` cover the new behavior
+  - [x] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [x] The demo uses the feature
+  - [x] Docs updated, plus Arabic strings in `crates/tramrs/src/i18n.rs` (French and Spanish too)
+  - [x] CI passes: fmt, clippy, tests, types:check, build
 
 ---
 

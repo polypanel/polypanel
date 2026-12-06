@@ -204,9 +204,11 @@ you pass `--force`. Without the service provider, add the commands with
   records to the parent and checking that the user may view it.
 - **View pages and infolists**: a read-only page for each record, with `TextEntry` (text, badge,
   date, money, number, list, markdown, rich text, copyable), `IconEntry`, `ColorEntry`, `KeyValueEntry`, and
-  `RepeatableEntry`, laid out with the same sections, grids and tabs as forms. Entries read related
-  records with dotted names (`category.name`). A resource without an infolist gets one mirrored from
-  its form, with option labels in place of stored values.
+  `RepeatableEntry`, and `CodeEntry`, laid out with the same sections, grids, flex rows, and tabs as forms
+  (tabs can keep the open one in the URL). Callouts, text, cleaned HTML, images, and empty states show
+  in forms and infolists alike, and `RelationTable::make("products")` puts a relation manager's table
+  inside the infolist. Entries read related records with dotted names (`category.name`). A resource
+  without an infolist gets one mirrored from its form, with option labels in place of stored values.
 - **Tables**: searchable and sortable columns (against an allowlist), text, badge, boolean, date,
   money and number formats, descriptions under a value, toggleable columns, editable columns
   (`ToggleColumn`, `CheckboxColumn`, `SelectColumn`, `TextInputColumn`, with rules and the edit policy), select

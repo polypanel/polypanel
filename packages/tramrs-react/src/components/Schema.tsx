@@ -2,6 +2,7 @@ import { type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 
 import type { Field, LayoutKind } from '../types';
 import { Button } from './Button';
+import { Decoration, decorations } from './decorations';
 import { hasError } from './fields';
 import { useT } from './i18n';
 import { Icon } from './Icon';
@@ -10,7 +11,7 @@ import { WizardContext } from './wizard';
 const spans: Record<number, string> = { 1: 'sm:col-span-1', 2: 'sm:col-span-2', 3: 'sm:col-span-3', 4: 'sm:col-span-4' };
 const grids: Record<number, string> = { 1: 'sm:grid-cols-1', 2: 'sm:grid-cols-2', 3: 'sm:grid-cols-3', 4: 'sm:grid-cols-4' };
 
-const layouts: LayoutKind[] = ['section', 'grid', 'fieldset', 'tabs', 'tab', 'wizard', 'step'];
+const layouts: LayoutKind[] = ['section', 'grid', 'flex', 'fieldset', 'tabs', 'tab', 'wizard', 'step'];
 
 /** Whether a component lays out others instead of holding a value. */
 export function isLayout(field: Field): boolean {
@@ -55,11 +56,18 @@ export function Components({ fields: all, columns, card = false, errors, render,
         <div className={`grid grid-cols-1 gap-6 ${grids[columns] ?? grids[2]}`}>
             {items.map((field) => (
                 <div key={field.name} className={spanClass(field, columns)}>
-                    {isLayout(field) ? <Layout field={field} errors={errors} render={render} visible={visible} /> : render(field)}
+                    {leaf(field)}
                 </div>
             ))}
         </div>
     );
+
+    /** A layout, a component that only shows something, or a field or entry from `render`. */
+    function leaf(field: Field) {
+        if (isLayout(field)) return <Layout field={field} errors={errors} render={render} visible={visible} />;
+        if (decorations.includes(field.kind)) return <Decoration field={field} />;
+        return render(field);
+    }
 
     if (!card) return grid(fields);
 
@@ -90,12 +98,30 @@ type LayoutProps = {
 function Layout({ field, errors, render, visible }: LayoutProps) {
     const t = useT();
     const [collapsed, setCollapsed] = useState(field.collapsed);
-    const [chosen, setActive] = useState(0);
     const children = (field.schema ?? []).filter(visible);
+    // Tabs that keep the open tab in the address start with the one it names.
+    const tabKey = typeof field.props?.persistTab === 'string' ? field.props.persistTab : null;
+    const [chosen, setChosen] = useState(() => {
+        if (!tabKey || typeof window === 'undefined') return 0;
+        const named = new URLSearchParams(window.location.search).get(tabKey);
+        const index = children.findIndex((tab) => tab.name === named);
+        return index === -1 ? 0 : index;
+    });
+    function setActive(index: number) {
+        setChosen(index);
+        if (!tabKey) return;
+        const url = new URL(window.location.href);
+        if (index === 0) url.searchParams.delete(tabKey);
+        else url.searchParams.set(tabKey, children[index]?.name ?? '');
+        // Keep Inertia's page state, so going back and forth still works.
+        window.history.replaceState(window.history.state, '', url);
+    }
     // When the chosen tab is hidden, show the first one.
     const active = chosen < children.length ? chosen : 0;
     const columns = field.columns ?? 1;
     const inner = <Components fields={children} columns={columns} errors={errors} render={render} visible={visible} />;
+    const leaf = (child: Field) =>
+        isLayout(child) ? <Layout field={child} errors={errors} render={render} visible={visible} /> : decorations.includes(child.kind) ? <Decoration field={child} /> : render(child);
 
     switch (field.kind) {
         case 'section':
@@ -149,6 +175,16 @@ function Layout({ field, errors, render, visible }: LayoutProps) {
                     {children.map((tab, index) => (
                         <div key={tab.name} role="tabpanel" hidden={index !== active} className="p-6">
                             <Components fields={tab.schema ?? []} columns={tab.columns ?? 1} errors={errors} render={render} visible={visible} />
+                        </div>
+                    ))}
+                </div>
+            );
+        case 'flex':
+            return (
+                <div className="flex flex-wrap gap-6">
+                    {children.map((child) => (
+                        <div key={child.name} className="min-w-48 flex-1">
+                            {leaf(child)}
                         </div>
                     ))}
                 </div>

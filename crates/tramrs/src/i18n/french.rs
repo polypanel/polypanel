@@ -57,6 +57,7 @@ pub(super) const FRENCH: &[(&str, &str)] = &[
     ("Create :label", "Créer :label"),
     ("Save changes", "Enregistrer"),
     ("Saving…", "Enregistrement…"),
+    (":language code", "Code :language"),
     ("Copied", "Copié"),
     ("Copy", "Copier"),
     // Tables
