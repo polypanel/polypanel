@@ -1,3 +1,5 @@
+use laravel::db::col;
+use laravel::validation::InvalidInput;
 use serde_json::{Map, Value};
 use tram::prelude::*;
 
@@ -29,6 +31,17 @@ impl Resource for CouponResource {
 
     fn navigation_sort(&self) -> i32 {
         3
+    }
+
+    /// Only one active coupon may take half off or more. The rule is checked once the coupon is
+    /// saved, so it counts the coupon itself; the panel's database transactions undo the save
+    /// when it fails.
+    fn after_create<'a>(&'a self, _record: &'a Map<String, Value>, _viewer: &'a Viewer) -> HookFuture<'a> {
+        Box::pin(one_big_discount())
+    }
+
+    fn after_save<'a>(&'a self, _record: &'a Map<String, Value>, _viewer: &'a Viewer) -> HookFuture<'a> {
+        Box::pin(one_big_discount())
     }
 
     /// Coupons have no page of their own: rows open the edit modal.
@@ -89,4 +102,19 @@ impl Resource for CouponResource {
                 })])
             .empty_state_description("Create a code to give customers a discount at checkout.")
     }
+}
+
+/// Fails when more than one active coupon takes 50% or more.
+async fn one_big_discount() -> laravel::Result<()> {
+    let big = tram::resource::query(&CouponResource)
+        .filter(col("is_active").eq(true))
+        .filter(col("discount").ge(50))
+        .count()
+        .await?;
+    if big > 1 {
+        return Err(InvalidInput::new()
+            .with("discount", "Only one active coupon can take 50% or more.")
+            .into());
+    }
+    Ok(())
 }

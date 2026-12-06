@@ -114,6 +114,21 @@ const ARABIC: &[(&str, &str)] = &[
     ("Collapse sidebar", "طي القائمة الجانبية"),
     ("Expand sidebar", "توسيع القائمة الجانبية"),
     ("Navigation", "التنقل"),
+    ("Show password", "إظهار كلمة المرور"),
+    ("Hide password", "إخفاء كلمة المرور"),
+    (
+        "You have unsaved changes. Leave this page and lose them?",
+        "لديك تغييرات غير محفوظة. هل تغادر الصفحة وتفقدها؟",
+    ),
+    (
+        "Profile saved. Open the link we sent to :email to start using it.",
+        "حُفظ الملف الشخصي. افتح الرابط الذي أرسلناه إلى :email لبدء استخدامه.",
+    ),
+    ("Your email address is changed.", "تغيّر بريدك الإلكتروني."),
+    (
+        "That email address is already taken.",
+        "هذا البريد الإلكتروني مستخدم بالفعل.",
+    ),
     ("Profile", "الملف الشخصي"),
     ("Sign out", "تسجيل الخروج"),
     ("Account", "الحساب"),

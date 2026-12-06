@@ -79,6 +79,24 @@ Reset tokens live in the cache's default store, which every server must share. T
 verification itself, so the user type doesn't need to derive `MustVerifyEmail`. If it does, mark
 your own pages as Laravel asks; Tram's pages work beside them.
 
+### Changing an email address
+
+On the profile page, a user can type a new email address. With `.email_change_verification()`,
+Tram keeps the old one until the user opens a link it emails to the new one, so nobody can move an
+account to an address they don't own:
+
+```rust
+Panel::make()
+    .login::<User>()
+    .email_change_verification()
+```
+
+The link is signed, works for 60 minutes, only for the signed-in user, and only while the account
+still has the address it was sent from; if someone else takes the new address meanwhile, the
+change is refused. Opening it changes the address, and, with `.email_verification()`, marks it
+verified. The email is `tram::EmailChangeEmail`, with the link in its `url`. Only one panel of an
+application can turn it on, as with `.email_verification()`.
+
 Your resources' policies still decide what each user may do once they are in. The demo lets
 anyone register, and only staff, with an `@example.com` address, add categories.
 
@@ -117,6 +135,26 @@ panel requires it.
 Because the user is logged in while the challenge waits, routes of your own outside Tram's
 panels should check `tram::mfa::awaiting_code(&request)` before trusting the login. In tests,
 `tram::mfa::current_code(&secret)` gives the code an app would show.
+
+## Saving safely
+
+```rust
+Panel::make()
+    .database_transactions()
+    .unsaved_changes_alerts()
+```
+
+- `.database_transactions()` runs each create, save, delete, restore, force delete, replicate, and
+  action in a database transaction, with its lifecycle hooks. When an `after_save` hook fails, the
+  save is undone, and the error shows on the form like a validation error. A resource can opt in
+  or out on its own with [`database_transactions`](resources.md#lifecycle-hooks). Files a save
+  stops using are only deleted once the save is kept.
+- `.unsaved_changes_alerts()` asks before the user leaves a create or edit page, or their profile,
+  with changes they haven't saved: following a link in the panel asks in a dialog, and closing or
+  reloading the tab asks with the browser's own prompt. Saving, and forms in modals, don't ask.
+
+Login and profile passwords have a button that shows what was typed; for your own password
+fields, see [`revealable`](forms.md#validation).
 
 ## Database notifications
 

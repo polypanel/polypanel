@@ -302,17 +302,36 @@ pub async fn update_profile<U: Authenticatable + Serialize + Send + Sync + 'stat
     }
 
     let text = |name: &str| input.get(name).and_then(Value::as_str).unwrap_or_default().to_owned();
+    let new_email = text("email");
+    let current_email = serde_json::to_value(&user)?
+        .get("email")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    // With email change verification, a new address waits for the link sent to it.
+    let pending = panel.has_email_change_verification() && !new_email.eq_ignore_ascii_case(&current_email);
+    let mut values = Values::new().set("name", text("name"));
+    if !pending {
+        values = values.set("email", new_email.clone());
+    }
     record::table(&table)
         .filter(col(panel.user_key()).eq(key))
-        .update(Values::new().set("name", text("name")).set("email", text("email")))
+        .update(values)
         .await?;
     if let Some(new_password) = new_password {
         auth.update_password(&Password::from(new_password.to_owned())).await?;
     }
 
-    inertia::flash(
-        "tram",
-        json!({ "type": "success", "message": panel.translate(&locale, "Profile saved.", &[]) }),
-    )?;
+    let message = if pending {
+        crate::accounts::send_email_change(&user, &current_email, &new_email)?.await?;
+        panel.translate(
+            &locale,
+            "Profile saved. Open the link we sent to :email to start using it.",
+            &[("email", &new_email)],
+        )
+    } else {
+        panel.translate(&locale, "Profile saved.", &[])
+    };
+    inertia::flash("tram", json!({ "type": "success", "message": message }))?;
     Ok(Redirect::to(panel.url(&["profile"])))
 }

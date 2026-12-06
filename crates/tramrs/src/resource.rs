@@ -165,6 +165,13 @@ pub trait Resource: Send + Sync + 'static {
         0
     }
 
+    /// Whether this resource's creates, saves, deletes, and actions run in a database
+    /// transaction: `None` follows the panel's
+    /// [`database_transactions`](crate::PanelBuilder::database_transactions).
+    fn database_transactions(&self) -> Option<bool> {
+        None
+    }
+
     /// A short text next to the resource in the navigation, such as a count of records waiting
     /// for review, worked out on every page load; `None` shows no badge. Count with
     /// [`query`], which keeps to the current tenant's records:

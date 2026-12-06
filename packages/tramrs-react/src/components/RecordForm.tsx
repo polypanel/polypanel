@@ -10,6 +10,7 @@ import { ariaKeys, formatBinding, useKeys } from './keys';
 import { Components } from './Schema';
 import { FormContext, withoutFiles } from './endpoint';
 import { LiveContext, useLive } from './live';
+import { useUnsavedChangesAlert } from './unsaved';
 import { useWizard, WizardContext } from './wizard';
 
 /** Flat on purpose: a recursive value type is too deep for `useForm` to infer. */
@@ -49,6 +50,8 @@ export function RecordForm({ schema, record, action, method, submitLabel, cancel
     const form = useForm<Record<string, FormValue>>(initial as Record<string, FormValue>);
     const latest = useRef(form.data);
     latest.current = form.data;
+    // Pages only: a modal's form closes with its modal.
+    useUnsavedChangesAlert(form.isDirty && !onSaved);
 
     const errors = form.errors as Record<string, string | undefined>;
     const wizard = useWizard({
@@ -89,7 +92,7 @@ export function RecordForm({ schema, record, action, method, submitLabel, cancel
         event.preventDefault();
         form.submit(method, action, {
             preserveScroll: true,
-            ...(onSaved ? { headers: { 'X-Tram-Modal': '1' }, onSuccess: onSaved } : {}),
+            ...(onSaved ? { headers: { 'X-Tram-Modal': '1' }, onSuccess: onSaved } : { onSuccess: () => form.setDefaults() }),
         });
     }
 

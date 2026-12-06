@@ -15,7 +15,8 @@ The first release, 0.1.0. Nothing has been published to crates.io or npm yet.
 
 - Panels with their own path, branding, colors, fonts, stylesheets, and CSS variables; several
   panels in one application, each with its own users, resources, and pages.
-- Login, profile, registration, password reset by email, and email verification.
+- Login, profile, registration, password reset by email, email verification, and email changes
+  confirmed by a link sent to the new address; passwords that can be revealed.
 - Multi-factor authentication with an authenticator app and recovery codes, optional or required
   per panel.
 - Multi-tenancy: records split between teams, the team in the URL, a team switcher, and scoped
@@ -28,7 +29,9 @@ The first release, 0.1.0. Nothing has been published to crates.io or npm yet.
 
 ### Resources, forms, and tables
 
-- Resources with policies, lifecycle hooks, soft deletes, and simple resources managed in modals.
+- Resources with policies, lifecycle hooks, soft deletes, and simple resources managed in modals;
+  saves, deletes, and actions in database transactions with their hooks, and alerts before
+  unsaved changes are lost.
 - Forms with layouts, validation, reactive and live fields, wizards, a rich text editor, block
   builders, repeaters (which can clone items, title them, and show as a table), file uploads, and
   relationship selects that search, preload, create options, and save many-to-many and has one

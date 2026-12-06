@@ -75,7 +75,7 @@ export type PanelProps = {
     primaryColor: string;
     /** The panel's font, stylesheets, and CSS variables. */
     theme?: PanelTheme;
-    layout?: { sidebarCollapsible: boolean; topNavigation: boolean };
+    layout?: { sidebarCollapsible: boolean; topNavigation: boolean; unsavedChangesAlerts?: boolean };
     dashboardUrl: string;
     dashboardActive: boolean;
     navigation: NavigationItem[];
@@ -291,6 +291,8 @@ export type Field = {
     /** Shapes text as it's typed: `9` a digit, `a` a letter, `*` either, anything else itself. */
     mask?: string;
     autocomplete?: string;
+    /** A password field with a button that shows what was typed. */
+    revealable?: boolean;
     /** A repeater whose items can be copied. */
     cloneable?: boolean;
     /** A repeater item's title, with `:name` placeholders for the item's values. */

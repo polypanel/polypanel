@@ -41,6 +41,9 @@ Done:
 - panel chrome (item 20, [#4](https://github.com/tramrs/tramrs/issues/4)): brand logos with a
   dark mode logo, favicons, a sidebar that folds to icons, top navigation, user menu items, and
   navigation badges;
+- safer saving (item 21, [#5](https://github.com/tramrs/tramrs/issues/5)): database
+  transactions around saves, deletes, and actions with their hooks, unsaved changes alerts,
+  revealable passwords, and email changes confirmed from the new address;
 - action presentation (item 24, [#8](https://github.com/tramrs/tramrs/issues/8)): action groups,
   button, link, and icon styles, slide-overs, modal widths, and select actions;
 - field options (item 26, [#10](https://github.com/tramrs/tramrs/issues/10)): hints, icons,
@@ -52,7 +55,6 @@ The same items, with acceptance criteria for each, are a GitSynk plan at
 
 | # | Item | Scope | Size | Issue |
 | --- | --- | --- | --- | --- |
-| 21 | Safer saving | Unsaved changes alerts, saving in a database transaction, passwords that can be revealed, and verifying a changed email address | M | [#5](https://github.com/tramrs/tramrs/issues/5) |
 | 22 | Resource structure | Clusters, sub-navigation between a record's pages, nested resources, pages that manage related records, and relation manager groups | L | [#6](https://github.com/tramrs/tramrs/issues/6) |
 | 23 | Associate and dissociate | Associate and dissociate actions for has-many relation managers, one record or in bulk | S | [#7](https://github.com/tramrs/tramrs/issues/7) |
 | 25 | More fields | Slider, ToggleButtons, CodeEditor, OneTimeCodeInput, MorphToSelect, and TableSelect | L | [#9](https://github.com/tramrs/tramrs/issues/9) |

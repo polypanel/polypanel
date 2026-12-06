@@ -145,6 +145,12 @@ struct PanelInner {
     /// Whether the navigation sits in the top bar instead of a sidebar.
     top_navigation: bool,
     user_menu_items: Vec<UserMenuItem>,
+    /// Whether saving, deleting, and actions run in a database transaction.
+    database_transactions: bool,
+    /// Whether forms warn before the user leaves them with unsaved changes.
+    unsaved_changes_alerts: bool,
+    /// Whether a new email address on the profile waits for a link sent to it.
+    email_change_verification: bool,
 }
 
 /// The panel's logo and favicon.
@@ -237,6 +243,9 @@ impl Panel {
                 sidebar_collapsible: false,
                 top_navigation: false,
                 user_menu_items: Vec::new(),
+                database_transactions: false,
+                unsaved_changes_alerts: false,
+                email_change_verification: false,
             },
         }
     }
@@ -346,6 +355,17 @@ impl Panel {
     /// Whether users must set up an authenticator app before they use the panel.
     pub fn requires_multi_factor_authentication(&self) -> bool {
         self.inner.mfa == Some(true)
+    }
+
+    /// Whether saving, deleting, and actions run in a database transaction, unless a resource
+    /// says otherwise with [`Resource::database_transactions`].
+    pub fn has_database_transactions(&self) -> bool {
+        self.inner.database_transactions
+    }
+
+    /// Whether a new email address on the profile page waits for a link sent to it.
+    pub fn has_email_change_verification(&self) -> bool {
+        self.inner.email_change_verification
     }
 
     /// Whether users must verify their email address before they use the panel.
@@ -603,6 +623,7 @@ impl Panel {
             "layout": {
                 "sidebarCollapsible": self.inner.sidebar_collapsible,
                 "topNavigation": self.inner.top_navigation,
+                "unsavedChangesAlerts": self.inner.unsaved_changes_alerts,
             },
             "dashboardUrl": self.inner.path,
             "dashboardActive": active.is_none(),
@@ -696,6 +717,32 @@ impl PanelBuilder {
     #[must_use]
     pub fn top_navigation(mut self) -> Self {
         self.inner.top_navigation = true;
+        self
+    }
+
+    /// Run each create, save, delete, restore, and action in a database transaction, with its
+    /// lifecycle hooks: when a hook fails, nothing the request wrote is kept. A resource can opt
+    /// out, or in on its own, with [`Resource::database_transactions`].
+    #[must_use]
+    pub fn database_transactions(mut self) -> Self {
+        self.inner.database_transactions = true;
+        self
+    }
+
+    /// Ask before the user leaves a create or edit page, or the profile, with changes they
+    /// haven't saved.
+    #[must_use]
+    pub fn unsaved_changes_alerts(mut self) -> Self {
+        self.inner.unsaved_changes_alerts = true;
+        self
+    }
+
+    /// Keep a new email address from the profile page until the user opens a link sent to it,
+    /// so nobody can move an account to an address they don't own. Needs [`login`](Self::login)
+    /// and a mailer.
+    #[must_use]
+    pub fn email_change_verification(mut self) -> Self {
+        self.inner.email_change_verification = true;
         self
     }
 

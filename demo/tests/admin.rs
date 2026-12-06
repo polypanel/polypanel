@@ -763,7 +763,7 @@ async fn guests_are_sent_to_the_panel_login_and_back(app: Application) {
 }
 
 #[laravel::test]
-async fn the_profile_page_changes_the_name_email_and_password(app: Application) {
+async fn the_profile_page_changes_the_name_and_password(app: Application) {
     let user = admin().await;
 
     app.get("/admin/profile")
@@ -775,10 +775,11 @@ async fn the_profile_page_changes_the_name_email_and_password(app: Application) 
 
     app.put("/admin/profile")
         .acting_as(&user)
-        .json(json!({ "name": "Panel Admin", "email": "panel@example.com" }))
+        .json(json!({ "name": "Panel Admin", "email": user.email }))
         .await
         .assert_redirect_to("/admin/profile");
-    app.assert_database_has("users", json!({ "name": "Panel Admin", "email": "panel@example.com" }))
+    // A new email address waits for its link: see `demo/tests/safer_saving.rs`.
+    app.assert_database_has("users", json!({ "name": "Panel Admin", "email": user.email }))
         .await;
 
     app.put("/admin/profile")
@@ -786,7 +787,7 @@ async fn the_profile_page_changes_the_name_email_and_password(app: Application) 
         .from("/admin/profile")
         .json(json!({
             "name": "Panel Admin",
-            "email": "panel@example.com",
+            "email": user.email,
             "current_password": "not-it",
             "password": "new-password",
             "password_confirmation": "new-password",
@@ -800,7 +801,7 @@ async fn the_profile_page_changes_the_name_email_and_password(app: Application) 
         .acting_as(&user)
         .json(json!({
             "name": "Panel Admin",
-            "email": "panel@example.com",
+            "email": user.email,
             "current_password": "password",
             "password": "new-password",
             "password_confirmation": "new-password",
@@ -809,7 +810,7 @@ async fn the_profile_page_changes_the_name_email_and_password(app: Application) 
         .assert_redirect_to("/admin/profile");
 
     app.post("/admin/login")
-        .json(json!({ "email": "panel@example.com", "password": "new-password" }))
+        .json(json!({ "email": user.email, "password": "new-password" }))
         .await
         .assert_redirect_to("/admin");
 }

@@ -1,10 +1,11 @@
-import { type ReactNode, useContext, useRef, useState } from 'react';
+import { type ChangeEvent, type ReactNode, useContext, useRef, useState } from 'react';
 
 import { registry } from '../registry';
 import type { Field, SelectOption } from '../types';
 import { shows } from './conditions';
 import { useT } from './i18n';
 import { Icon } from './Icon';
+import { PasswordInput } from './password';
 import { Combobox } from './combobox';
 import { CreateOption } from './createOption';
 import { RichEditor } from './richEditor';
@@ -350,33 +351,32 @@ function FieldControl({ field: given, value, error, errors = {}, path, idPrefix 
         default: {
             const inputTypes: Partial<Record<string, string>> = { email: 'email', password: 'password', number: 'number', date: 'date', date_time: 'datetime-local', time: 'time' };
             const type = inputTypes[field.kind] ?? 'text';
+            const inputProps = {
+                ...common,
+                value: field.kind === 'date' ? text.slice(0, 10) : field.kind === 'time' ? text.slice(0, 5) : text,
+                min: field.min,
+                max: field.max,
+                step: field.step ?? (field.kind === 'number' ? 'any' : undefined),
+                minLength: field.minLength,
+                maxLength: field.maxLength,
+                autoComplete: field.autocomplete ?? (field.kind === 'password' ? 'new-password' : undefined),
+                inputMode: field.mask && !/[a*]/.test(field.mask) ? ('numeric' as const) : undefined,
+                onChange: (event: ChangeEvent<HTMLInputElement>) =>
+                    onChange(
+                        field.kind === 'number' && event.target.value !== ''
+                            ? Number(event.target.value)
+                            : field.mask
+                              ? applyMask(field.mask, event.target.value)
+                              : event.target.value,
+                    ),
+                className: `${inputClasses} ${invalid} ${field.prefix ? 'rounded-s-none' : ''} ${field.suffix ? 'rounded-e-none' : ''} ${field.prefixIcon ? 'ps-9' : ''} ${field.suffixIcon ? 'pe-9' : ''}`,
+            };
             control = (
                 <div className={`flex rounded-lg ${field.prefix || field.suffix ? 'shadow-sm' : ''}`}>
                     {field.prefix && <span className="inline-flex items-center rounded-s-lg bg-gray-50 px-3 text-sm text-gray-500 ring-1 ring-gray-300 ring-inset">{field.prefix}</span>}
                     <div className="relative min-w-0 flex-1">
                     {field.prefixIcon && <Icon name={field.prefixIcon} className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-gray-400" />}
-                    <input
-                        {...common}
-                        type={type}
-                        value={field.kind === 'date' ? text.slice(0, 10) : field.kind === 'time' ? text.slice(0, 5) : text}
-                        min={field.min}
-                        max={field.max}
-                        step={field.step ?? (field.kind === 'number' ? 'any' : undefined)}
-                        minLength={field.minLength}
-                        maxLength={field.maxLength}
-                        autoComplete={field.autocomplete ?? (field.kind === 'password' ? 'new-password' : undefined)}
-                        inputMode={field.mask && !/[a*]/.test(field.mask) ? 'numeric' : undefined}
-                        onChange={(event) =>
-                            onChange(
-                                field.kind === 'number' && event.target.value !== ''
-                                    ? Number(event.target.value)
-                                    : field.mask
-                                      ? applyMask(field.mask, event.target.value)
-                                      : event.target.value,
-                            )
-                        }
-                        className={`${inputClasses} ${invalid} ${field.prefix ? 'rounded-s-none' : ''} ${field.suffix ? 'rounded-e-none' : ''} ${field.prefixIcon ? 'ps-9' : ''} ${field.suffixIcon ? 'pe-9' : ''}`}
-                    />
+                    {field.kind === 'password' && field.revealable ? <PasswordInput {...inputProps} /> : <input {...inputProps} type={type} />}
                     {field.suffixIcon && <Icon name={field.suffixIcon} className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-gray-400" />}
                     </div>
                     {field.suffix && <span className="inline-flex items-center rounded-e-lg bg-gray-50 px-3 text-sm text-gray-500 ring-1 ring-gray-300 ring-inset">{field.suffix}</span>}
@@ -420,7 +420,7 @@ function Hint({ id, field, error }: { id: string; field: Field; error?: string }
     if (error) {
         return (
             <p id={`${id}-error`} className="mt-2 text-sm text-rose-600">
-                {error}
+                {t(error)}
             </p>
         );
     }

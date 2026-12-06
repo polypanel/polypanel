@@ -164,7 +164,8 @@ you pass `--force`. Without the service provider, add the commands with
 
 - **Panel**: path, brand name, logo (with a dark mode logo) and favicon, primary color, sidebar
   navigation with groups and badges, a sidebar that folds to icons or navigation in the top bar,
-  user menu items, optional authentication.
+  user menu items, optional authentication, database transactions around saves and their hooks,
+  unsaved changes alerts, and email changes confirmed from the new address.
 - **Resources**: list, create, edit, delete and bulk delete, with labels and slugs derived from the
   table name.
 - **Forms**: `TextInput` (text, email, password, numeric), `Textarea`, `Select`, `Toggle`,

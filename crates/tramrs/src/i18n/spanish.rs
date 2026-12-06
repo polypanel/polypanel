@@ -11,6 +11,21 @@ pub(super) const SPANISH: &[(&str, &str)] = &[
     ("Collapse sidebar", "Contraer la barra lateral"),
     ("Expand sidebar", "Expandir la barra lateral"),
     ("Navigation", "Navegación"),
+    ("Show password", "Mostrar contraseña"),
+    ("Hide password", "Ocultar contraseña"),
+    (
+        "You have unsaved changes. Leave this page and lose them?",
+        "Tienes cambios sin guardar. ¿Salir de la página y perderlos?",
+    ),
+    (
+        "Profile saved. Open the link we sent to :email to start using it.",
+        "Perfil guardado. Abre el enlace que enviamos a :email para empezar a usarlo.",
+    ),
+    ("Your email address is changed.", "Tu correo electrónico ha cambiado."),
+    (
+        "That email address is already taken.",
+        "Ese correo electrónico ya está en uso.",
+    ),
     ("Profile", "Perfil"),
     ("Sign out", "Cerrar sesión"),
     ("Account", "Cuenta"),

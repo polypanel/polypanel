@@ -274,6 +274,114 @@ fn send_verification<U: Authenticatable + Serialize + Send + Sync + 'static>(
     Ok(async move { mail::to(email.as_str()).queue(VerificationEmail { url }).await })
 }
 
+/// The email with the link that moves an account to a new address, sent to that address.
+#[derive(Debug, Clone)]
+pub struct EmailChangeEmail {
+    /// The link that confirms the new address.
+    pub url: String,
+    /// The new address.
+    pub email: String,
+}
+
+impl mail::Mailable for EmailChangeEmail {
+    fn build(&self) -> laravel::Result<mail::Message> {
+        let minutes = VERIFICATION_LIFETIME.as_secs() / 60;
+        let url = html_escape(&self.url);
+        let email = html_escape(&self.email);
+        Ok(mail::Message::new()
+            .subject("Confirm your new email address")
+            .html(format!(
+                "<p>Someone asked to use {email} for their account. If it was you, confirm it:</p>\
+                 <p><a href=\"{url}\">Confirm my new email address</a></p>\
+                 <p>The link works for {minutes} minutes. If it wasn't you, ignore this email: \
+                 nothing changes.</p>"
+            ))
+            .text(format!(
+                "Someone asked to use {} for their account. If it was you, confirm it:\n\n{}\n\n\
+                 The link works for {minutes} minutes. If it wasn't you, ignore this email: nothing changes.",
+                self.email, self.url
+            )))
+    }
+}
+
+fn html_escape(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+/// Queues the email with a link that moves `user` from `current` to `new`. The link is signed,
+/// expires, and only works while the account still has the address it was sent from.
+pub(crate) fn send_email_change<U: Authenticatable + Serialize + Send + Sync + 'static>(
+    user: &U,
+    current: &str,
+    new: &str,
+) -> laravel::Result<impl Future<Output = laravel::Result<()>> + use<U>> {
+    let id = match serde_json::to_value(user.auth_id())? {
+        Value::String(id) => id,
+        id => id.to_string(),
+    };
+    let url = laravel::url::temporary_signed_route(
+        change_email,
+        VERIFICATION_LIFETIME,
+        [("id", id), ("email", new.to_owned()), ("hash", email_hash(current))],
+    )?;
+    let email = new.to_owned();
+    Ok(async move {
+        mail::to(email.as_str())
+            .queue(EmailChangeEmail {
+                url,
+                email: email.clone(),
+            })
+            .await
+    })
+}
+
+/// `GET /{panel}/profile/email/{id}/{email}/{hash}`, which email change links lead to: the link
+/// must be signed, unexpired, for the signed-in user, and sent from their current address.
+pub async fn change_email(panel: CurrentPanel, request: Request) -> laravel::Result<Redirect> {
+    request
+        .validate_signature(&[])
+        .map_err(|invalid| laravel::Error::new(403, invalid))?;
+    let locale = panel.locale_for(&request);
+    let viewer = panel.viewer(&request).await?;
+    let id = match &viewer.id {
+        Some(Value::String(id)) => id.clone(),
+        Some(id) => id.to_string(),
+        None => return Err(laravel::abort(401)),
+    };
+    let hash = email_hash(viewer.email().unwrap_or_default());
+    if request.route("id") != Some(id.as_str()) || request.route("hash") != Some(hash.as_str()) {
+        return Err(laravel::abort(403));
+    }
+    let email = request.route("email").or_abort(404)?.to_owned();
+    let key = viewer.id.as_ref().and_then(record::key_value).or_abort(403)?;
+
+    // Someone may have taken the address since the link was sent.
+    let taken = record::table(panel.user_table())
+        .filter(col("email").eq(email.clone()))
+        .filter(col(panel.user_key()).ne(key.clone()))
+        .count()
+        .await?
+        > 0;
+    if taken {
+        notify(&panel, &locale, "danger", "That email address is already taken.")?;
+        return Ok(Redirect::to(panel.url(&["profile"])));
+    }
+
+    let mut values = Values::new().set("email", email);
+    if panel.has_email_verification() {
+        values = values.set("email_verified_at", record::now());
+    }
+    record::table(panel.user_table())
+        .filter(col(panel.user_key()).eq(key))
+        .update(values)
+        .await?;
+    notify(&panel, &locale, "success", "Your email address is changed.")?;
+    Ok(Redirect::to(panel.url(&["profile"])))
+}
+
 /// Whether the viewer's `email_verified_at` is set in the panel's users table.
 pub(crate) async fn is_verified(panel: &Panel, viewer: &Viewer) -> laravel::Result<bool> {
     let Some(key) = viewer.id.as_ref().and_then(record::key_value) else {

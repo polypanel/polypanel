@@ -285,6 +285,19 @@ fn after_create<'a>(&'a self, record: &'a Map<String, Value>, _viewer: &'a Viewe
 }
 ```
 
+With the panel's [`database_transactions`](panels.md#saving-safely), the save and its hooks run in
+one transaction: an error from `after_create` or `after_save`, such as an `InvalidInput` for a rule
+that needs the saved record, undoes the save and shows on the form. Override
+`database_transactions` to decide for one resource:
+
+```rust
+fn database_transactions(&self) -> Option<bool> {
+    Some(true) // or Some(false); None follows the panel
+}
+```
+
+The demo's coupons allow only one active coupon of 50% or more, checked in `after_save`.
+
 ## Soft deletes
 
 Give the table a nullable `deleted_at` column and return `true` from `soft_deletes`. Deleting

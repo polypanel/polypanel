@@ -6,6 +6,8 @@ import { Button } from '../components/Button';
 import { inputClasses } from '../components/fields';
 import { useT } from '../components/i18n';
 import { Layout } from '../components/Layout';
+import { PasswordInput } from '../components/password';
+import { useUnsavedChangesAlert } from '../components/unsaved';
 import type { AppAuthentication as AppAuthenticationProps, PanelProps } from '../types';
 
 type Props = {
@@ -32,12 +34,18 @@ export default function EditProfile({ panel, profile, profileUrl, mfa }: Props) 
         password: '',
         password_confirmation: '',
     });
+    useUnsavedChangesAlert(form.isDirty);
 
     function submit(event: FormEvent) {
         event.preventDefault();
         form.put(profileUrl, {
             preserveScroll: true,
-            onSuccess: () => form.reset('current_password', 'password', 'password_confirmation'),
+            // Back to what's saved: a new email address waits for its link.
+            onSuccess: (page) => {
+                const saved = (page.props as unknown as Props).profile;
+                form.setDefaults({ name: saved.name ?? '', email: saved.email ?? '', current_password: '', password: '', password_confirmation: '' });
+                form.reset();
+            },
         });
     }
 
@@ -46,15 +54,26 @@ export default function EditProfile({ panel, profile, profileUrl, mfa }: Props) 
             <label htmlFor={name} className="mb-2 block text-sm font-medium text-gray-950">
                 {t(label)}
             </label>
-            <input
-                id={name}
-                type={type}
-                autoComplete={autoComplete}
-                value={form.data[name]}
-                onChange={(event) => form.setData(name, event.target.value)}
-                aria-invalid={Boolean(form.errors[name])}
-                className={`${inputClasses} ${form.errors[name] ? 'ring-rose-500' : ''}`}
-            />
+            {type === 'password' ? (
+                <PasswordInput
+                    id={name}
+                    autoComplete={autoComplete}
+                    value={form.data[name]}
+                    onChange={(event) => form.setData(name, event.target.value)}
+                    aria-invalid={Boolean(form.errors[name])}
+                    className={`${inputClasses} ${form.errors[name] ? 'ring-rose-500' : ''}`}
+                />
+            ) : (
+                <input
+                    id={name}
+                    type={type}
+                    autoComplete={autoComplete}
+                    value={form.data[name]}
+                    onChange={(event) => form.setData(name, event.target.value)}
+                    aria-invalid={Boolean(form.errors[name])}
+                    className={`${inputClasses} ${form.errors[name] ? 'ring-rose-500' : ''}`}
+                />
+            )}
             {form.errors[name] && <p className="mt-2 text-sm text-rose-600">{form.errors[name]}</p>}
         </div>
     );

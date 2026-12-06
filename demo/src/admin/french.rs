@@ -16,6 +16,10 @@ pub const TRANSLATIONS: &[(&str, &str)] = &[
     ("Insights", "Analyses"),
     ("Reports", "Rapports"),
     ("Drafts", "Brouillons"),
+    (
+        "Only one active coupon can take 50% or more.",
+        "Un seul coupon actif peut offrir 50 % ou plus.",
+    ),
     ("Documentation", "Documentation"),
     ("Storefront", "Vitrine"),
     ("Support panel", "Panneau de support"),

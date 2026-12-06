@@ -59,6 +59,23 @@ pub struct BulkSelection {
     ids: Vec<Value>,
 }
 
+/// Run `work` in a database transaction when the panel or the resource asks for one, so a failing
+/// lifecycle hook leaves nothing behind.
+pub(crate) async fn atomic<T>(
+    panel: &Panel,
+    resource: &dyn Resource,
+    work: impl Future<Output = laravel::Result<T>> + Send,
+) -> laravel::Result<T> {
+    if resource
+        .database_transactions()
+        .unwrap_or_else(|| panel.has_database_transactions())
+    {
+        laravel::db::transaction(async move |_tx| work.await).await
+    } else {
+        work.await
+    }
+}
+
 pub(crate) fn find(panel: &Panel, slug: &str) -> laravel::Result<Arc<dyn Resource>> {
     panel.resource(slug).cloned().or_abort(404)
 }
@@ -392,48 +409,52 @@ pub async fn store(panel: CurrentPanel, Params(slug): Params<String>, request: R
     form.clear_hidden(false, &mut input);
     uploads::check(&form, false, &input, None, &request)?;
 
-    let submitted: Vec<String> = input.keys().cloned().collect();
-    resource.mutate_before_create(&mut input, &viewer);
-    let mut values = record::values(form.visible(false), &input, false).await?;
-    values = record::extra_values(values, &input, &form, &submitted);
-    if resource.timestamps() {
-        values = values.set("created_at", record::now()).set("updated_at", record::now());
-    }
-    if let Some(column) = resource.table(Table::make()).reorder_column
-        && !input.contains_key(&column)
-    {
-        // New records go to the end of a reorderable table.
-        let last = record::table(resource.model_table())
-            .select([col(column.clone()).max().alias("last")])
-            .first::<Record>()
-            .await?
-            .and_then(|row| row.0.get("last").and_then(Value::as_i64))
-            .unwrap_or(0);
-        values = values.set(column.as_str(), last + 1);
-    }
-    let id = record::table(resource.model_table())
-        .insert_get_id(
-            crate::tenancy::owned(values, resource.model_table()),
-            resource.primary_key(),
+    atomic(&panel, resource.as_ref(), async {
+        let submitted: Vec<String> = input.keys().cloned().collect();
+        resource.mutate_before_create(&mut input, &viewer);
+        let mut values = record::values(form.visible(false), &input, false).await?;
+        values = record::extra_values(values, &input, &form, &submitted);
+        if resource.timestamps() {
+            values = values.set("created_at", record::now()).set("updated_at", record::now());
+        }
+        if let Some(column) = resource.table(Table::make()).reorder_column
+            && !input.contains_key(&column)
+        {
+            // New records go to the end of a reorderable table.
+            let last = record::table(resource.model_table())
+                .select([col(column.clone()).max().alias("last")])
+                .first::<Record>()
+                .await?
+                .and_then(|row| row.0.get("last").and_then(Value::as_i64))
+                .unwrap_or(0);
+            values = values.set(column.as_str(), last + 1);
+        }
+        let id = record::table(resource.model_table())
+            .insert_get_id(
+                crate::tenancy::owned(values, resource.model_table()),
+                resource.primary_key(),
+            )
+            .await?;
+        pivots::sync(
+            &form,
+            false,
+            resource.model_table(),
+            DbValue::BigInteger(Some(id)),
+            &input,
         )
         .await?;
-    pivots::sync(
-        &form,
-        false,
-        resource.model_table(),
-        DbValue::BigInteger(Some(id)),
-        &input,
-    )
-    .await?;
 
-    if let Some(mut created) = record::table(resource.model_table())
-        .filter(col(resource.primary_key()).eq(id))
-        .first::<Record>()
-        .await?
-    {
-        normalize(resource.as_ref(), &mut created);
-        resource.after_create(&created.0, &viewer).await?;
-    }
+        if let Some(mut created) = record::table(resource.model_table())
+            .filter(col(resource.primary_key()).eq(id))
+            .first::<Record>()
+            .await?
+        {
+            normalize(resource.as_ref(), &mut created);
+            resource.after_create(&created.0, &viewer).await?;
+        }
+        Ok(())
+    })
+    .await?;
 
     notify(say(&panel, &viewer, ":label created.", &resource.model_label(), None))?;
     Ok(after_saving(&panel, &slug, &request))
@@ -746,22 +767,27 @@ pub async fn update(
     form.clear_hidden(true, &mut input);
     uploads::check(&form, true, &input, Some(&current.0), &request)?;
 
-    let submitted: Vec<String> = input.keys().cloned().collect();
-    resource.mutate_before_save(&mut input, &current.0, &viewer);
-    let mut values = record::values(form.visible(true), &input, true).await?;
-    values = record::extra_values(values, &input, &form, &submitted);
-    if resource.timestamps() {
-        values = values.set("updated_at", record::now());
-    }
-    record::table(resource.model_table())
-        .filter(col(key).eq(record::key_from_str(&id)))
-        .update(values)
-        .await?;
-    pivots::sync(&form, true, resource.model_table(), record::key_from_str(&id), &input).await?;
+    let saved = atomic(&panel, resource.as_ref(), async {
+        let submitted: Vec<String> = input.keys().cloned().collect();
+        resource.mutate_before_save(&mut input, &current.0, &viewer);
+        let mut values = record::values(form.visible(true), &input, true).await?;
+        values = record::extra_values(values, &input, &form, &submitted);
+        if resource.timestamps() {
+            values = values.set("updated_at", record::now());
+        }
+        record::table(resource.model_table())
+            .filter(col(key).eq(record::key_from_str(&id)))
+            .update(values)
+            .await?;
+        pivots::sync(&form, true, resource.model_table(), record::key_from_str(&id), &input).await?;
 
-    let saved = find_record(resource.as_ref(), &id).await?;
+        let saved = find_record(resource.as_ref(), &id).await?;
+        resource.after_save(&saved.0, &viewer).await?;
+        Ok(saved)
+    })
+    .await?;
+    // Only once the save is kept: files the record no longer uses.
     uploads::clean_up(&form, &current.0, &saved.0).await;
-    resource.after_save(&saved.0, &viewer).await?;
 
     notify(say(&panel, &viewer, ":label saved.", &resource.model_label(), None))?;
     Ok(after_saving(&panel, &slug, &request))
@@ -863,9 +889,12 @@ async fn remove_one(
     let record = find_record(resource.as_ref(), id).await?;
     deny(removal.allowed(resource.as_ref(), &viewer, &record.0))?;
 
-    removal
-        .apply(resource.as_ref(), &viewer, std::slice::from_ref(&record))
-        .await?;
+    atomic(
+        panel,
+        resource.as_ref(),
+        removal.apply(resource.as_ref(), &viewer, std::slice::from_ref(&record)),
+    )
+    .await?;
 
     notify(say(
         panel,
@@ -906,7 +935,12 @@ async fn remove_many(panel: &Panel, slug: &str, request: &Request, removal: Remo
         })
         .filter(|record| removal.allowed(resource.as_ref(), &viewer, &record.0))
         .collect();
-    let count = removal.apply(resource.as_ref(), &viewer, &allowed).await?;
+    let count = atomic(
+        panel,
+        resource.as_ref(),
+        removal.apply(resource.as_ref(), &viewer, &allowed),
+    )
+    .await?;
 
     let label = if count == 1 {
         resource.model_label()
@@ -1073,7 +1107,12 @@ pub async fn run_action(
     if let Some(replica) = &action.replica {
         deny(scope == ActionScope::Record && resource.can_create(&viewer))?;
         let id = ids.first().cloned().unwrap_or(Value::Null);
-        let copy = crate::replicate::run(resource.as_ref(), replica, &id, data).await?;
+        let copy = atomic(
+            &panel,
+            resource.as_ref(),
+            crate::replicate::run(resource.as_ref(), replica, &id, data),
+        )
+        .await?;
         notify(panel.translate(&locale, &action.success_message(), &[]))?;
         let copy = match copy {
             Value::String(text) => text,
@@ -1090,16 +1129,19 @@ pub async fn run_action(
         );
     }
 
-    action
-        .run(
+    atomic(
+        &panel,
+        resource.as_ref(),
+        action.run(
             resource.model_table(),
             resource.primary_key(),
             record,
             ids,
             data,
             viewer,
-        )
-        .await?;
+        ),
+    )
+    .await?;
 
     notify(panel.translate(&locale, &action.success_message(), &[]))?;
     Ok(Redirect::back().into_response())

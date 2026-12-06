@@ -511,6 +511,9 @@ pub struct Field {
     /// The input's `autocomplete` attribute, such as `email` or `off`.
     #[serde(skip_serializing_if = "Option::is_none")]
     autocomplete: Option<String>,
+    /// A password field with a button that shows what was typed.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    revealable: bool,
     /// A repeater whose items can be copied.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     cloneable: bool,
@@ -583,6 +586,7 @@ impl Field {
             autofocus: false,
             mask: None,
             autocomplete: None,
+            revealable: false,
             cloneable: false,
             item_label: None,
             table: false,
@@ -1631,6 +1635,9 @@ pub trait TextInputExt {
     fn password(self) -> Self;
     #[must_use]
     fn numeric(self) -> Self;
+    /// Add a button to a [`password`](Self::password) field that shows and hides what was typed.
+    #[must_use]
+    fn revealable(self) -> Self;
 }
 
 impl TextInputExt for Field {
@@ -1646,6 +1653,11 @@ impl TextInputExt for Field {
 
     fn numeric(mut self) -> Self {
         self.kind = FieldKind::Number;
+        self
+    }
+
+    fn revealable(mut self) -> Self {
+        self.revealable = true;
         self
     }
 }
@@ -2612,5 +2624,14 @@ mod tests {
         assert!(form.field_at(false, "content.heading.image").is_none());
         assert!(form.field_at(false, "image.photo").is_none());
         assert!(form.field_at(false, "photo").is_none());
+    }
+
+    #[test]
+    fn only_revealable_passwords_say_so() {
+        let plain = serde_json::to_value(TextInput::make("secret").password()).unwrap();
+        assert!(plain.get("revealable").is_none());
+        let revealable = serde_json::to_value(TextInput::make("secret").password().revealable()).unwrap();
+        assert_eq!(revealable["revealable"], true);
+        assert_eq!(revealable["kind"], "password");
     }
 }

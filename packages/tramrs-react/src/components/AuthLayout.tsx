@@ -6,6 +6,7 @@ import { BrandHead, BrandMark } from './Brand';
 import { inputClasses } from './fields';
 import { useDocumentLanguage } from './i18n';
 import { Icon } from './Icon';
+import { PasswordInput } from './password';
 import { ThemeHead } from './ThemeHead';
 import { useTheme } from './ThemeMenu';
 import { primaryStyle, usePrimaryColor } from './theme';
@@ -84,17 +85,30 @@ export function AuthField({ id, label, type = 'text', value, onChange, error, au
                 </label>
                 {aside}
             </div>
-            <input
-                id={id}
-                type={type}
-                autoComplete={autoComplete}
-                autoFocus={autoFocus}
-                required={required}
-                value={value}
-                onChange={(event) => onChange(event.target.value)}
-                aria-invalid={Boolean(error)}
-                className={`${inputClasses} ${error ? 'ring-rose-500' : ''}`}
-            />
+            {type === 'password' ? (
+                <PasswordInput
+                    id={id}
+                    autoComplete={autoComplete}
+                    autoFocus={autoFocus}
+                    required={required}
+                    value={value}
+                    onChange={(event) => onChange(event.target.value)}
+                    aria-invalid={Boolean(error)}
+                    className={`${inputClasses} ${error ? 'ring-rose-500' : ''}`}
+                />
+            ) : (
+                <input
+                    id={id}
+                    type={type}
+                    autoComplete={autoComplete}
+                    autoFocus={autoFocus}
+                    required={required}
+                    value={value}
+                    onChange={(event) => onChange(event.target.value)}
+                    aria-invalid={Boolean(error)}
+                    className={`${inputClasses} ${error ? 'ring-rose-500' : ''}`}
+                />
+            )}
             {error && <p className="mt-2 text-sm text-rose-600">{error}</p>}
         </div>
     );

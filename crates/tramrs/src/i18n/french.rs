@@ -11,6 +11,21 @@ pub(super) const FRENCH: &[(&str, &str)] = &[
     ("Collapse sidebar", "Réduire le menu latéral"),
     ("Expand sidebar", "Déplier le menu latéral"),
     ("Navigation", "Navigation"),
+    ("Show password", "Afficher le mot de passe"),
+    ("Hide password", "Masquer le mot de passe"),
+    (
+        "You have unsaved changes. Leave this page and lose them?",
+        "Vous avez des modifications non enregistrées. Quitter la page et les perdre ?",
+    ),
+    (
+        "Profile saved. Open the link we sent to :email to start using it.",
+        "Profil enregistré. Ouvrez le lien envoyé à :email pour commencer à l’utiliser.",
+    ),
+    ("Your email address is changed.", "Votre adresse e-mail a été modifiée."),
+    (
+        "That email address is already taken.",
+        "Cette adresse e-mail est déjà utilisée.",
+    ),
     ("Profile", "Profil"),
     ("Sign out", "Se déconnecter"),
     ("Account", "Compte"),

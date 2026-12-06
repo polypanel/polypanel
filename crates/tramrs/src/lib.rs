@@ -54,6 +54,7 @@ use laravel::container::Registrar;
 use laravel::foundation::ServiceProvider;
 use laravel::routing::Router;
 
+pub use accounts::EmailChangeEmail;
 pub use panel::{CurrentPanel, Panel, PanelBuilder, Panels};
 pub use resource::Resource;
 
@@ -192,6 +193,12 @@ fn serve(app: &mut Registrar, panel: Panel) {
                     }
                     let verified = || accounts::PanelVerified { panel: panel.clone() };
                     let verify = panel.has_email_verification();
+                    let email_change = panel.has_email_change_verification();
+                    let email_change_route = move |member: &mut Router| {
+                        if email_change {
+                            member.get("/profile/email/{id}/{email}/{hash}", accounts::change_email);
+                        }
+                    };
                     let app_authentication = || mfa::RequireAppAuthentication { panel: panel.clone() };
                     // The routes for members: behind the login, the email verification, and
                     // `can_access`, and inside a tenant for a tenant panel.
@@ -221,6 +228,7 @@ fn serve(app: &mut Registrar, panel: Panel) {
                         // The profile is the user's, in no tenant; the panel's path goes to one.
                         members!(&path, |member: &mut Router| {
                             (login_routes.member)(member);
+                            email_change_route(member);
                             member.get("/", tenancy::choose);
                         });
                         let scoped = format!("{path}/{{{}}}", params::TENANT);
@@ -228,6 +236,7 @@ fn serve(app: &mut Registrar, panel: Panel) {
                     } else {
                         members!(&path, |member: &mut Router| {
                             (login_routes.member)(member);
+                            email_change_route(member);
                             routes(member);
                         });
                     }

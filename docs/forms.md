@@ -22,7 +22,7 @@ fn form(&self, form: Form) -> Form {
 
 | Field | Stores |
 | --- | --- |
-| `TextInput` | Text; `.email()`, `.password()` and `.numeric()` change the input and its rules |
+| `TextInput` | Text; `.email()`, `.password()` and `.numeric()` change the input and its rules; `.password().revealable()` adds a button that shows what was typed |
 | `Textarea` | Long text; `.rows(6)` sets its height |
 | `MarkdownEditor` | Markdown text, with a preview |
 | `RichEditor` | Formatted text as HTML, cleaned on the server before it is saved |
@@ -92,7 +92,8 @@ Errors show under each field, including the fields inside each repeater item.
 ![Validation](screenshots/validation.png)
 
 Passwords are hashed before saving, and a blank password on the edit page leaves the stored one
-unchanged.
+unchanged. `.revealable()` gives a password field an eye button that shows and hides what was
+typed.
 
 ## Relationship selects
 

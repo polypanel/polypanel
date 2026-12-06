@@ -31,15 +31,15 @@
 - **Description**: Leaving a dirty form loses work without a warning. Create, save, and delete aren't wrapped in a transaction, so a failing `after_save` hook can leave half-saved records. Passwords can't be revealed, and a changed email takes effect without verification.
 - **Proposed Solution**: Add `unsaved_changes_alerts()` (beforeunload plus an Inertia navigation guard), `database_transactions()` around create/save/delete/actions and their hooks, `revealable()` on password fields, and `email_change_verification()`: the new address is applied only after its link is opened.
 - **Acceptance Criteria**:
-  - [ ] A dirty form warns before navigating away
-  - [ ] An error in `after_save` rolls the whole save back
-  - [ ] The password field has a show/hide button
-  - [ ] A changed email waits for verification from the new address
-  - [ ] HTTP tests in `demo/tests/` cover the new behavior
-  - [ ] Browser check passes in English and in right-to-left Arabic, with no console errors
-  - [ ] The demo uses the feature
-  - [ ] Docs updated, plus Arabic strings in `crates/tramrs/src/i18n.rs` (French and Spanish too)
-  - [ ] CI passes: fmt, clippy, tests, types:check, build
+  - [x] A dirty form warns before navigating away
+  - [x] An error in `after_save` rolls the whole save back
+  - [x] The password field has a show/hide button
+  - [x] A changed email waits for verification from the new address
+  - [x] HTTP tests in `demo/tests/` cover the new behavior
+  - [x] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [x] The demo uses the feature
+  - [x] Docs updated, plus Arabic strings in `crates/tramrs/src/i18n.rs` (French and Spanish too)
+  - [x] CI passes: fmt, clippy, tests, types:check, build
 
 ---
 
