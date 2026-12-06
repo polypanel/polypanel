@@ -46,5 +46,8 @@ jobs:
                   if [[ "$GITHUB_REF" == refs/tags/* ]]; then
                       git push "$remote" "split:refs/tags/${GITHUB_REF_NAME}"
                   else
-                      git push "$remote" split:main
+                      # The copy is read-only, so its main always mirrors this repository's.
+                      # Forced, because a split restarts its history when the package's
+                      # directory is renamed.
+                      git push --force "$remote" split:main
                   fi
