@@ -19,7 +19,73 @@ use crate::widgets::Widget;
 /// The session key holding the language chosen in the language menu.
 pub(crate) const LOCALE: &str = "tram.locale";
 
-/// The panel's configuration, shared by every request through `Inject<Panel>`.
+/// Every panel the application serves, for finding the one a request or a job is for.
+#[derive(Clone, Default)]
+pub struct Panels {
+    /// Longest path first, so `/admin/shop` wins over `/admin`.
+    panels: Vec<Panel>,
+}
+
+impl Panels {
+    pub(crate) fn new(mut panels: Vec<Panel>) -> Self {
+        panels.sort_by_key(|panel| std::cmp::Reverse(panel.path().len()));
+        Self { panels }
+    }
+
+    /// The panel serving the URL path `path`.
+    pub fn for_path(&self, path: &str) -> Option<&Panel> {
+        self.panels.iter().find(|panel| {
+            let prefix = panel.path().trim_end_matches('/');
+            prefix.is_empty() || path == prefix || path.starts_with(&format!("{prefix}/"))
+        })
+    }
+
+    /// The panel with the id `id`.
+    pub fn get(&self, id: &str) -> Option<&Panel> {
+        self.panels.iter().find(|panel| panel.id() == id)
+    }
+
+    /// Every panel, longest path first.
+    pub fn all(&self) -> &[Panel] {
+        &self.panels
+    }
+}
+
+/// A handler argument: the panel the request's URL is under.
+///
+/// ```ignore
+/// pub async fn report(panel: CurrentPanel, request: Request) -> laravel::Result<Response> {
+///     let viewer = panel.viewer(&request).await?;
+///     // ...
+/// }
+/// ```
+pub struct CurrentPanel(pub Panel);
+
+impl std::ops::Deref for CurrentPanel {
+    type Target = Panel;
+
+    fn deref(&self) -> &Panel {
+        &self.0
+    }
+}
+
+impl<S: Send + Sync> laravel::axum::extract::FromRequestParts<S> for CurrentPanel {
+    type Rejection = laravel::Error;
+
+    async fn from_request_parts(
+        parts: &mut laravel::axum::http::request::Parts,
+        _state: &S,
+    ) -> Result<Self, Self::Rejection> {
+        let panels = laravel::resolve::<Panels>().await?;
+        panels
+            .for_path(parts.uri.path())
+            .cloned()
+            .map(CurrentPanel)
+            .ok_or_else(|| laravel::abort(404))
+    }
+}
+
+/// The panel's configuration, shared by every request through [`CurrentPanel`].
 #[derive(Clone)]
 pub struct Panel {
     inner: Arc<PanelInner>,
@@ -51,7 +117,11 @@ struct PanelInner {
     translations: Translations,
     plugins: Vec<Arc<dyn Plugin>>,
     render_hooks: RenderHooks,
+    /// Which logged-in users may use the panel.
+    access: Option<Arc<AccessFn>>,
 }
+
+type AccessFn = dyn Fn(&Viewer) -> bool + Send + Sync;
 
 /// Builds a [`Panel`]. Start with [`Panel::make`].
 pub struct PanelBuilder {
@@ -87,6 +157,7 @@ impl Panel {
                 translations: Translations::default(),
                 plugins: Vec::new(),
                 render_hooks: RenderHooks::default(),
+                access: None,
             },
         }
     }
@@ -98,6 +169,12 @@ impl Panel {
     /// The URL path the panel is served at, such as `/admin`.
     pub fn path(&self) -> &str {
         &self.inner.path
+    }
+
+    /// Whether `viewer` may use the panel. Guests are let through here; the login decides about
+    /// them.
+    pub fn can_access(&self, viewer: &Viewer) -> bool {
+        viewer.is_guest() || self.inner.access.as_ref().is_none_or(|access| access(viewer))
     }
 
     pub fn requires_authentication(&self) -> bool {
@@ -476,6 +553,14 @@ impl PanelBuilder {
     pub fn user_table(mut self, table: impl Into<String>, key: impl Into<String>) -> Self {
         self.inner.user_table = table.into();
         self.inner.user_key = key.into();
+        self
+    }
+
+    /// Which logged-in users may use the panel, as staff only in an admin panel. Others are answered
+    /// `403`, and the panel's login refuses them.
+    #[must_use]
+    pub fn can_access(mut self, access: impl Fn(&Viewer) -> bool + Send + Sync + 'static) -> Self {
+        self.inner.access = Some(Arc::new(access));
         self
     }
 

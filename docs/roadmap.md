@@ -23,11 +23,12 @@ queued exports for large tables (item 13).
 
 ## Phase 4: the framework
 
+Done: several panels in one application (item 16).
+
 | # | Item | Scope | Size |
 | --- | --- | --- | --- |
 | 14 | Multi-tenancy | A tenant in the URL, a tenant switcher, queries and policies scoped to the tenant | XL |
 | 15 | Multi-factor authentication | TOTP with recovery codes | M |
-| 16 | Several panels in one application | Test and document | S |
 | 17 | Plugins, round two | `make:tram-plugin`, plugin routes and migrations, a theme API (CSS, fonts, colors) | M |
 | 18 | Testing helpers | Helpers for testing your own resources | M |
 | 19 | Publishing | crates.io and npm packages, a documentation site, versioning and a changelog, more languages | M |

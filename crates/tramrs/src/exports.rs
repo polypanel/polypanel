@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use crate::auth::Viewer;
 use crate::handlers::{self, ListQuery};
 use crate::notifications::{Notification, NotificationAction};
-use crate::panel::Panel;
+use crate::panel::{CurrentPanel, Panel, Panels};
 use crate::record::{self, Record};
 use crate::tables::Table;
 
@@ -52,7 +52,12 @@ pub(crate) async fn queue(
             "id",
         )
         .await?;
-    ExportRecords { export: id }.dispatch().await?;
+    ExportRecords {
+        export: id,
+        panel: panel.id().to_owned(),
+    }
+    .dispatch()
+    .await?;
     handlers::notify(panel.translate(
         viewer.locale(),
         "Your export has started. You'll get a notification when it's ready to download.",
@@ -63,7 +68,7 @@ pub(crate) async fn queue(
 /// `POST /{panel}/{resource}/export`: queue an export of the rows the list shows, or of the
 /// selected ones, whatever their number.
 pub async fn store(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params(slug): Params<String>,
     Query(query): Query<ListQuery>,
     request: Request,
@@ -85,12 +90,17 @@ pub async fn store(
 pub struct ExportRecords {
     /// The key of the `exports` row.
     pub export: i64,
+    /// The id of the panel it was asked for in.
+    #[serde(default)]
+    pub panel: String,
 }
 
 #[job(name = "tram.export")]
 impl ExportRecords {
-    async fn handle(self, panel: Inject<Panel>) -> laravel::Result<()> {
-        run(&panel, self.export).await
+    async fn handle(self, panels: Inject<Panels>) -> laravel::Result<()> {
+        // Jobs queued before panels had ids carry none: theirs is the first panel.
+        let panel = panels.get(&self.panel).or_else(|| panels.all().first()).or_abort(404)?;
+        run(panel, self.export).await
     }
 }
 
@@ -179,11 +189,7 @@ async fn run(panel: &Panel, id: i64) -> laravel::Result<()> {
 
 /// `GET /{panel}/exports/{export}/download`: a finished export's file, for the user who asked for
 /// it.
-pub async fn download(
-    panel: Inject<Panel>,
-    Params(id): Params<i64>,
-    request: Request,
-) -> laravel::Result<FileResponse> {
+pub async fn download(panel: CurrentPanel, Params(id): Params<i64>, request: Request) -> laravel::Result<FileResponse> {
     let viewer = panel.viewer(&request).await?;
     let Record(export) = record::table(EXPORTS)
         .filter(col("id").eq(id))

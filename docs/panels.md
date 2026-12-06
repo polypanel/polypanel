@@ -17,6 +17,7 @@ Panel::make()
 
 | Method | Default | |
 | --- | --- | --- |
+| `id` | `admin` | Tells [several panels](#several-panels) apart |
 | `path` | `/admin` | Where the panel is served |
 | `brand_name` | `Admin` | The name in the sidebar and page titles |
 | `primary_color` | `amber` | `amber`, `orange`, `rose`, `emerald`, `teal`, `sky`, `blue`, `indigo`, or `violet` |
@@ -36,6 +37,13 @@ Panel::make()
   verification use, when it isn't `users`.
 
 Either way, resources see the user through [`Viewer`](resources.md#authorization).
+
+`.can_access(|viewer| ..)` decides which logged-in users may use the panel. Others get a `403`,
+and its login page refuses them with "These credentials do not match our records.":
+
+```rust
+.can_access(|viewer| viewer.user::<User>().is_some_and(|user| user.is_staff))
+```
 
 ### Registration, password reset, and email verification
 
@@ -126,3 +134,54 @@ Arabic, Hebrew, Persian and Urdu are laid out right to left. Tram sets `<html la
 components use logical spacing, so the layout mirrors without any work on your part.
 
 ![Arabic](screenshots/rtl.png)
+
+## Several panels
+
+One application can serve several panels, such as an admin panel and a panel for the support
+team. Give each its own id and path, and serve them from one provider:
+
+```rust
+providers.add(
+    TramServiceProvider::new(admin::panel()).panel(support::panel()),
+);
+
+// src/support/mod.rs
+pub fn panel() -> Panel {
+    Panel::make()
+        .id("support")
+        .path("/support")
+        .brand_name("Tram Support")
+        .primary_color("sky")
+        .login::<User>()
+        .can_access(|viewer| viewer.user::<User>().is_some_and(|user| user.is_staff))
+        .resource(CustomerResource)
+        .navigation_item(NavigationItem::make("Admin panel", "/admin").icon("cog-6-tooth"))
+        .build()
+}
+```
+
+Each panel has its own resources, pages, widgets, navigation, colors, languages, and plugins, and
+the same resource may be in several. Its links, redirects, and notifications stay under its path:
+a customer saved in `/support/customers` goes back to `/support/customers`, and an import or
+export queued there links to `/support/...`. Two panels with the same id or path stop the
+application at startup.
+
+Panels with a login share Laravel's session, so a user logged in to one is logged in to the
+others with the same user type; `can_access` decides which of them they may use.
+
+In your own handlers, `CurrentPanel` is the panel the request's URL is under, and
+`Inject<Panels>` every panel:
+
+```rust
+use tram::{CurrentPanel, Panels};
+
+pub async fn report(panel: CurrentPanel, request: Request) -> laravel::Result<Response> {
+    let viewer = panel.viewer(&request).await?;
+    // ...
+}
+
+let support = panels.get("support");
+let panel = panels.for_path("/support/customers");
+```
+
+`Inject<Panel>` is the first panel the provider was given.

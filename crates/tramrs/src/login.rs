@@ -13,7 +13,7 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use crate::accounts;
-use crate::panel::Panel;
+use crate::panel::{CurrentPanel, Panel};
 use crate::record;
 
 /// The session key holding the page a guest asked for before logging in.
@@ -90,7 +90,7 @@ impl Middleware for PanelAuthenticate {
 }
 
 /// `GET /{panel}/login`
-pub async fn show_login(panel: Inject<Panel>, request: Request) -> laravel::Result<Response> {
+pub async fn show_login(panel: CurrentPanel, request: Request) -> laravel::Result<Response> {
     if request.authenticated().await? {
         return Ok(Response::new(Redirect::to(panel.path().to_owned())));
     }
@@ -116,8 +116,8 @@ struct Credentials {
 }
 
 /// `POST /{panel}/login`
-pub async fn login<U: Authenticatable + Send + Sync + 'static>(
-    panel: Inject<Panel>,
+pub async fn login<U: Authenticatable + Serialize + Send + Sync + 'static>(
+    panel: CurrentPanel,
     auth: Auth<U>,
     request: Request,
 ) -> laravel::Result<Redirect> {
@@ -134,6 +134,16 @@ pub async fn login<U: Authenticatable + Send + Sync + 'static>(
         .remember(credentials.remember)
         .await?;
 
+    // A user the panel turns away can't log in to it.
+    if let Some(user) = auth.user().await?
+        && !panel.can_access(&crate::auth::Viewer::of(user))
+    {
+        auth.logout().await?;
+        let mut errors = InvalidInput::new();
+        errors.add("email", "These credentials do not match our records.");
+        return Err(errors.into());
+    }
+
     let intended = request
         .session()
         .ok()
@@ -144,7 +154,7 @@ pub async fn login<U: Authenticatable + Send + Sync + 'static>(
 
 /// `POST /{panel}/logout`
 pub async fn logout<U: Authenticatable + Send + Sync + 'static>(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     auth: Auth<U>,
 ) -> laravel::Result<Redirect> {
     auth.logout().await?;
@@ -161,7 +171,7 @@ fn user_json<U: Serialize>(user: &U) -> laravel::Result<Map<String, Value>> {
 
 /// `GET /{panel}/profile`
 pub async fn show_profile<U: Authenticatable + Serialize + Send + Sync + 'static>(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     auth: Auth<U>,
     request: Request,
 ) -> laravel::Result<Page> {
@@ -184,7 +194,7 @@ pub async fn show_profile<U: Authenticatable + Serialize + Send + Sync + 'static
 /// `PUT /{panel}/profile`: change the name and email, and the password when a new one is given
 /// with the current one.
 pub async fn update_profile<U: Authenticatable + Serialize + Send + Sync + 'static>(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     auth: Auth<U>,
     request: Request,
 ) -> laravel::Result<Redirect> {

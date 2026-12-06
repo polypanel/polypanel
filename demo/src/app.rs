@@ -13,7 +13,7 @@ pub fn configure() -> ApplicationBuilder {
         .with_migrations(migrations())
         .with_schema(laravel::db::schema!("database/schema"))
         .with_providers(|providers| {
-            providers.add(TramServiceProvider::new(crate::admin::panel()));
+            providers.add(TramServiceProvider::new(crate::admin::panel()).panel(crate::support::panel()));
         })
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();

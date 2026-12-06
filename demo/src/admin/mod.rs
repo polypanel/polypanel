@@ -11,6 +11,7 @@ use tram::prelude::*;
 
 use crate::plugins::store_tools::StoreToolsPlugin;
 
+pub use arabic::TRANSLATIONS;
 pub use categories::CategoryResource;
 pub use collections::CollectionResource;
 pub use coupons::CouponResource;
@@ -42,6 +43,12 @@ pub fn panel() -> Panel {
                 .group("Insights")
                 .sort(10)
                 .open_in_new_tab(),
+        )
+        .navigation_item(
+            NavigationItem::make("Support panel", "/support")
+                .icon("lifebuoy")
+                .group("Insights")
+                .sort(11),
         )
         .navigation_groups(["Shop", "Insights"])
         // Above the widgets: a date range and a status, which the widgets below narrow by.

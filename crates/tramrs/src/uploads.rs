@@ -14,7 +14,7 @@ use serde_json::{Map, Value, json};
 
 use crate::forms::{Field, FieldKind, Form};
 use crate::handlers;
-use crate::panel::Panel;
+use crate::panel::CurrentPanel;
 
 /// The session key holding the paths this session uploaded, as `disk:path`.
 const UPLOADS: &str = "tram.uploads";
@@ -36,7 +36,7 @@ pub struct UploadInput {
 
 /// `POST /{panel}/{resource}/upload`: store a file for one of the resource form's upload fields.
 pub async fn upload(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params(slug): Params<String>,
     input: ValidRequest<UploadInput>,
 ) -> laravel::Result<Json<Value>> {
@@ -138,7 +138,7 @@ fn accepts(accept: &[String], file: &UploadedFile) -> bool {
 /// `POST /{panel}/{resource}/actions/{scope}/{action}/upload`: store a file for one of an action
 /// form's upload fields. `record` names the record a record action runs on.
 pub async fn upload_for_action(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params((slug, scope, name)): Params<(String, String, String)>,
     input: ValidRequest<UploadInput>,
 ) -> laravel::Result<Json<Value>> {

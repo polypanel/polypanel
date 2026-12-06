@@ -7,7 +7,7 @@ use serde_json::{Map, Value, json};
 
 use crate::forms::{Field, FieldKind, Form, SelectOption};
 use crate::handlers;
-use crate::panel::Panel;
+use crate::panel::{CurrentPanel, Panel};
 use crate::record::{self, Record};
 
 /// What a searchable select asks for.
@@ -27,7 +27,7 @@ pub struct OptionsQuery {
 /// `GET /{panel}/{resource}/options/{field}`: the options of one of the resource form's selects
 /// that match `search`, as `{ "options": [{ "value", "label" }] }`.
 pub async fn index(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params((slug, name)): Params<(String, String)>,
     Query(query): Query<OptionsQuery>,
     request: Request,
@@ -52,7 +52,7 @@ pub async fn index(
 /// `POST /{panel}/{resource}/options/{field}`: create a related row from the select's create
 /// option form, and answer with it as an option: `{ "option": { "value", "label" } }`.
 pub async fn store(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params((slug, name)): Params<(String, String)>,
     Query(query): Query<OptionsQuery>,
     request: Request,

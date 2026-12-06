@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::handlers::deny;
-use crate::panel::Panel;
+use crate::panel::{CurrentPanel, Panel};
 use crate::record::{self, Record};
 
 /// The table notifications are saved in.
@@ -321,7 +321,7 @@ struct PageQuery {
 }
 
 /// `GET /{panel}/notifications?page=`: the signed-in user's notifications, newest first.
-pub async fn index(panel: Inject<Panel>, request: Request) -> laravel::Result<Json<Value>> {
+pub async fn index(panel: CurrentPanel, request: Request) -> laravel::Result<Json<Value>> {
     let viewer = panel.viewer(&request).await?;
     let owner = owner(&panel, &viewer)?;
     let query: PageQuery = request.query().await?;
@@ -347,7 +347,7 @@ pub async fn index(panel: Inject<Panel>, request: Request) -> laravel::Result<Js
 }
 
 /// `GET /{panel}/notifications/unread`: the badge's count, for polling.
-pub async fn unread(panel: Inject<Panel>, request: Request) -> laravel::Result<Json<Value>> {
+pub async fn unread(panel: CurrentPanel, request: Request) -> laravel::Result<Json<Value>> {
     let viewer = panel.viewer(&request).await?;
     owner(&panel, &viewer)?;
     Ok(Json(json!({ "unread": unread_count(&viewer).await? })))
@@ -372,7 +372,7 @@ async fn with_one(
 
 /// `POST /{panel}/notifications/{id}/read`.
 pub async fn mark_read(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params(id): Params<String>,
     request: Request,
 ) -> laravel::Result<Json<Value>> {
@@ -390,7 +390,7 @@ pub async fn mark_read(
 
 /// `POST /{panel}/notifications/{id}/unread`.
 pub async fn mark_unread(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params(id): Params<String>,
     request: Request,
 ) -> laravel::Result<Json<Value>> {
@@ -408,7 +408,7 @@ pub async fn mark_unread(
 
 /// `DELETE /{panel}/notifications/{id}`.
 pub async fn destroy(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params(id): Params<String>,
     request: Request,
 ) -> laravel::Result<Json<Value>> {
@@ -416,7 +416,7 @@ pub async fn destroy(
 }
 
 /// `POST /{panel}/notifications/read-all`.
-pub async fn mark_all_read(panel: Inject<Panel>, request: Request) -> laravel::Result<Json<Value>> {
+pub async fn mark_all_read(panel: CurrentPanel, request: Request) -> laravel::Result<Json<Value>> {
     let viewer = panel.viewer(&request).await?;
     let owner = owner(&panel, &viewer)?;
     mine(&owner)
@@ -431,7 +431,7 @@ pub async fn mark_all_read(panel: Inject<Panel>, request: Request) -> laravel::R
 }
 
 /// `DELETE /{panel}/notifications`: delete all of the user's notifications.
-pub async fn clear(panel: Inject<Panel>, request: Request) -> laravel::Result<Json<Value>> {
+pub async fn clear(panel: CurrentPanel, request: Request) -> laravel::Result<Json<Value>> {
     let viewer = panel.viewer(&request).await?;
     let owner = owner(&panel, &viewer)?;
     mine(&owner).delete().await?;

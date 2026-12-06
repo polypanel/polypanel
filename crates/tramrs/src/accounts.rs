@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 
 use crate::auth::Viewer;
 use crate::login::guest_panel;
-use crate::panel::Panel;
+use crate::panel::{CurrentPanel, Panel};
 use crate::record::{self, Record};
 
 /// How long an email verification link works.
@@ -73,7 +73,7 @@ async fn signed_in(panel: &Panel, request: &Request) -> laravel::Result<Option<R
 }
 
 /// `GET /{panel}/register`
-pub async fn show_registration(panel: Inject<Panel>, request: Request) -> laravel::Result<Response> {
+pub async fn show_registration(panel: CurrentPanel, request: Request) -> laravel::Result<Response> {
     if let Some(home) = signed_in(&panel, &request).await? {
         return Ok(home);
     }
@@ -90,7 +90,7 @@ pub async fn show_registration(panel: Inject<Panel>, request: Request) -> larave
 /// `POST /{panel}/register`: save the new user, sign them in, and send them a verification link
 /// when the panel verifies email addresses.
 pub async fn register<U: Authenticatable + Serialize + Send + Sync + 'static>(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     auth: Auth<U>,
     request: Request,
 ) -> laravel::Result<Redirect> {
@@ -139,7 +139,7 @@ pub async fn register<U: Authenticatable + Serialize + Send + Sync + 'static>(
 }
 
 /// `GET /{panel}/forgot-password`
-pub async fn show_password_request(panel: Inject<Panel>, request: Request) -> laravel::Result<Response> {
+pub async fn show_password_request(panel: CurrentPanel, request: Request) -> laravel::Result<Response> {
     if let Some(home) = signed_in(&panel, &request).await? {
         return Ok(home);
     }
@@ -156,7 +156,7 @@ pub async fn show_password_request(panel: Inject<Panel>, request: Request) -> la
 /// `POST /{panel}/forgot-password`: email a reset link, if the address has an account. The
 /// answer is the same either way, so it doesn't reveal who has one.
 pub async fn send_reset_link<U: Authenticatable + Serialize + Send + Sync + 'static>(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     passwords: Passwords<U>,
     request: Request,
 ) -> laravel::Result<Redirect> {
@@ -194,7 +194,7 @@ struct ResetQuery {
 }
 
 /// `GET /{panel}/reset-password/{token}?email=…`, which reset emails link to.
-pub async fn show_password_reset(panel: Inject<Panel>, request: Request) -> laravel::Result<Page> {
+pub async fn show_password_reset(panel: CurrentPanel, request: Request) -> laravel::Result<Page> {
     let token = request.route("token").unwrap_or_default().to_owned();
     let query: ResetQuery = request.query().await?;
     Ok(inertia::render(
@@ -212,7 +212,7 @@ pub async fn show_password_reset(panel: Inject<Panel>, request: Request) -> lara
 /// `POST /{panel}/reset-password`: choose a new password with the token from the email, then
 /// sign in with it.
 pub async fn reset_password<U: Authenticatable + Serialize + Send + Sync + 'static>(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     passwords: Passwords<U>,
     request: Request,
 ) -> laravel::Result<Redirect> {
@@ -310,8 +310,24 @@ impl Middleware for PanelVerified {
     }
 }
 
+/// Answers `403` to logged-in users the panel's [`can_access`](crate::PanelBuilder::can_access)
+/// turns away.
+pub(crate) struct PanelAccess {
+    pub panel: Panel,
+}
+
+impl Middleware for PanelAccess {
+    async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
+        let viewer = self.panel.viewer(&request).await?;
+        if !self.panel.can_access(&viewer) {
+            return Err(laravel::abort(403));
+        }
+        Ok(next.run(request).await)
+    }
+}
+
 /// `GET /{panel}/email-verification/prompt`
-pub async fn show_verification_prompt(panel: Inject<Panel>, request: Request) -> laravel::Result<Response> {
+pub async fn show_verification_prompt(panel: CurrentPanel, request: Request) -> laravel::Result<Response> {
     let viewer = panel.viewer(&request).await?;
     if is_verified(&panel, &viewer).await? {
         return Ok(Response::new(Redirect::to(panel.path().to_owned())));
@@ -329,7 +345,7 @@ pub async fn show_verification_prompt(panel: Inject<Panel>, request: Request) ->
 
 /// `POST /{panel}/email-verification/send`: email another verification link.
 pub async fn send_verification_link<U: Authenticatable + Serialize + Send + Sync + 'static>(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     auth: Auth<U>,
     request: Request,
 ) -> laravel::Result<Redirect> {
@@ -348,7 +364,7 @@ pub async fn send_verification_link<U: Authenticatable + Serialize + Send + Sync
 
 /// `GET /{panel}/email-verification/verify/{id}/{hash}`, which verification emails link to. The
 /// link must be signed, unexpired, and for the signed-in user at their current address.
-pub async fn verify_email(panel: Inject<Panel>, request: Request) -> laravel::Result<Redirect> {
+pub async fn verify_email(panel: CurrentPanel, request: Request) -> laravel::Result<Redirect> {
     request
         .validate_signature(&[])
         .map_err(|invalid| laravel::Error::new(403, invalid))?;

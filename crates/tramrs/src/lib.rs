@@ -50,7 +50,7 @@ use laravel::container::Registrar;
 use laravel::foundation::ServiceProvider;
 use laravel::routing::Router;
 
-pub use panel::{Panel, PanelBuilder};
+pub use panel::{CurrentPanel, Panel, PanelBuilder, Panels};
 pub use resource::Resource;
 
 /// Everything a resource file needs, in one import.
@@ -70,7 +70,7 @@ pub mod prelude {
         TextEntry,
     };
     pub use crate::pages::{CustomPage, NavigationItem, PropsFuture};
-    pub use crate::panel::{Panel, PanelBuilder};
+    pub use crate::panel::{CurrentPanel, Panel, PanelBuilder, Panels};
     pub use crate::plugins::Plugin;
     pub use crate::relation_managers::RelationManager;
     pub use crate::relationships::BelongsTo;
@@ -83,25 +83,58 @@ pub mod prelude {
     pub use crate::widgets::{Chart, ChartType, CustomWidget, Stat, TableWidget, Widget, WidgetContext};
 }
 
-/// Registers a panel's routes and makes the panel injectable as `Inject<Panel>`.
+/// Serves panels: registers each one's routes, and Tram's commands.
+///
+/// ```ignore
+/// providers.add(TramServiceProvider::new(admin::panel()).panel(shop::panel()));
+/// ```
+///
+/// Handlers find the panel a request is for with [`CurrentPanel`](panel::CurrentPanel), and every
+/// panel with `Inject<Panels>`. `Inject<Panel>` is the first panel.
 pub struct TramServiceProvider {
-    panel: Panel,
+    panels: Vec<Panel>,
 }
 
 impl TramServiceProvider {
     pub fn new(panel: Panel) -> Self {
-        Self { panel }
+        Self { panels: vec![panel] }
+    }
+
+    /// Serve another panel. Each panel needs its own id and path.
+    #[must_use]
+    pub fn panel(mut self, panel: Panel) -> Self {
+        self.panels.push(panel);
+        self
     }
 }
 
 impl ServiceProvider for TramServiceProvider {
     fn register(&self, app: &mut Registrar) {
-        app.instance(self.panel.clone());
+        for (index, panel) in self.panels.iter().enumerate() {
+            for other in &self.panels[..index] {
+                assert!(other.id() != panel.id(), "two panels have the id `{}`", panel.id());
+                assert!(
+                    other.path() != panel.path(),
+                    "two panels have the path `{}`",
+                    panel.path()
+                );
+            }
+        }
+        app.instance(self.panels[0].clone());
+        app.instance(panel::Panels::new(self.panels.clone()));
         commands::register(app.commands());
+        for panel in &self.panels {
+            serve(app, panel.clone());
+        }
+    }
+}
 
-        let panel = self.panel.clone();
+/// Register `panel`'s routes.
+fn serve(app: &mut Registrar, panel: Panel) {
+    {
         app.routing().web(move |route| {
             let path = panel.path().to_owned();
+            let access = || accounts::PanelAccess { panel: panel.clone() };
             route.prefix(&path).group(|anyone| {
                 anyone.post("/locale", handlers::switch_locale);
             });
@@ -132,13 +165,22 @@ impl ServiceProvider for TramServiceProvider {
                             .prefix(&path)
                             .middleware(guard())
                             .middleware(verified)
+                            .middleware(access())
                             .group(member);
                     } else {
-                        route.prefix(&path).middleware(guard()).group(member);
+                        route
+                            .prefix(&path)
+                            .middleware(guard())
+                            .middleware(access())
+                            .group(member);
                     }
                 }
-                None if panel.requires_authentication() => route.prefix(&path).middleware(Authenticate).group(routes),
-                None => route.prefix(&path).group(routes),
+                None if panel.requires_authentication() => route
+                    .prefix(&path)
+                    .middleware(Authenticate)
+                    .middleware(access())
+                    .group(routes),
+                None => route.prefix(&path).middleware(access()).group(routes),
             }
         });
     }

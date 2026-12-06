@@ -36,7 +36,7 @@ use serde_json::{Map, Value, json};
 
 use crate::handlers;
 use crate::notifications::{Notification, NotificationAction};
-use crate::panel::Panel;
+use crate::panel::{CurrentPanel, Panel, Panels};
 use crate::record::{self, Record};
 use crate::tables::Table;
 
@@ -329,7 +329,7 @@ fn import_of(panel: &Panel, slug: &str) -> laravel::Result<(Arc<dyn crate::Resou
 /// `POST /{panel}/{resource}/import`: check the file and the columns, store the file, and queue
 /// the import.
 pub async fn store(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params(slug): Params<String>,
     input: ValidRequest<ImportInput>,
 ) -> laravel::Result<Redirect> {
@@ -430,7 +430,12 @@ pub async fn store(
             "id",
         )
         .await?;
-    ImportRecords { import: id }.dispatch().await?;
+    ImportRecords {
+        import: id,
+        panel: panel.id().to_owned(),
+    }
+    .dispatch()
+    .await?;
 
     handlers::notify(say(
         "Your import has started. You'll get a notification when it's done.",
@@ -444,12 +449,17 @@ pub async fn store(
 pub struct ImportRecords {
     /// The key of the `imports` row.
     pub import: i64,
+    /// The id of the panel it was asked for in.
+    #[serde(default)]
+    pub panel: String,
 }
 
 #[job(name = "tram.import")]
 impl ImportRecords {
-    async fn handle(self, panel: Inject<Panel>) -> laravel::Result<()> {
-        run(&panel, self.import).await
+    async fn handle(self, panels: Inject<Panels>) -> laravel::Result<()> {
+        // Jobs queued before panels had ids carry none: theirs is the first panel.
+        let panel = panels.get(&self.panel).or_else(|| panels.all().first()).or_abort(404)?;
+        run(panel, self.import).await
     }
 }
 
@@ -693,7 +703,7 @@ async fn import_row(
 
 /// `GET /{panel}/imports/{import}/failed-rows`: the rows an import couldn't save, as a CSV file
 /// with the reason in its last column. Only the user who ran the import can download them.
-pub async fn failed_rows(panel: Inject<Panel>, Params(id): Params<i64>, request: Request) -> laravel::Result<Download> {
+pub async fn failed_rows(panel: CurrentPanel, Params(id): Params<i64>, request: Request) -> laravel::Result<Download> {
     let viewer = panel.viewer(&request).await?;
     let Record(import) = record::table(IMPORTS)
         .filter(col("id").eq(id))
@@ -750,11 +760,7 @@ pub async fn failed_rows(panel: Inject<Panel>, Params(id): Params<i64>, request:
 
 /// `GET /{panel}/{resource}/import/example`: a CSV file with the importer's columns, and a row of
 /// their examples.
-pub async fn example(
-    panel: Inject<Panel>,
-    Params(slug): Params<String>,
-    request: Request,
-) -> laravel::Result<Download> {
+pub async fn example(panel: CurrentPanel, Params(slug): Params<String>, request: Request) -> laravel::Result<Download> {
     let (resource, importer) = import_of(&panel, &slug)?;
     let viewer = panel.viewer(&request).await?;
     handlers::deny(resource.can_create(&viewer))?;

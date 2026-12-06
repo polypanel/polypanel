@@ -57,7 +57,7 @@ Panel::make()
 
 A panel takes each plugin id once; a second plugin with the same id panics at startup. Read a
 plugin's options back anywhere you have the panel, such as in a handler that takes
-`Inject<Panel>`:
+[`CurrentPanel`](panels.md#several-panels):
 
 ```rust
 if let Some(blog) = panel.plugin::<BlogPlugin>() {

@@ -12,7 +12,7 @@ use serde_json::{Map, Value, json};
 use crate::auth::Viewer;
 use crate::forms::Form;
 use crate::handlers::{self, ListQuery};
-use crate::panel::Panel;
+use crate::panel::{CurrentPanel, Panel};
 use crate::query::{self, ListRequest};
 use crate::record::{self, Record};
 use crate::relationships::BelongsTo;
@@ -353,7 +353,7 @@ async fn find_related(
 /// `GET /{panel}/{resource}/{record}/relations/{relation}`: a page of the related records as JSON,
 /// searched, filtered, and sorted like a resource's list.
 pub async fn index(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params((slug, id, relationship)): Params<(String, String, String)>,
     Query(query): Query<ListQuery>,
     request: Request,
@@ -429,7 +429,7 @@ pub async fn index(
 /// `GET /{panel}/{resource}/{record}/relations/{relation}/{related}`: the edit form's values for a
 /// related record, as JSON.
 pub async fn show(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params((slug, id, relationship, key)): Params<(String, String, String, String)>,
     request: Request,
 ) -> laravel::Result<Json<Value>> {
@@ -453,7 +453,7 @@ pub async fn show(
 /// `POST /{panel}/{resource}/{record}/relations/{relation}`: create a related record that points to
 /// the owner.
 pub async fn store(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params((slug, id, relationship)): Params<(String, String, String)>,
     request: Request,
 ) -> laravel::Result<Response> {
@@ -517,7 +517,7 @@ pub async fn store(
 
 /// `PUT /{panel}/{resource}/{record}/relations/{relation}/{related}`
 pub async fn update(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params((slug, id, relationship, key)): Params<(String, String, String, String)>,
     request: Request,
 ) -> laravel::Result<Response> {
@@ -574,7 +574,7 @@ pub async fn update(
 /// `POST /{panel}/{resource}/{record}/relations/{relation}/upload`: store a file for one of the
 /// relation manager form's upload fields.
 pub async fn upload(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params((slug, id, relationship)): Params<(String, String, String)>,
     input: ValidRequest<UploadInput>,
 ) -> laravel::Result<Json<Value>> {
@@ -607,7 +607,7 @@ pub async fn upload(
 /// `POST /{panel}/{resource}/{record}/relations/{relation}/form-state`: run a live field's
 /// `after_state_updated` hook on the relation manager form's values.
 pub async fn form_state(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params((slug, id, relationship)): Params<(String, String, String)>,
     request: Request,
 ) -> laravel::Result<Json<Value>> {
@@ -645,7 +645,7 @@ pub async fn form_state(
 /// `GET /{panel}/{resource}/{record}/relations/{relation}/options/{field}`: the options of one
 /// of the relation manager form's selects that match the search.
 pub async fn options(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params((slug, id, relationship, name)): Params<(String, String, String, String)>,
     Query(query): Query<crate::options::OptionsQuery>,
     request: Request,
@@ -676,7 +676,7 @@ pub async fn options(
 /// `POST /{panel}/{resource}/{record}/relations/{relation}/options/{field}`: create a related row
 /// from one of the relation manager form's selects, and answer with it as an option.
 pub async fn create_option(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params((slug, id, relationship, name)): Params<(String, String, String, String)>,
     Query(query): Query<crate::options::OptionsQuery>,
     request: Request,
@@ -734,7 +734,7 @@ fn pivot_of(manager: &dyn RelationManager) -> laravel::Result<&str> {
 /// `GET /{panel}/{resource}/{record}/relations/{relation}/attachable`: up to 50 records of the
 /// related table that aren't attached to the owner and whose title matches `search`, as options.
 pub async fn attachable(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params((slug, id, relationship)): Params<(String, String, String)>,
     Query(query): Query<crate::options::OptionsQuery>,
     request: Request,
@@ -782,7 +782,7 @@ pub async fn attachable(
 /// `POST /{panel}/{resource}/{record}/relations/{relation}/attach`: link existing related
 /// records to the owner through the pivot table.
 pub async fn attach(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params((slug, id, relationship)): Params<(String, String, String)>,
     request: Request,
 ) -> laravel::Result<Redirect> {
@@ -841,7 +841,7 @@ pub async fn attach(
 /// `POST /{panel}/{resource}/{record}/relations/{relation}/detach`: unlink related records from
 /// the owner, keeping the records themselves.
 pub async fn detach(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params((slug, id, relationship)): Params<(String, String, String)>,
     request: Request,
 ) -> laravel::Result<Redirect> {
@@ -888,7 +888,7 @@ pub async fn detach(
 
 /// `DELETE /{panel}/{resource}/{record}/relations/{relation}/{related}`
 pub async fn destroy(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params((slug, id, relationship, key)): Params<(String, String, String, String)>,
     request: Request,
 ) -> laravel::Result<Redirect> {

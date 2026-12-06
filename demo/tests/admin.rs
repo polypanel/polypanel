@@ -20,7 +20,7 @@ async fn the_dashboard_shows_stats_and_navigation(app: Application) {
         .assert_inertia()
         .component("Tram/Dashboard")
         .equals("panel.brandName", "Tram Store")
-        .has_count("panel.navigation", 7)
+        .has_count("panel.navigation", 8)
         .equals("widgets.0.label", "Products")
         .equals("widgets.0.value", 5)
         .equals("widgets.1.value", 3)
@@ -1045,7 +1045,8 @@ async fn custom_pages_and_links_join_the_navigation(app: Application) {
             "Collections",
             "Coupons",
             "Reports",
-            "Storefront"
+            "Storefront",
+            "Support panel"
         ]
     );
     inertia

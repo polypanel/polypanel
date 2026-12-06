@@ -14,7 +14,7 @@ use crate::auth::Viewer;
 use crate::forms::{FieldKind, Form};
 use crate::infolists::{self, Infolist};
 use crate::pages::CustomPage;
-use crate::panel::Panel;
+use crate::panel::{CurrentPanel, Panel};
 use crate::query::{self, ListRequest};
 use crate::record::{self, Record};
 use crate::relation_managers;
@@ -116,7 +116,7 @@ pub(crate) fn deny(allowed: bool) -> laravel::Result<()> {
 }
 
 /// `POST /{panel}/locale` with `locale`: show the panel in that language from now on.
-pub async fn switch_locale(panel: Inject<Panel>, request: Request) -> laravel::Result<Redirect> {
+pub async fn switch_locale(panel: CurrentPanel, request: Request) -> laravel::Result<Redirect> {
     let input: Map<String, Value> = request.parse()?;
     if let Some(locale) = input.get("locale").and_then(Value::as_str)
         && panel.supports(locale)
@@ -147,7 +147,7 @@ pub struct DashboardQuery {
 }
 
 /// `GET /{panel}`: the dashboard with the panel's widgets, narrowed by its filters.
-pub async fn dashboard(panel: Inject<Panel>, request: Request) -> laravel::Result<Page> {
+pub async fn dashboard(panel: CurrentPanel, request: Request) -> laravel::Result<Page> {
     let viewer = panel.viewer(&request).await?;
     let query: DashboardQuery = request.query().await?;
     let values = panel.dashboard_filter_values(&query.filters);
@@ -172,7 +172,7 @@ pub async fn dashboard(panel: Inject<Panel>, request: Request) -> laravel::Resul
 
 /// `GET /{panel}/widgets/{widget}`: one dashboard widget's JSON, with the dashboard's filters,
 /// for a widget that polls.
-pub async fn widget(panel: Inject<Panel>, Params(id): Params<usize>, request: Request) -> laravel::Result<Json<Value>> {
+pub async fn widget(panel: CurrentPanel, Params(id): Params<usize>, request: Request) -> laravel::Result<Json<Value>> {
     let viewer = panel.viewer(&request).await?;
     let query: DashboardQuery = request.query().await?;
     let values = panel.dashboard_filter_values(&query.filters);
@@ -194,7 +194,7 @@ async fn custom_page(panel: &Panel, page: &dyn CustomPage, request: &Request) ->
 
 /// `GET /{panel}/{resource}`: a searchable, sortable, filterable, paginated table.
 pub async fn index(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params(slug): Params<String>,
     Query(query): Query<ListQuery>,
     request: Request,
@@ -341,7 +341,7 @@ fn create_defaults(form: &Form) -> Map<String, Value> {
 
 /// `GET /{panel}/{resource}/create`: the create page, or for a simple resource, the list page
 /// with the create modal open.
-pub async fn create(panel: Inject<Panel>, Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
+pub async fn create(panel: CurrentPanel, Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let resource = find(&panel, &slug)?;
     let viewer = panel.viewer(&request).await?;
     deny(resource.can_create(&viewer))?;
@@ -377,7 +377,7 @@ fn after_saving(panel: &Panel, slug: &str, request: &Request) -> Response {
 const MODAL_HEADER: &str = "x-tram-modal";
 
 /// `POST /{panel}/{resource}`
-pub async fn store(panel: Inject<Panel>, Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
+pub async fn store(panel: CurrentPanel, Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let resource = find(&panel, &slug)?;
     let viewer = panel.viewer(&request).await?;
     deny(resource.can_create(&viewer))?;
@@ -438,7 +438,7 @@ pub async fn store(panel: Inject<Panel>, Params(slug): Params<String>, request: 
 /// `POST /{panel}/{resource}/form-state`: run a live field's `after_state_updated` hook on the
 /// form's values, and answer with the fields it changed.
 pub async fn form_state(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params(slug): Params<String>,
     request: Request,
 ) -> laravel::Result<Json<Value>> {
@@ -527,7 +527,7 @@ fn record_title(resource: &dyn Resource, record: &Record) -> Option<String> {
 
 /// `GET /{panel}/{resource}/{record}`: the record's infolist.
 pub async fn view(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params((slug, id)): Params<(String, String)>,
     request: Request,
 ) -> laravel::Result<Page> {
@@ -602,7 +602,7 @@ async fn db_first(table: &str, key: &str, value: DbValue<'static>) -> laravel::R
 /// `GET /{panel}/{resource}/{record}/edit`: the edit page, or for a simple resource, the list
 /// page with the edit modal open.
 pub async fn edit(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params((slug, id)): Params<(String, String)>,
     request: Request,
 ) -> laravel::Result<Response> {
@@ -652,7 +652,7 @@ async fn edit_values(
 
 /// `GET /{panel}/{resource}/{record}/form`: the edit form and its values, for a modal.
 pub async fn edit_form(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params((slug, id)): Params<(String, String)>,
     request: Request,
 ) -> laravel::Result<Json<Value>> {
@@ -715,7 +715,7 @@ pub(crate) fn form_values(form: &Form, record: &mut Record, key: &str) -> Map<St
 
 /// `PUT /{panel}/{resource}/{record}`
 pub async fn update(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params((slug, id)): Params<(String, String)>,
     request: Request,
 ) -> laravel::Result<Response> {
@@ -923,7 +923,7 @@ async fn remove_many(panel: &Panel, slug: &str, request: &Request, removal: Remo
 
 /// `DELETE /{panel}/{resource}/{record}`: trash the record with soft deletes, else delete it.
 pub async fn destroy(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params((slug, id)): Params<(String, String)>,
     request: Request,
 ) -> laravel::Result<Redirect> {
@@ -932,7 +932,7 @@ pub async fn destroy(
 
 /// `POST /{panel}/{resource}/{record}/restore`
 pub async fn restore(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params((slug, id)): Params<(String, String)>,
     request: Request,
 ) -> laravel::Result<Redirect> {
@@ -941,7 +941,7 @@ pub async fn restore(
 
 /// `DELETE /{panel}/{resource}/{record}/force`
 pub async fn force_destroy(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params((slug, id)): Params<(String, String)>,
     request: Request,
 ) -> laravel::Result<Redirect> {
@@ -950,7 +950,7 @@ pub async fn force_destroy(
 
 /// `POST /{panel}/{resource}/bulk-delete`
 pub async fn bulk_destroy(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params(slug): Params<String>,
     request: Request,
 ) -> laravel::Result<Redirect> {
@@ -959,7 +959,7 @@ pub async fn bulk_destroy(
 
 /// `POST /{panel}/{resource}/bulk-restore`
 pub async fn bulk_restore(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params(slug): Params<String>,
     request: Request,
 ) -> laravel::Result<Redirect> {
@@ -968,7 +968,7 @@ pub async fn bulk_restore(
 
 /// `POST /{panel}/{resource}/bulk-force-delete`
 pub async fn bulk_force_destroy(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params(slug): Params<String>,
     request: Request,
 ) -> laravel::Result<Redirect> {
@@ -1012,7 +1012,7 @@ pub(crate) async fn find_action(
 /// `after_state_updated` hook on the action form's values. The body names the record a record
 /// action runs on as `_record`.
 pub async fn action_form_state(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params((slug, scope, name)): Params<(String, String, String)>,
     request: Request,
 ) -> laravel::Result<Json<Value>> {
@@ -1031,7 +1031,7 @@ pub async fn action_form_state(
 /// The body holds the action's form values, plus `_record` (the key a record action runs on) or
 /// `_ids` (the keys a bulk action runs on).
 pub async fn run_action(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params((slug, scope, name)): Params<(String, String, String)>,
     request: Request,
 ) -> laravel::Result<Response> {
@@ -1110,7 +1110,7 @@ pub struct SearchQuery {
 /// `GET /{panel}/search?q=`: records matching `q` in each resource's globally searchable
 /// attributes, grouped by resource, linked to the pages the viewer may open.
 pub async fn global_search(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Query(query): Query<SearchQuery>,
     request: Request,
 ) -> laravel::Result<Json<Value>> {
@@ -1204,7 +1204,7 @@ pub async fn global_search(
 /// (search, filters, sort), or only the selected ones. A table that queues large exports queues
 /// this one when it has more rows than that, and sends the user back to the list.
 pub async fn export(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params(slug): Params<String>,
     Query(query): Query<ListQuery>,
     request: Request,
@@ -1318,11 +1318,7 @@ pub(crate) fn csv_field(text: &str) -> String {
 
 /// `POST /{panel}/{resource}/reorder` with `ids` in their new order: give those records the same
 /// set of positions they had, in the new order, so records on other pages keep their places.
-pub async fn reorder(
-    panel: Inject<Panel>,
-    Params(slug): Params<String>,
-    request: Request,
-) -> laravel::Result<Redirect> {
+pub async fn reorder(panel: CurrentPanel, Params(slug): Params<String>, request: Request) -> laravel::Result<Redirect> {
     let resource = find(&panel, &slug)?;
     let viewer = panel.viewer(&request).await?;
     let table = resource.table(Table::make());

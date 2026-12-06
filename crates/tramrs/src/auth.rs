@@ -32,15 +32,7 @@ impl UserLoader {
                 let Some(user) = request.user::<U>().await? else {
                     return Ok(Viewer::default());
                 };
-                let fields = serde_json::to_value(&user).unwrap_or_default();
-                let text = |name: &str| fields.get(name).and_then(|value| value.as_str()).map(str::to_owned);
-                Ok(Viewer {
-                    id: serde_json::to_value(user.auth_id()).ok(),
-                    user: Some(Arc::new(user) as Erased),
-                    name: text("name"),
-                    email: text("email"),
-                    locale: String::new(),
-                })
+                Ok(Viewer::of(user))
             })
         }))
     }
@@ -66,6 +58,21 @@ pub struct Viewer {
     name: Option<String>,
     email: Option<String>,
     pub(crate) locale: String,
+}
+
+impl Viewer {
+    /// The viewer for a logged-in `user`.
+    pub(crate) fn of<U: Authenticatable + serde::Serialize + Send + Sync + 'static>(user: U) -> Self {
+        let fields = serde_json::to_value(&user).unwrap_or_default();
+        let text = |name: &str| fields.get(name).and_then(|value| value.as_str()).map(str::to_owned);
+        Viewer {
+            id: serde_json::to_value(user.auth_id()).ok(),
+            user: Some(Arc::new(user) as Erased),
+            name: text("name"),
+            email: text("email"),
+            locale: String::new(),
+        }
+    }
 }
 
 impl Viewer {

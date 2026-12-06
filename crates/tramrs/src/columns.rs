@@ -7,14 +7,14 @@ use laravel::validation::{InvalidInput, Rules};
 use serde_json::{Map, Number, Value, json};
 
 use crate::handlers::{deny, find, find_record, permissions};
-use crate::panel::Panel;
+use crate::panel::CurrentPanel;
 use crate::record;
 use crate::tables::{ColumnFormat, Table};
 
 /// `PATCH /{panel}/{resource}/{record}/columns/{column}` with `{ "value": … }`: check the viewer
 /// may edit the row, convert and validate the value, save it, and answer with the saved value.
 pub async fn update(
-    panel: Inject<Panel>,
+    panel: CurrentPanel,
     Params((slug, id, name)): Params<(String, String, String)>,
     request: Request,
 ) -> laravel::Result<Json<Value>> {

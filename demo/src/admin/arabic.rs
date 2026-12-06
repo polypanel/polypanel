@@ -15,6 +15,7 @@ pub const TRANSLATIONS: &[(&str, &str)] = &[
     ("Insights", "التحليلات"),
     ("Reports", "التقارير"),
     ("Storefront", "واجهة المتجر"),
+    ("Support panel", "لوحة الدعم"),
     // Columns and fields
     ("Name", "الاسم"),
     ("Email", "البريد الإلكتروني"),
