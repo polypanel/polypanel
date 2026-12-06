@@ -66,6 +66,7 @@ pub(crate) fn guest_panel(panel: &Panel, request: &Request, scope: &str) -> Valu
     json!({
         "brandName": panel.brand_name(),
         "primaryColor": panel.primary_color(),
+        "theme": panel.theme(),
         "language": panel.language(&panel.locale_for(request)),
         "hooks": panel.render_hooks(scope),
     })

@@ -63,6 +63,7 @@ and columns as described in [Forms](forms.md) and [Tables](tables.md).
 | `make:tram-resource Product --generate` | A form and table built from the table's columns |
 | `make:tram-resource Tag --simple` | A [simple resource](resources.md#simple-resources), managed in modals |
 | `make:tram-page SalesOverview` | `src/admin/sales_overview.rs` and `resources/js/pages/Admin/SalesOverview.tsx` |
+| `make:tram-plugin Blog` | `src/admin/blog.rs` and `resources/js/plugins/blog.tsx`, a [plugin](plugins.md) |
 | `tram:notifications-table` | A migration for the `notifications` table of [database notifications](notifications.md) |
 | `tram:imports-table` | A migration for the `imports` and `failed_import_rows` tables of [imports](imports.md) |
 | `tram:exports-table` | A migration for the `exports` table of [queued exports](tables.md#queued-exports) |

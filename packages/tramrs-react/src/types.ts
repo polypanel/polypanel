@@ -63,6 +63,8 @@ export type PanelProps = {
     id: string;
     brandName: string;
     primaryColor: string;
+    /** The panel's font, stylesheets, and CSS variables. */
+    theme?: PanelTheme;
     dashboardUrl: string;
     dashboardActive: boolean;
     navigation: NavigationItem[];
@@ -411,4 +413,11 @@ export type AppAuthentication = {
     recoveryCodesLeft: number;
     url: string;
     recoveryCodesUrl: string;
+};
+
+/** The panel's theme beyond its primary color: `.font(..)`, `.stylesheet(..)`, `.css_variable(..)`. */
+export type PanelTheme = {
+    font: { family: string; url: string } | null;
+    stylesheets: string[];
+    variables: Record<string, string>;
 };

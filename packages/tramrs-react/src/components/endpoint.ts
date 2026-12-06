@@ -26,3 +26,18 @@ export function withoutFiles<T extends Record<string, unknown>>(record: T): [T, 
     const { _files, ...values } = record;
     return [values as T, (_files as Record<string, string> | undefined) ?? {}];
 }
+
+/**
+ * Send JSON to one of the panel's routes, such as a plugin's, with the CSRF token, and answer the
+ * JSON it returns. Fails on a response that isn't a success.
+ */
+export async function fetchJson<T = unknown>(url: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
+    const response = await fetch(url, {
+        method: options.method ?? 'GET',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-XSRF-TOKEN': xsrfToken() },
+        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    });
+    if (!response.ok) throw new Error(`${options.method ?? 'GET'} ${url} answered ${response.status}`);
+    return (await response.json()) as T;
+}

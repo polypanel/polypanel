@@ -2,3 +2,4 @@
 //! public API, and its React half is registered in `resources/js/app.tsx`.
 
 pub mod store_tools;
+pub mod workspace_theme;

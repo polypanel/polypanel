@@ -145,6 +145,7 @@ cargo run -- make:tram-resource Product              # src/admin/products.rs, fo
 cargo run -- make:tram-resource Product --generate   # build the form and table from the columns
 cargo run -- make:tram-resource Person --table people
 cargo run -- make:tram-page SalesOverview            # a custom page and its React component
+cargo run -- make:tram-plugin Blog                   # a plugin's Rust and React halves
 cargo run -- tram:notifications-table               # the migration for database notifications
 cargo run -- tram:imports-table                     # the migration for CSV imports
 cargo run -- tram:exports-table                     # the migration for queued exports
@@ -259,8 +260,9 @@ you pass `--force`. Without the service provider, add the commands with
 - **Lifecycle hooks**: `mutate_before_create` and `mutate_before_save` change the validated input
   (keys they add are saved too), and `after_create`, `after_save`, `before_delete`, `after_delete`,
   and `after_restore` run async code with the record.
-- **Plugins**: a `Plugin` adds its resources, pages, widgets, translations, and render hooks with
-  `Panel::make().plugin(..)`. `CustomField`, `CustomColumn`, and `CustomEntry` render React
+- **Plugins**: a `Plugin` adds its resources, pages, widgets, translations, render hooks, routes,
+  migrations, and theme (font, colors, stylesheets) with `Panel::make().plugin(..)`;
+  `make:tram-plugin Blog` writes one. `CustomField`, `CustomColumn`, and `CustomEntry` render React
   components a plugin registers with `registerPlugin`, and render hooks place components in the
   sidebar, top bar, page content, and login page.
 - **Custom pages and navigation**: a `CustomPage` (slug, title, Inertia component, async props,
@@ -388,8 +390,8 @@ The demo's HTTP tests (`demo/tests/admin.rs`) cover the dashboard, searching, so
 validation, creating, editing, deleting, bulk deleting, view pages, actions, policies, hooks,
 login, soft deletes, dashboard widgets, global search, table extras, custom pages, reactive fields,
 relation managers, plugins, file uploads, relationships, and Arabic localization;
-`demo/tests/tenancy.rs` covers multi-tenancy, and `demo/tests/mfa.rs` multi-factor
-authentication.
+`demo/tests/tenancy.rs` covers multi-tenancy, `demo/tests/mfa.rs` multi-factor
+authentication, and `demo/tests/plugins.rs` plugin routes, migrations, and themes.
 
 ## Roadmap
 

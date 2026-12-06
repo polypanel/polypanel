@@ -134,9 +134,38 @@ struct PanelInner {
     /// Which logged-in users may use the panel.
     access: Option<Arc<AccessFn>>,
     tenancy: Option<crate::tenancy::Tenancy>,
+    /// Routes of the application's or plugins' own, behind the panel's login.
+    routes: Vec<Arc<RoutesFn>>,
+    /// Routes anyone reaches.
+    public_routes: Vec<Arc<RoutesFn>>,
+    theme: Theme,
 }
 
 type AccessFn = dyn Fn(&Viewer) -> bool + Send + Sync;
+type RoutesFn = dyn Fn(&mut laravel::routing::Router) + Send + Sync;
+
+/// The panel's font, stylesheets, and CSS variables, beyond its primary color.
+#[derive(Clone, Default)]
+struct Theme {
+    /// The font family, and the stylesheet that loads it.
+    font: Option<(String, String)>,
+    stylesheets: Vec<String>,
+    variables: Vec<(String, String)>,
+}
+
+impl Theme {
+    fn props(&self) -> Value {
+        json!({
+            "font": self.font.as_ref().map(|(family, url)| json!({ "family": family, "url": url })),
+            "stylesheets": self.stylesheets,
+            "variables": self
+                .variables
+                .iter()
+                .map(|(name, value)| (name.clone(), Value::from(value.as_str())))
+                .collect::<serde_json::Map<String, Value>>(),
+        })
+    }
+}
 
 /// Builds a [`Panel`]. Start with [`Panel::make`].
 pub struct PanelBuilder {
@@ -175,6 +204,9 @@ impl Panel {
                 render_hooks: RenderHooks::default(),
                 access: None,
                 tenancy: None,
+                routes: Vec::new(),
+                public_routes: Vec::new(),
+                theme: Theme::default(),
             },
         }
     }
@@ -209,6 +241,21 @@ impl Panel {
 
     pub fn primary_color(&self) -> &str {
         &self.inner.primary_color
+    }
+
+    /// The `theme` prop of every page: the font, stylesheets, and CSS variables.
+    pub(crate) fn theme(&self) -> Value {
+        self.inner.theme.props()
+    }
+
+    /// The routes the panel's members reach, from [`PanelBuilder::routes`].
+    pub(crate) fn extra_routes(&self) -> &[Arc<RoutesFn>] {
+        &self.inner.routes
+    }
+
+    /// The routes anyone reaches, from [`PanelBuilder::public_routes`].
+    pub(crate) fn public_routes(&self) -> &[Arc<RoutesFn>] {
+        &self.inner.public_routes
     }
 
     /// Whether the panel serves its own login, logout, and profile pages.
@@ -312,6 +359,11 @@ impl Panel {
     /// or `login`.
     pub(crate) fn render_hooks(&self, scope: &str) -> Value {
         self.inner.render_hooks.to_json(scope)
+    }
+
+    /// Every plugin the panel took.
+    pub(crate) fn plugins(&self) -> &[Arc<dyn Plugin>] {
+        &self.inner.plugins
     }
 
     /// Whether the panel took a plugin with this [`id`](Plugin::id).
@@ -478,6 +530,7 @@ impl Panel {
             "id": self.inner.id,
             "brandName": self.inner.brand_name,
             "primaryColor": self.inner.primary_color,
+            "theme": self.theme(),
             "dashboardUrl": self.inner.path,
             "dashboardActive": active.is_none(),
             "navigation": navigation,
@@ -519,10 +572,74 @@ impl PanelBuilder {
         self
     }
 
-    /// A Tailwind palette name, such as `amber`, `indigo`, or `emerald`.
+    /// A Tailwind palette name, such as `amber`, `indigo`, or `emerald`, or a hex color, such
+    /// as `#0f766e`, whose lighter and darker shades Tram mixes.
     #[must_use]
     pub fn primary_color(mut self, color: impl Into<String>) -> Self {
         self.inner.primary_color = color.into();
+        self
+    }
+
+    /// Set the panel's font: a family from [Bunny Fonts](https://fonts.bunny.net), such as
+    /// `Cairo` or `IBM Plex Sans Arabic`, which Tram loads in weights 400 to 700.
+    #[must_use]
+    pub fn font(self, family: impl Into<String>) -> Self {
+        let family = family.into();
+        let slug = family.to_lowercase().split_whitespace().collect::<Vec<_>>().join("-");
+        let url = format!("https://fonts.bunny.net/css?family={slug}:400,500,600,700&display=swap");
+        self.font_url(family, url)
+    }
+
+    /// Set the panel's font to `family`, loaded by the stylesheet at `url`, such as one of yours
+    /// in `public/`.
+    #[must_use]
+    pub fn font_url(mut self, family: impl Into<String>, url: impl Into<String>) -> Self {
+        self.inner.theme.font = Some((family.into(), url.into()));
+        self
+    }
+
+    /// Add a stylesheet to every page of the panel, after Tram's own, such as `/css/brand.css`.
+    /// A plugin can bring one to theme the panel.
+    #[must_use]
+    pub fn stylesheet(mut self, url: impl Into<String>) -> Self {
+        let url = url.into();
+        if !self.inner.theme.stylesheets.contains(&url) {
+            self.inner.theme.stylesheets.push(url);
+        }
+        self
+    }
+
+    /// Set a CSS variable on every page of the panel, such as `("--radius-lg", "0.25rem")` for
+    /// squarer cards, or `("--color-gray-50", "#f8fafc")`.
+    #[must_use]
+    pub fn css_variable(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
+        let name = name.into();
+        let value = value.into();
+        self.inner.theme.variables.retain(|(existing, _)| *existing != name);
+        self.inner.theme.variables.push((name, value));
+        self
+    }
+
+    /// Serve routes of your own, or a plugin's, under the panel's path and behind its login,
+    /// email verification, `can_access`, and tenant. Handlers take
+    /// [`CurrentPanel`](crate::CurrentPanel) to know the panel:
+    ///
+    /// ```ignore
+    /// panel.routes(|route| {
+    ///     route.get("/blog/stats", blog::stats);
+    /// })
+    /// ```
+    #[must_use]
+    pub fn routes(mut self, routes: impl Fn(&mut laravel::routing::Router) + Send + Sync + 'static) -> Self {
+        self.inner.routes.push(Arc::new(routes));
+        self
+    }
+
+    /// Serve routes anyone reaches, logged in or not, under the panel's path, such as a webhook
+    /// or a public feed.
+    #[must_use]
+    pub fn public_routes(mut self, routes: impl Fn(&mut laravel::routing::Router) + Send + Sync + 'static) -> Self {
+        self.inner.public_routes.push(Arc::new(routes));
         self
     }
 

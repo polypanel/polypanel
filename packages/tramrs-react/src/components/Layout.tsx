@@ -8,6 +8,7 @@ import { useDocumentLanguage, useLanguage, useT } from './i18n';
 import { Icon } from './Icon';
 import { NotificationBell } from './notifications';
 import { TenantMenu } from './TenantMenu';
+import { ThemeHead } from './ThemeHead';
 import { ThemeMenu } from './ThemeMenu';
 import { primaryStyle, usePrimaryColor } from './theme';
 
@@ -163,7 +164,7 @@ export function Layout({ panel, title, breadcrumbs = [], actions, children }: Pr
     const [open, setOpen] = useState(false);
     const t = useT();
     useDocumentLanguage();
-    usePrimaryColor(panel.primaryColor);
+    usePrimaryColor(panel.primaryColor, panel.theme);
 
     const sidebar = (
         <nav className="flex flex-1 flex-col gap-y-6">
@@ -182,8 +183,9 @@ export function Layout({ panel, title, breadcrumbs = [], actions, children }: Pr
     );
 
     return (
-        <div style={primaryStyle(panel.primaryColor)} className="tram-root min-h-screen bg-gray-50 font-sans text-gray-950">
+        <div style={primaryStyle(panel.primaryColor, panel.theme)} className="tram-root min-h-screen bg-gray-50 font-sans text-gray-950">
             <Head title={`${title} - ${panel.brandName}`} />
+            <ThemeHead theme={panel.theme} />
             <Toast />
 
             {open && (

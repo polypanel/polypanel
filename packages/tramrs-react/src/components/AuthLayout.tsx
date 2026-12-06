@@ -1,14 +1,15 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
-import type { Notification } from '../types';
+import type { Notification, PanelTheme } from '../types';
 import { inputClasses } from './fields';
 import { useDocumentLanguage } from './i18n';
 import { Icon } from './Icon';
+import { ThemeHead } from './ThemeHead';
 import { useTheme } from './ThemeMenu';
 import { primaryStyle, usePrimaryColor } from './theme';
 
-export type GuestPanel = { brandName: string; primaryColor: string };
+export type GuestPanel = { brandName: string; primaryColor: string; theme?: PanelTheme };
 
 type Props = {
     panel: GuestPanel;
@@ -26,13 +27,14 @@ type Props = {
 export function AuthLayout({ panel, title, heading, description, before, after, children }: Props) {
     useTheme();
     useDocumentLanguage();
-    usePrimaryColor(panel.primaryColor);
+    usePrimaryColor(panel.primaryColor, panel.theme);
     const flash = usePage().flash as Record<string, unknown> | undefined;
     const notification = flash?.tram as Notification | undefined;
 
     return (
-        <div style={primaryStyle(panel.primaryColor)} className="tram-root flex min-h-screen items-center justify-center bg-gray-50 px-4 py-12 font-sans text-gray-950">
+        <div style={primaryStyle(panel.primaryColor, panel.theme)} className="tram-root flex min-h-screen items-center justify-center bg-gray-50 px-4 py-12 font-sans text-gray-950">
             <Head title={`${title} - ${panel.brandName}`} />
+            <ThemeHead theme={panel.theme} />
             <div className="w-full max-w-sm">
                 <div className="mb-8 flex flex-col items-center gap-3 text-center">
                     <span className="grid size-12 place-items-center rounded-xl bg-(--tram-primary-600) text-lg font-bold text-white">{panel.brandName.charAt(0)}</span>

@@ -1,5 +1,5 @@
-import { type CustomColumnProps, type CustomEntryProps, type CustomFieldProps, type CustomWidgetProps, definePlugin, type HookComponentProps, useT } from '@tramrs/react';
-import { useState } from 'react';
+import { type CustomColumnProps, type CustomEntryProps, type CustomFieldProps, type CustomWidgetProps, definePlugin, fetchJson, type HookComponentProps, useT } from '@tramrs/react';
+import { useEffect, useState } from 'react';
 
 /** The browser half of the demo's `StoreToolsPlugin`: the components its Rust half names. */
 export default definePlugin({
@@ -78,13 +78,39 @@ function StarRatingEntry({ value, props }: CustomEntryProps) {
     return <Stars value={value} max={maxOf(props)} />;
 }
 
-function StoreStatus() {
+/** Whether the store is open, from the plugin's own route; clicking it opens or closes the store. */
+function StoreStatus({ panel }: HookComponentProps) {
     const t = useT();
+    const url = `${panel.dashboardUrl ?? ''}/store-tools/status`;
+    const [open, setOpen] = useState<boolean | null>(null);
+    const [busy, setBusy] = useState(false);
+
+    useEffect(() => {
+        fetchJson<{ open: boolean }>(url)
+            .then((status) => setOpen(status.open))
+            .catch(() => {});
+    }, [url]);
+
+    function toggle() {
+        setBusy(true);
+        fetchJson<{ open: boolean }>(url, { method: 'POST', body: { open: !open } })
+            .then((status) => setOpen(status.open))
+            .catch(() => {})
+            .finally(() => setBusy(false));
+    }
+
+    if (open === null) return null;
     return (
-        <span className="hidden items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 ring-1 ring-emerald-600/20 sm:inline-flex">
-            <span className="size-1.5 rounded-full bg-emerald-500" />
-            {t('Store open')}
-        </span>
+        <button
+            type="button"
+            onClick={toggle}
+            disabled={busy}
+            title={open ? t('Close the store') : t('Open the store')}
+            className={`hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ring-1 sm:inline-flex ${open ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/20' : 'bg-gray-50 text-gray-600 ring-gray-500/20'}`}
+        >
+            <span className={`size-1.5 rounded-full ${open ? 'bg-emerald-500' : 'bg-gray-400'}`} />
+            {open ? t('Store open') : t('Store closed')}
+        </button>
     );
 }
 

@@ -127,6 +127,17 @@ impl ServiceProvider for TramServiceProvider {
         app.instance(self.panels[0].clone());
         app.instance(panel::Panels::new(self.panels.clone()));
         commands::register(app.commands());
+        // Each plugin's migrations, once, however many panels took it.
+        let mut migrated: Vec<&str> = Vec::new();
+        for plugin in self.panels.iter().flat_map(|panel| panel.plugins()) {
+            if migrated.contains(&plugin.id()) {
+                continue;
+            }
+            migrated.push(plugin.id());
+            if let Some(migrations) = plugin.migrations() {
+                app.migrations().add(migrations);
+            }
+        }
         for panel in &self.panels {
             serve(app, panel.clone());
         }
@@ -141,7 +152,17 @@ fn serve(app: &mut Registrar, panel: Panel) {
             let access = || accounts::PanelAccess { panel: panel.clone() };
             route.prefix(&path).group(|anyone| {
                 anyone.post("/locale", handlers::switch_locale);
+                for routes in panel.public_routes() {
+                    routes(anyone);
+                }
             });
+            // Tram's routes, then the application's and plugins' own.
+            let routes = |route: &mut Router| {
+                routes(route);
+                for extra in panel.extra_routes() {
+                    extra(route);
+                }
+            };
             match panel.login_routes().copied() {
                 Some(login_routes) => {
                     let guard = || login::PanelAuthenticate {

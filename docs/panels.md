@@ -20,7 +20,7 @@ Panel::make()
 | `id` | `admin` | Tells [several panels](#several-panels) apart |
 | `path` | `/admin` | Where the panel is served |
 | `brand_name` | `Admin` | The name in the sidebar and page titles |
-| `primary_color` | `amber` | `amber`, `orange`, `rose`, `emerald`, `teal`, `sky`, `blue`, `indigo`, or `violet` |
+| `primary_color` | `amber` | `amber`, `orange`, `rose`, `emerald`, `teal`, `sky`, `blue`, `indigo`, `violet`, or a hex color such as `#0f766e` |
 | `resource` | | Add a [resource](resources.md) |
 | `page` | | Add a [custom page](custom-pages.md) |
 | `widget`, `widgets` | | Add [dashboard widgets](dashboard.md) |
@@ -148,6 +148,9 @@ choice in the browser. See [The React package](frontend.md#dark-mode) to avoid a
 light theme when a page loads.
 
 ![Dark mode](screenshots/dark.png)
+
+The font, extra stylesheets, and CSS variables are set with `.font(..)`, `.stylesheet(..)`, and
+`.css_variable(..)`, on the panel or from a [theme plugin](plugins.md#themes).
 
 ## Languages
 

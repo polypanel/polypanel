@@ -47,8 +47,25 @@ pub trait Plugin: Any + Send + Sync {
     /// [`Panel::plugin`](crate::Panel::plugin).
     fn id(&self) -> &str;
 
-    /// Add the plugin's resources, pages, widgets, navigation, translations, and render hooks.
+    /// Add the plugin's resources, pages, widgets, navigation, translations, render hooks,
+    /// routes, and theme.
     fn register(&self, panel: PanelBuilder) -> PanelBuilder;
+
+    /// The plugin's migrations, which `migrate` runs with the application's. Write them in the
+    /// plugin crate's own `database/migrations` folder, and answer them here:
+    ///
+    /// ```ignore
+    /// laravel::db::migrations!(fn migrations = "database/migrations");
+    ///
+    /// fn migrations(&self) -> Option<laravel::db::Migrations> {
+    ///     Some(migrations())
+    /// }
+    /// ```
+    ///
+    /// A plugin in several panels has its migrations run once.
+    fn migrations(&self) -> Option<laravel::db::Migrations> {
+        None
+    }
 }
 
 #[cfg(test)]

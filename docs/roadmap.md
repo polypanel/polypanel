@@ -24,11 +24,11 @@ queued exports for large tables (item 13).
 ## Phase 4: the framework
 
 Done: several panels in one application (item 16), multi-tenancy (item 14), and multi-factor
-authentication with an authenticator app and recovery codes (item 15).
+authentication with an authenticator app and recovery codes (item 15), and plugins with their own
+routes, migrations, and themes, made with `make:tram-plugin` (item 17).
 
 | # | Item | Scope | Size |
 | --- | --- | --- | --- |
-| 17 | Plugins, round two | `make:tram-plugin`, plugin routes and migrations, a theme API (CSS, fonts, colors) | M |
 | 18 | Testing helpers | Helpers for testing your own resources | M |
 | 19 | Publishing | crates.io and npm packages, a documentation site, versioning and a changelog, more languages | M |
 
@@ -42,7 +42,7 @@ deletes, database notifications under a bell, several panels in one application,
 tenant switcher, login and profile, registration, password reset by email, email verification, multi-factor
 authentication, dashboard
 widgets with filters, polling, and custom widgets, global search, custom pages, Arabic and right-to-left layouts, dark mode, relation
-managers, plugins with render hooks and custom components, file uploads with image columns and
+managers, plugins with render hooks, custom components, routes, migrations, and themes, file uploads with image columns and
 entries, and stronger relationships: selects that search on the server or preload, creating options
 from a select, many-to-many selects and relation managers that attach and detach, and has one
 layouts.

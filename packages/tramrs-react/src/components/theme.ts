@@ -1,6 +1,6 @@
 import { type CSSProperties, useEffect } from 'react';
 
-import type { Color } from '../types';
+import type { Color, PanelTheme } from '../types';
 
 // Tailwind can't generate classes for a color chosen at runtime, so the panel's primary palette is
 // set as CSS variables that `bg-(--tram-primary-600)` and friends read.
@@ -16,9 +16,21 @@ const palettes: Record<string, [string, string, string, string, string]> = {
     violet: ['#f5f3ff', '#ede9fe', '#8b5cf6', '#7c3aed', '#6d28d9'],
 };
 
-export function primaryStyle(color: string): CSSProperties {
-    const [p50, p100, p500, p600, p700] = palettes[color] ?? palettes.amber;
+/** A palette mixed from one hex color, for a primary color that isn't a palette name. */
+function mixed(color: string): [string, string, string, string, string] {
+    return [
+        `color-mix(in oklab, ${color} 8%, white)`,
+        `color-mix(in oklab, ${color} 18%, white)`,
+        `color-mix(in oklab, ${color} 82%, white)`,
+        color,
+        `color-mix(in oklab, ${color} 82%, black)`,
+    ];
+}
+
+export function primaryStyle(color: string, theme?: PanelTheme | null): CSSProperties {
+    const [p50, p100, p500, p600, p700] = /^#[0-9a-f]{3,8}$/i.test(color) ? mixed(color) : (palettes[color] ?? palettes.amber);
     return {
+        ...themeVariables(theme),
         '--tram-primary-50': p50,
         '--tram-primary-100': p100,
         '--tram-primary-500': p500,
@@ -31,12 +43,25 @@ export function primaryStyle(color: string): CSSProperties {
  * Set the primary palette on the page's root element too, for what renders outside the layout,
  * such as modals and menus portaled into `document.body`.
  */
-export function usePrimaryColor(color: string) {
+export function usePrimaryColor(color: string, theme?: PanelTheme | null) {
+    const key = JSON.stringify(theme ?? null);
     useEffect(() => {
         const root = document.documentElement;
-        const style = primaryStyle(color) as Record<string, string>;
+        const style = primaryStyle(color, theme) as Record<string, string>;
         for (const [name, value] of Object.entries(style)) root.style.setProperty(name, value);
-    }, [color]);
+        return () => {
+            for (const name of Object.keys(themeVariables(theme))) root.style.removeProperty(name);
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [color, key]);
+}
+
+/** The CSS variables of the panel's theme: its own, and the font. */
+function themeVariables(theme?: PanelTheme | null): Record<string, string> {
+    if (!theme) return {};
+    const variables: Record<string, string> = { ...theme.variables };
+    if (theme.font) variables['--font-sans'] = `'${theme.font.family}', ui-sans-serif, system-ui, sans-serif`;
+    return variables;
 }
 
 export const badgeClasses: Record<Color, string> = {

@@ -1,14 +1,35 @@
 # Plugins
 
 A plugin packages part of a panel so another application can add it in one line: resources,
-custom pages, widgets, navigation, translations, render hooks, and React components for custom
-fields, columns, and entries. A plugin has two halves:
+custom pages, widgets, navigation, translations, render hooks, routes, database tables, a theme,
+and React components for custom fields, columns, and entries. A plugin has two halves:
 
 - a Rust half, which implements `Plugin` and adds its parts to the panel;
 - a React half, which registers the components its Rust half names.
 
 The demo's `StoreToolsPlugin` (`demo/src/plugins/store_tools.rs` and
-`demo/resources/js/plugins/store-tools.tsx`) is a complete example.
+`demo/resources/js/plugins/store-tools.tsx`) is a complete example, with its own table and routes,
+and `WorkspaceThemePlugin` (`demo/src/plugins/workspace_theme.rs`) is a theme.
+
+## Making a plugin
+
+```shell
+cargo run -- make:tram-plugin Blog
+```
+
+writes `src/admin/blog.rs`, with a `BlogPlugin` that adds a top bar badge and a route, and its
+React half, `resources/js/plugins/blog.tsx`; and adds `.plugin(blog::BlogPlugin::make())` to the
+admin panel. Register the React half in `resources/js/app.tsx`, as the command says:
+
+```tsx
+import { registerPlugin } from '@tramrs/react';
+import blog from './plugins/blog';
+
+registerPlugin(blog);
+```
+
+To share it between applications, move both halves into a crate and an npm package of their
+own: a plugin only uses Tram's public API.
 
 ## The Rust half
 
@@ -65,6 +86,92 @@ if let Some(blog) = panel.plugin::<BlogPlugin>() {
 }
 let has_blog = panel.has_plugin("blog");
 ```
+
+## Routes
+
+`.routes(..)` serves routes under the panel's path, behind its login, email verification,
+`can_access`, multi-factor authentication, and tenant, like Tram's own pages. `.public_routes(..)`
+serves routes anyone reaches, such as a webhook or a feed. Handlers take `CurrentPanel` to know
+which panel the request is for:
+
+```rust
+fn register(&self, panel: PanelBuilder) -> PanelBuilder {
+    panel
+        .public_routes(|route| {
+            route.get("/store-tools/status", status);        // GET /admin/store-tools/status
+        })
+        .routes(|route| {
+            route.post("/store-tools/status", update_status);
+        })
+}
+
+pub async fn update_status(panel: CurrentPanel, request: Request) -> laravel::Result<Json<Value>> {
+    let viewer = panel.viewer(&request).await?;
+    // ...
+}
+```
+
+An application can call `.routes(..)` on its own panel too. In the browser, `fetchJson(url,
+{ method, body })` from `@tramrs/react` sends JSON with the CSRF token:
+
+```tsx
+const status = await fetchJson<{ open: boolean }>(`${panel.dashboardUrl}/store-tools/status`, {
+    method: 'POST',
+    body: { open: false },
+});
+```
+
+## Migrations
+
+A plugin with tables of its own keeps their migrations in its crate and answers them from
+`migrations`. `migrate` runs them with the application's, once however many panels take the
+plugin:
+
+```rust
+laravel::db::migrations!(fn migrations = "database/plugins/store_tools");
+
+impl Plugin for StoreToolsPlugin {
+    fn migrations(&self) -> Option<laravel::db::Migrations> {
+        Some(migrations())
+    }
+    // ...
+}
+```
+
+## Themes
+
+A theme is a plugin that sets the panel's look with these builder methods, which an application
+can also call on its panel:
+
+| Method | What it does |
+| --- | --- |
+| `.primary_color("#0f766e")` | A palette name, such as `teal`, or any hex color, whose lighter and darker shades Tram mixes |
+| `.font("Cairo")` | A family from [Bunny Fonts](https://fonts.bunny.net), loaded in weights 400 to 700 |
+| `.font_url("Brand Sans", "/fonts/brand.css")` | A font your own stylesheet loads |
+| `.stylesheet("/css/brand.css")` | A stylesheet on every page of the panel, after Tram's |
+| `.css_variable("--radius-xl", "1rem")` | A CSS variable on every page, such as a Tailwind theme variable |
+
+```rust
+pub struct WorkspaceThemePlugin;
+
+impl Plugin for WorkspaceThemePlugin {
+    fn id(&self) -> &str {
+        "workspace-theme"
+    }
+
+    fn register(&self, panel: PanelBuilder) -> PanelBuilder {
+        panel
+            .primary_color("#0f766e")
+            .font("Cairo")
+            .css_variable("--radius-xl", "1rem")
+            .stylesheet("/css/workspace.css")
+    }
+}
+```
+
+The panel's pages, the login page included, get them as the `theme` prop. Tram's components use
+`--tram-primary-*` for the primary color and Tailwind's variables for the rest, so a stylesheet can
+also change those, such as `--color-gray-50` for the page background.
 
 ## Custom fields, columns, and entries
 

@@ -1,4 +1,5 @@
-//! Console commands: `tram:install`, `make:tram-resource`, `make:tram-page`, and
+//! Console commands: `tram:install`, `make:tram-resource`, `make:tram-page`, `make:tram-plugin`,
+//! and
 //! `tram:notifications-table`, `tram:imports-table`, `tram:exports-table`, and `tram:mfa-table`.
 //!
 //! [`TramServiceProvider`](crate::TramServiceProvider) registers them. The generators write plain
@@ -37,9 +38,11 @@ pub fn register(commands: &mut Commands) {
         .add::<Install>()
         .add::<MakeResource>()
         .add::<MakePage>()
+        .add::<MakePlugin>()
         .add::<NotificationsTable>()
         .add::<ImportsTable>()
-        .add::<ExportsTable>();
+        .add::<ExportsTable>()
+        .add::<MfaTable>();
 }
 
 /// Write Tram's Inertia pages and an admin panel module.
@@ -169,6 +172,54 @@ impl MakePage {
         )? {
             register_in_panel(&base, &module, &name, "page", console)?;
         }
+        Ok(())
+    }
+}
+
+/// Create a plugin: its Rust half, with a render hook and a route, and its React half; and add
+/// it to the admin panel.
+#[derive(clap::Parser)]
+#[command(name = "make:tram-plugin")]
+struct MakePlugin {
+    /// The plugin's name, such as `Blog` or `StoreTools`.
+    name: String,
+    /// Overwrite the plugin if it exists.
+    #[arg(long)]
+    force: bool,
+}
+
+#[laravel::console::command]
+impl MakePlugin {
+    async fn handle(self, console: &mut Console) -> Result<()> {
+        let plugin = identifier(self.name.strip_suffix("Plugin").unwrap_or(&self.name))?;
+        let module = plugin.snake();
+        let id = plugin.kebab();
+        let name = format!("{plugin}Plugin");
+        let base = laravel::config().app.base_path.clone();
+        let component = format!("resources/js/plugins/{id}.tsx");
+        write(
+            &base,
+            &component,
+            &plugin_component_stub(&name, &id, &plugin.headline()),
+            self.force,
+            console,
+        )?;
+        if write(
+            &base,
+            &format!("src/admin/{module}.rs"),
+            &plugin_stub(&name, &id),
+            self.force,
+            console,
+        )? {
+            register_in_panel(&base, &module, &format!("{name}::make()"), "plugin", console)?;
+        }
+        console.note(
+            "Next steps",
+            format!(
+                "Register its React half in resources/js/app.tsx, before createInertiaApp:\n\n    \
+                 import {module} from './plugins/{id}';\n    registerPlugin({module});"
+            ),
+        );
         Ok(())
     }
 }
@@ -608,6 +659,85 @@ impl CustomPage for {name} {{
     )
 }
 
+fn plugin_stub(name: &str, id: &str) -> String {
+    format!(
+        r#"//! The `{id}` plugin. Its React half is `resources/js/plugins/{id}.tsx`.
+
+use laravel::prelude::*;
+use serde_json::{{Value, json}};
+use tram::prelude::*;
+
+/// Add it to a panel with `.plugin({name}::make())`. Give it options as fields set by builder
+/// methods, such as `{name}::make().label("..")`, and read them in `register`.
+pub struct {name} {{
+    label: String,
+}}
+
+impl {name} {{
+    pub fn make() -> Self {{
+        Self {{
+            label: "{id}".into(),
+        }}
+    }}
+}}
+
+impl Plugin for {name} {{
+    fn id(&self) -> &str {{
+        "{id}"
+    }}
+
+    /// Add the plugin's parts with the panel builder's methods: `.resource(..)`, `.page(..)`,
+    /// `.widget(..)`, `.translations(..)`, `.stylesheet(..)`, and more.
+    fn register(&self, panel: PanelBuilder) -> PanelBuilder {{
+        panel
+            .render_hook(
+                RenderHook::TopbarEnd,
+                HookComponent::make("{id}-badge").prop("label", self.label.as_str()),
+            )
+            .routes(|route| {{
+                route.get("/{id}/status", status);
+            }})
+    }}
+
+    // A plugin with tables of its own answers its migrations, which `migrate` runs:
+    //
+    // laravel::db::migrations!(fn migrations = "database/plugins/{id}");
+    //
+    // fn migrations(&self) -> Option<laravel::db::Migrations> {{
+    //     Some(migrations())
+    // }}
+}}
+
+/// `GET /{{panel}}/{id}/status`, behind the panel's login.
+async fn status(panel: CurrentPanel) -> laravel::Result<Json<Value>> {{
+    Ok(Json(json!({{ "plugin": "{id}", "panel": panel.id() }})))
+}}
+"#
+    )
+}
+
+fn plugin_component_stub(name: &str, id: &str, title: &str) -> String {
+    format!(
+        r#"import {{ definePlugin, type HookComponentProps, useT }} from '@tramrs/react';
+
+/** The browser half of `{name}`: the components its Rust half names. */
+export default definePlugin({{
+    id: '{id}',
+    components: {{ '{id}-badge': Badge }},
+}});
+
+function Badge({{ props }}: HookComponentProps) {{
+    const t = useT();
+    return (
+        <span className="rounded-full bg-(--tram-primary-50) px-2.5 py-1 text-xs font-medium text-(--tram-primary-700)">
+            {{t(typeof props.label === 'string' ? props.label : '{title}')}}
+        </span>
+    );
+}}
+"#
+    )
+}
+
 fn page_component_stub(page: &str) -> String {
     format!(
         r#"import {{ Layout, useT, type PanelProps }} from '@tramrs/react';
@@ -692,6 +822,23 @@ mod tests {
         let stub = resource_stub("TagResource", "tags", None, true);
         assert!(stub.contains("    fn simple(&self) -> bool {\n        true\n    }\n"));
         assert!(stub.contains("fn form(&self, form: Form) -> Form"));
+    }
+
+    #[test]
+    fn plugin_stubs_name_both_halves() {
+        let rust = plugin_stub("BlogPlugin", "blog");
+        assert!(rust.contains("pub struct BlogPlugin {"));
+        assert!(rust.contains("impl Plugin for BlogPlugin {"));
+        assert!(rust.contains("        \"blog\"\n"));
+        assert!(rust.contains("HookComponent::make(\"blog-badge\")"));
+        assert!(rust.contains("route.get(\"/blog/status\", status);"));
+        let react = plugin_component_stub("BlogPlugin", "blog", "Blog");
+        assert!(react.contains("id: 'blog',"));
+        assert!(react.contains("components: { 'blog-badge': Badge },"));
+
+        let source = "use tram::prelude::*;\n\npub fn panel() -> Panel {\n    Panel::make()\n        .build()\n}\n";
+        let updated = registered(source, "blog", "BlogPlugin::make()", "plugin").unwrap();
+        assert!(updated.contains("        .plugin(blog::BlogPlugin::make())\n"));
     }
 
     #[test]
