@@ -73,14 +73,13 @@ Done:
   scatter, and bubble charts, mirrored in right-to-left languages;
 - tenant pages and email codes (item 32, [#16](https://github.com/tramrs/tramrs/issues/16)):
   pages to register a tenant and edit the current one, tenants on their own domains, a billing
-  hook that can require a subscription, and multi-factor codes sent by email.
+  hook that can require a subscription, and multi-factor codes sent by email;
+- broadcast notifications (item 33, [#17](https://github.com/tramrs/tramrs/issues/17)):
+  notifications pushed to open pages over a server-sent event stream as they are saved, from
+  requests and queued jobs alike, each user on their own stream, with polling when it's down.
 
 The same items, with acceptance criteria for each, are a GitSynk plan at
-`.onsynk/gitsynk/plans/phase-5.text`, and each is a GitHub issue.
-
-| # | Item | Scope | Size | Issue |
-| --- | --- | --- | --- | --- |
-| 33 | Broadcast notifications | Notifications pushed to the browser as they are sent, without polling | M | [#17](https://github.com/tramrs/tramrs/issues/17) |
+`.onsynk/gitsynk/plans/phase-5.text`, and each is a GitHub issue. Every item of phase 5 is done.
 
 Not planned: Filament's plugins for Spatie's PHP packages (media library, settings, tags), which
 belong to the PHP ecosystem, and SPA mode, which Inertia already gives every panel.

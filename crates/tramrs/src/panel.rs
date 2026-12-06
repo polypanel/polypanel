@@ -122,6 +122,7 @@ struct PanelInner {
     registration: bool,
     /// Database notifications under a bell, and how often (in seconds) the bell checks for new ones.
     notifications: Option<Option<u64>>,
+    broadcast_notifications: bool,
     password_reset: bool,
     email_verification: bool,
     /// Multi-factor authentication: `Some(required)`.
@@ -228,6 +229,7 @@ impl Panel {
                 login: None,
                 registration: false,
                 notifications: None,
+                broadcast_notifications: false,
                 password_reset: false,
                 mfa: None,
                 email_mfa: false,
@@ -345,6 +347,12 @@ impl Panel {
     }
 
     /// Whether guests can create an account at `{path}/register`.
+    /// Whether new notifications reach open pages as they are saved, over a server-sent event
+    /// stream.
+    pub fn has_broadcast_notifications(&self) -> bool {
+        self.inner.notifications.is_some() && self.inner.broadcast_notifications
+    }
+
     /// Whether the top bar has the bell of [database notifications](crate::notifications).
     pub fn has_database_notifications(&self) -> bool {
         self.inner.notifications.is_some()
@@ -688,6 +696,9 @@ impl Panel {
                 "url": self.url(&["notifications"]),
                 "unread": crate::notifications::unread_count(viewer).await?,
                 "polling": polling,
+                "stream": self
+                    .has_broadcast_notifications()
+                    .then(|| self.url(&["notifications", "stream"])),
             }),
             _ => Value::Null,
         };
@@ -921,6 +932,19 @@ impl PanelBuilder {
     #[must_use]
     pub fn database_notifications(mut self) -> Self {
         self.inner.notifications.get_or_insert(Some(30));
+        self
+    }
+
+    /// Push new notifications to open pages as they are saved, over a server-sent event stream
+    /// at `/{panel}/notifications/stream`, instead of polling: the bell's badge updates and the
+    /// notification shows as a toast. A notification saved by another process, such as a queue
+    /// worker, arrives within a couple of seconds. When the stream can't connect, the bell polls
+    /// as set with [`database_notifications_polling`](Self::database_notifications_polling).
+    /// Turns on [`database_notifications`](Self::database_notifications).
+    #[must_use]
+    pub fn broadcast_notifications(mut self) -> Self {
+        self.inner.notifications.get_or_insert(Some(30));
+        self.inner.broadcast_notifications = true;
         self
     }
 

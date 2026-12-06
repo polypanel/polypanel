@@ -25,6 +25,37 @@ The bell checks for new notifications every 30 seconds while the page is visible
 `database_notifications_polling(Some(10))`, or check only when a page loads with
 `database_notifications_polling(None)`.
 
+### Pushed as they are saved
+
+`.broadcast_notifications()` pushes new notifications to open pages instead: the badge updates and
+the notification shows as a toast the moment it is saved, with a link to the list.
+
+```rust
+Panel::make()
+    .login::<User>()
+    .database_notifications()
+    .broadcast_notifications()
+```
+
+Each signed-in page keeps one server-sent event stream open at `/admin/notifications/stream`. It
+needs no other server, such as Reverb or Pusher, and no JavaScript package:
+
+- the stream only reads the signed-in user's own notifications, so nobody receives another
+  user's;
+- a notification saved in the same process, as a request or a `sync` queue saves it, wakes the
+  stream at once; one saved by another process, such as a queue worker or another server, arrives
+  within two seconds, when the stream next checks the table;
+- an `unread` event carries the badge's count when the stream opens and whenever it changes, for
+  instance after reading in another tab; a `notification` event carries each new notification as
+  the bell lists it;
+- the server ends each stream after five minutes and the page opens a new one;
+- while the stream is down, the bell polls as set with `database_notifications_polling`, so a
+  proxy that blocks long requests only slows notifications down.
+
+The page reads the stream with `fetch` and an `X-Requested-With: XMLHttpRequest` header, so the
+session doesn't remember it as the page that "back" goes to. Send the same header if you read the
+stream from your own code.
+
 ## Sending a notification
 
 ```rust

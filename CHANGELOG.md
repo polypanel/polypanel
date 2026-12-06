@@ -69,7 +69,8 @@ The first release, 0.1.0. Nothing has been published to crates.io or npm yet.
 ### Dashboard and notifications
 
 - Stat, chart, and table widgets, dashboard filters, polling, and custom widgets.
-- Database notifications under a bell, with read state and actions.
+- Database notifications under a bell, with read state and actions, polled or pushed to open
+  pages over a server-sent event stream as they are saved.
 
 ### Extending Tram
 

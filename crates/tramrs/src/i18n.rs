@@ -620,6 +620,8 @@ const ARABIC: &[(&str, &str)] = &[
         "The name everyone in it sees, and its links.",
         "الاسم الذي يراه كل أعضائه، وروابطه.",
     ),
+    // Broadcast notifications
+    ("View notifications", "عرض الإشعارات"),
 ];
 
 #[cfg(test)]

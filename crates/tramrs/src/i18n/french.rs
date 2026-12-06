@@ -553,4 +553,6 @@ pub(super) const FRENCH: &[(&str, &str)] = &[
         "The name everyone in it sees, and its links.",
         "Le nom que voient tous ses membres, et ses liens.",
     ),
+    // Broadcast notifications
+    ("View notifications", "Voir les notifications"),
 ];

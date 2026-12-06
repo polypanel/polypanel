@@ -16,12 +16,25 @@
 //! They're saved in the `notifications` table that Laravel uses, which `tram:notifications-table`
 //! writes a migration for. A notification of your own can go there too, through the
 //! [`Database`] channel.
+//!
+//! With [`PanelBuilder::broadcast_notifications`](crate::PanelBuilder::broadcast_notifications),
+//! each signed-in page keeps a server-sent event stream open at `/{panel}/notifications/stream`,
+//! and new notifications show as they are saved, without polling. The stream only reads the
+//! signed-in user's notifications. A notification saved in the same process wakes it at once; one
+//! saved by another process, such as a queue worker, within a couple of seconds.
+
+use std::collections::HashSet;
+use std::sync::LazyLock;
+use std::time::Duration;
 
 use laravel::db::{Value as DbValue, Values, col};
+use laravel::http::sse::{Event, EventStream};
 use laravel::notification;
 use laravel::prelude::*;
+use laravel::time::ToSpan;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use tokio::sync::broadcast;
 
 use crate::handlers::deny;
 use crate::panel::{CurrentPanel, Panel};
@@ -36,6 +49,21 @@ const TYPE: &str = "tram";
 
 /// How many notifications the bell loads at a time.
 const PER_PAGE: u64 = 20;
+
+/// How often an open stream checks the table, for notifications other processes saved.
+const STREAM_CHECK: Duration = Duration::from_secs(2);
+/// How long one stream stays open before the browser opens a new one.
+const STREAM_MINUTES: i64 = 5;
+
+/// Wakes the open streams of a user, by key, when a notification is saved for them here.
+static SAVED: LazyLock<broadcast::Sender<String>> = LazyLock::new(|| broadcast::channel(256).0);
+
+fn tag(user: &Value) -> String {
+    match user {
+        Value::String(text) => text.clone(),
+        other => other.to_string(),
+    }
+}
 
 /// A notification for the panel's bell. Build it with [`make`](Self::make), then
 /// [`send_to`](Self::send_to) a user.
@@ -152,6 +180,8 @@ impl Notification {
                         .set("updated_at", record::now()),
                 )
                 .await?;
+            // Nobody listening is fine.
+            let _ = SAVED.send(tag(&user));
         }
         Ok(())
     }
@@ -352,6 +382,83 @@ pub async fn unread(panel: CurrentPanel, request: Request) -> laravel::Result<Js
     let viewer = panel.viewer(&request).await?;
     owner(&panel, &viewer)?;
     Ok(Json(json!({ "unread": unread_count(&viewer).await? })))
+}
+
+/// Waits until a notification is saved here for the user `tag`.
+async fn saved_for(receiver: &mut broadcast::Receiver<String>, tag: &str) {
+    loop {
+        match receiver.recv().await {
+            Ok(saved) if saved == tag => return,
+            Ok(_) => {}
+            // Some were missed: one of them may have been the user's.
+            Err(broadcast::error::RecvError::Lagged(_)) => return,
+            Err(broadcast::error::RecvError::Closed) => std::future::pending().await,
+        }
+    }
+}
+
+fn unread_event(count: u64) -> Event {
+    Event::new("unread", json!({ "unread": count }).to_string())
+}
+
+/// `GET /{panel}/notifications/stream`: the signed-in user's new notifications, as server-sent
+/// events. `unread` events carry the badge's count, sent first and whenever it changes;
+/// `notification` events a new notification, as the bell shows it, with the count. The stream
+/// ends after a few minutes, and the browser opens a new one.
+pub async fn stream(panel: CurrentPanel, request: Request) -> laravel::Result<EventStream> {
+    if !panel.has_broadcast_notifications() {
+        return Err(laravel::abort(404));
+    }
+    let viewer = panel.viewer(&request).await?;
+    let owner = owner(&panel, &viewer)?;
+    let user = tag(viewer.id.as_ref().unwrap_or(&Value::Null));
+    let ends = laravel::now().checked_add(STREAM_MINUTES.minutes())?;
+    // Notifications saved from now on, at the timestamps' precision: those already there in this
+    // second are left out by their key.
+    let since = record::now();
+    Ok(EventStream::channel(async move |events| {
+        let mut wake = SAVED.subscribe();
+        let new = || {
+            mine(&owner)
+                .filter(col("created_at").ge(since.clone()))
+                .order_by(col("created_at"))
+                .order_by(col("id"))
+        };
+        let key = |row: &Record| row.0.get("id").map(tag).unwrap_or_default();
+        let mut seen: HashSet<String> = new().get::<Record>().await?.iter().map(key).collect();
+        let unread = || mine(&owner).filter(col("read_at").is_null()).count();
+        let mut count = unread().await?;
+        events.send(unread_event(count)).await?;
+        loop {
+            tokio::select! {
+                () = saved_for(&mut wake, &user) => {}
+                () = tokio::time::sleep(STREAM_CHECK) => {}
+            }
+            let rows: Vec<Record> = new()
+                .get::<Record>()
+                .await?
+                .into_iter()
+                .filter(|row| seen.insert(key(row)))
+                .collect();
+            let now = unread().await?;
+            for row in rows {
+                events
+                    .send(Event::new(
+                        "notification",
+                        json!({ "notification": present(row), "unread": now }).to_string(),
+                    ))
+                    .await?;
+            }
+            if now != count {
+                count = now;
+                events.send(unread_event(count)).await?;
+            }
+            if laravel::now() >= ends {
+                return Ok(());
+            }
+        }
+    })
+    .without_end_event())
 }
 
 /// Run `change` on one of the user's notifications, or 404, then answer with the badge's count.

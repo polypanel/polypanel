@@ -307,6 +307,7 @@ fn routes(route: &mut Router) {
     route.get("/notifications", notifications::index);
     route.delete("/notifications", notifications::clear);
     route.get("/notifications/unread", notifications::unread);
+    route.get("/notifications/stream", notifications::stream);
     route.post("/notifications/read-all", notifications::mark_all_read);
     route.post("/notifications/{notification}/read", notifications::mark_read);
     route.post("/notifications/{notification}/unread", notifications::mark_unread);

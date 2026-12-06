@@ -271,11 +271,11 @@
 - **Description**: Database notifications arrive only through polling.
 - **Proposed Solution**: Push notifications over laravel-rust broadcasting (or server-sent events if it has none) on a private per-user channel, and fall back to polling.
 - **Acceptance Criteria**:
-  - [ ] A notification sent from a job shows without a reload
-  - [ ] Users only receive their own channel
-  - [ ] Polling still works when broadcasting is off
-  - [ ] HTTP tests in `demo/tests/` cover the new behavior
-  - [ ] Browser check passes in English and in right-to-left Arabic, with no console errors
-  - [ ] The demo uses the feature
-  - [ ] Docs updated, plus Arabic strings in `crates/tramrs/src/i18n.rs` (French and Spanish too)
-  - [ ] CI passes: fmt, clippy, tests, types:check, build
+  - [x] A notification sent from a job shows without a reload
+  - [x] Users only receive their own channel
+  - [x] Polling still works when broadcasting is off
+  - [x] HTTP tests in `demo/tests/` cover the new behavior
+  - [x] Browser check passes in English and in right-to-left Arabic, with no console errors
+  - [x] The demo uses the feature
+  - [x] Docs updated, plus Arabic strings in `crates/tramrs/src/i18n.rs` (French and Spanish too)
+  - [x] CI passes: fmt, clippy, tests, types:check, build

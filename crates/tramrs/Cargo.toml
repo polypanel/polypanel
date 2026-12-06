@@ -29,6 +29,7 @@ sha1 = "0.11"
 hmac = "0.13"
 getrandom = "0.3"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+tokio = { version = "1", features = ["sync", "time", "macros"] }
 
 [features]
 # Applications choose their driver on `laravel-rust`; these let Tram build and test on its own.

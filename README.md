@@ -325,6 +325,7 @@ you pass `--force`. Without the service provider, add the commands with
   the tables' migration.
 - **Notifications**: success toasts through Inertia flash data, and database notifications under
   a bell in the top bar (`.database_notifications()`): an unread count that polls for new ones,
+  or `.broadcast_notifications()` to push them over a server-sent event stream as they are saved,
   read and unread state, and links or buttons in each notification. Send one with
   `Notification::make().title("..").success().send_to(user.id)`, or from a Laravel
   `#[notification]` through the `Database` channel. `tram:notifications-table` writes the
@@ -413,7 +414,8 @@ validation, creating, editing, deleting, bulk deleting, view pages, actions, pol
 login, soft deletes, dashboard widgets, global search, table extras, custom pages, reactive fields,
 relation managers, plugins, file uploads, relationships, and localization in Arabic, French, and Spanish;
 `demo/tests/tenancy.rs` and `demo/tests/tenant_pages.rs` cover multi-tenancy,
-`demo/tests/mfa.rs` and `demo/tests/email_codes.rs` multi-factor authentication, and `demo/tests/plugins.rs` plugin routes, migrations, and themes;
+`demo/tests/mfa.rs` and `demo/tests/email_codes.rs` multi-factor authentication,
+`demo/tests/live_notifications.rs` notifications pushed as they are saved, and `demo/tests/plugins.rs` plugin routes, migrations, and themes;
 `demo/tests/resource_testing.rs` uses Tram's testing helpers.
 
 ## Roadmap

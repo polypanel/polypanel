@@ -44,6 +44,8 @@ pub fn panel() -> Panel {
         .unsaved_changes_alerts()
         .email_change_verification()
         .database_notifications()
+        // New notifications arrive as they are saved, over a server-sent event stream.
+        .broadcast_notifications()
         .locales(["en", "ar", "fr", "es"])
         .translations("ar", arabic::TRANSLATIONS.iter().copied())
         .translations("fr", french::TRANSLATIONS.iter().copied())

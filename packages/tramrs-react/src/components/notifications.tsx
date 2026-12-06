@@ -33,7 +33,8 @@ async function call(url: string, method = 'GET'): Promise<Record<string, unknown
         const response = await fetch(url, {
             method,
             credentials: 'same-origin',
-            headers: { Accept: 'application/json', 'X-XSRF-TOKEN': xsrfToken() },
+            // As an AJAX call, so the session doesn't take it for the page to go back to.
+            headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-XSRF-TOKEN': xsrfToken() },
         });
         return response.ok ? await response.json() : null;
     } catch {
@@ -64,27 +65,131 @@ function ago(createdAt: string, now: string, locale: string): string {
     return format.format(-Math.floor(seconds / size), unit);
 }
 
+/** One server-sent event's name and data, from its lines. */
+function parseEvent(block: string): { name: string; data: string } | null {
+    let name = 'message';
+    const data: string[] = [];
+    for (const line of block.split(/\r?\n/)) {
+        if (line.startsWith('event:')) name = line.slice(6).trim();
+        else if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''));
+    }
+    return data.length ? { name, data: data.join('\n') } : null;
+}
+
+/**
+ * Listens to the panel's notification stream, when it has one: the badge's count, and each new
+ * notification as it is saved. Answers whether the stream is connected; while it isn't, the bell
+ * polls instead.
+ *
+ * The stream is read with `fetch` rather than `EventSource`, to send it as an AJAX request: the
+ * session then doesn't take it for the page "back" leads to.
+ */
+function useNotificationStream(url: string | null | undefined, onUnread: (count: number) => void, onNotification: (notification: DatabaseNotification) => void): boolean {
+    const [live, setLive] = useState(false);
+    const handlers = useRef({ onUnread, onNotification });
+    handlers.current = { onUnread, onNotification };
+
+    useEffect(() => {
+        if (!url || typeof ReadableStream === 'undefined') return;
+        const controller = new AbortController();
+        let failures = 0;
+
+        const dispatch = (block: string) => {
+            const event = parseEvent(block);
+            if (!event) return;
+            let data: { unread?: number; notification?: DatabaseNotification };
+            try {
+                data = JSON.parse(event.data);
+            } catch {
+                return;
+            }
+            if (typeof data.unread === 'number') handlers.current.onUnread(data.unread);
+            if (event.name === 'notification' && data.notification) handlers.current.onNotification(data.notification);
+        };
+
+        (async () => {
+            // The server ends each stream after a few minutes: open the next one. After an error
+            // answer, such as a signed-out session, stop and leave it to polling.
+            while (!controller.signal.aborted && failures < 5) {
+                try {
+                    const response = await fetch(url, {
+                        credentials: 'same-origin',
+                        headers: { Accept: 'text/event-stream', 'X-Requested-With': 'XMLHttpRequest' },
+                        signal: controller.signal,
+                    });
+                    if (!response.ok || !response.body) break;
+                    setLive(true);
+                    failures = 0;
+                    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+                    let buffer = '';
+                    for (;;) {
+                        const { value, done } = await reader.read();
+                        if (done) break;
+                        buffer += value;
+                        let end: number;
+                        while ((end = buffer.search(/\r?\n\r?\n/)) >= 0) {
+                            dispatch(buffer.slice(0, end));
+                            buffer = buffer.slice(end).replace(/^\r?\n\r?\n/, '');
+                        }
+                    }
+                } catch {
+                    if (controller.signal.aborted) return;
+                    // A dropped connection: wait a little longer each time before trying again.
+                    failures += 1;
+                    setLive(false);
+                    await new Promise((resolve) => setTimeout(resolve, 1000 * 2 ** failures));
+                }
+            }
+            setLive(false);
+        })();
+
+        return () => {
+            controller.abort();
+            setLive(false);
+        };
+    }, [url]);
+
+    return live;
+}
+
 /** The bell in the top bar: the unread count, and the user's notifications in a slide-over. */
 export function NotificationBell({ config }: { config: NotificationsConfig }) {
     const t = useT();
     const [unread, setUnread] = useState(config.unread);
     const [open, setOpen] = useState(false);
+    const [fresh, setFresh] = useState<DatabaseNotification | null>(null);
+    // How many notifications arrived over the stream, so an open list reloads.
+    const [arrivals, setArrivals] = useState(0);
     // Each page brings the count as it is now.
     useEffect(() => setUnread(config.unread), [config.unread]);
 
+    const live = useNotificationStream(config.stream, setUnread, (notification) => {
+        setFresh(notification);
+        setArrivals((count) => count + 1);
+    });
+    const polling = live ? null : config.polling;
+
+    // A new notification shows for a few seconds.
+    useEffect(() => {
+        if (!fresh) return;
+        const timer = setTimeout(() => setFresh(null), 6000);
+        return () => clearTimeout(timer);
+    }, [fresh]);
+
     // Check for new notifications every few seconds, while the page is visible.
     useEffect(() => {
-        if (!config.polling) return;
+        if (!polling) return;
         const timer = setInterval(() => {
             if (document.visibilityState !== 'visible') return;
             call(`${config.url}/unread`).then((body) => {
                 if (body && typeof body.unread === 'number') setUnread(body.unread);
             });
-        }, config.polling * 1000);
+        }, polling * 1000);
         return () => clearInterval(timer);
-    }, [config.url, config.polling]);
+    }, [config.url, polling]);
 
     const label = unread > 0 ? t('Notifications (:count unread)', { count: unread }) : t('Notifications');
+    const root = () => document.querySelector('.tram-root') ?? document.body;
     return (
         <>
             <button type="button" onClick={() => setOpen(true)} className="relative -m-1.5 rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-700" aria-label={label} title={label}>
@@ -95,24 +200,64 @@ export function NotificationBell({ config }: { config: NotificationsConfig }) {
                     </span>
                 )}
             </button>
+            {fresh &&
+                !open &&
+                createPortal(
+                    <NewNotification
+                        notification={fresh}
+                        onOpen={() => {
+                            setFresh(null);
+                            setOpen(true);
+                        }}
+                        onClose={() => setFresh(null)}
+                    />,
+                    root(),
+                )}
             {open &&
                 createPortal(
-                    <NotificationsPanel url={config.url} polling={config.polling} onUnread={setUnread} onClose={() => setOpen(false)} />,
                     // Inside the panel's root, which holds its colors.
-                    document.querySelector('.tram-root') ?? document.body,
+                    <NotificationsPanel url={config.url} polling={polling} arrivals={arrivals} onUnread={setUnread} onClose={() => setOpen(false)} />,
+                    root(),
                 )}
         </>
+    );
+}
+
+/** A notification that just arrived, for a few seconds at the top of the page. */
+function NewNotification({ notification, onOpen, onClose }: { notification: DatabaseNotification; onOpen: () => void; onClose: () => void }) {
+    const t = useT();
+    return (
+        <div className="pointer-events-none fixed inset-x-0 top-4 z-50 flex justify-center px-4 sm:justify-end">
+            <div role="status" aria-live="polite" className="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl bg-surface p-4 shadow-lg ring-1 ring-gray-950/5">
+                <div className={`grid size-9 shrink-0 place-items-center rounded-full ${tone[notification.color ?? 'gray'] ?? tone.gray}`}>
+                    <Icon name={notification.icon ?? 'bell'} className="size-5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-gray-950">{t(notification.title, notification.params)}</p>
+                    {notification.body && <p className="mt-0.5 line-clamp-2 text-sm text-gray-600">{t(notification.body, notification.params)}</p>}
+                    <button type="button" onClick={onOpen} className="mt-2 text-sm font-medium text-(--tram-primary-600) hover:text-(--tram-primary-700)">
+                        {t('View notifications')}
+                    </button>
+                </div>
+                <button type="button" onClick={onClose} className="text-gray-400 hover:text-gray-500">
+                    <span className="sr-only">{t('Close')}</span>
+                    <Icon name="x-mark" className="size-5" />
+                </button>
+            </div>
+        </div>
     );
 }
 
 type PanelProps = {
     url: string;
     polling: number | null;
+    /** Counts the notifications pushed so far: each one reloads the list. */
+    arrivals: number;
     onUnread: (count: number) => void;
     onClose: () => void;
 };
 
-function NotificationsPanel({ url, polling, onUnread, onClose }: PanelProps) {
+function NotificationsPanel({ url, polling, arrivals, onUnread, onClose }: PanelProps) {
     const t = useT();
     const { locale } = useLanguage();
     useModal(onClose);
@@ -149,6 +294,14 @@ function NotificationsPanel({ url, polling, onUnread, onClose }: PanelProps) {
         const timer = setInterval(() => document.visibilityState === 'visible' && load(pages.current), polling * 1000);
         return () => clearInterval(timer);
     }, [load, polling]);
+
+    // A pushed notification joins the list.
+    const seen = useRef(arrivals);
+    useEffect(() => {
+        if (arrivals === seen.current) return;
+        seen.current = arrivals;
+        load(pages.current);
+    }, [arrivals, load]);
 
     async function change(path: string, method: string, update: (list: DatabaseNotification[]) => DatabaseNotification[]) {
         const body = await call(`${url}${path}`, method);

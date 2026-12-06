@@ -42,6 +42,8 @@ export type NotificationsConfig = {
     unread: number;
     /** Seconds between checks for new notifications, or `null` for none. */
     polling: number | null;
+    /** The server-sent event stream that pushes new notifications, when the panel broadcasts them. */
+    stream?: string | null;
 };
 
 export type DatabaseNotification = {
