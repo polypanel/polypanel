@@ -13,13 +13,15 @@ components.
 5. [Tables](tables.md): columns, filters, summaries, export, and reordering.
 6. [View pages and infolists](infolists.md): read-only record pages.
 7. [Actions](actions.md): record, bulk, and header actions with confirmation and modal forms.
-8. [Dashboard](dashboard.md): stats, charts, and table widgets.
-9. [Custom pages](custom-pages.md): your own React pages inside the panel.
-10. [Plugins](plugins.md): package resources, pages, render hooks, and custom fields, columns,
+8. [Notifications](notifications.md): database notifications under a bell, with read state and
+   actions.
+9. [Dashboard](dashboard.md): stats, charts, and table widgets.
+10. [Custom pages](custom-pages.md): your own React pages inside the panel.
+11. [Plugins](plugins.md): package resources, pages, render hooks, and custom fields, columns,
     and entries for other panels.
-11. [The React package](frontend.md): page files, theme, dark mode, and translations in your own
+12. [The React package](frontend.md): page files, theme, dark mode, and translations in your own
     components.
-12. [Roadmap](roadmap.md): what Tram still needs to match Filament.
+13. [Roadmap](roadmap.md): what Tram still needs to match Filament.
 
 Colors used by badges, stats, charts and actions are one of `primary`, `success`, `warning`,
 `danger`, `info`, and `gray`. Icons are [Heroicons](https://heroicons.com) names, such as

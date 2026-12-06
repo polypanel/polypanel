@@ -150,7 +150,7 @@ pub async fn dashboard(panel: Inject<Panel>, request: Request) -> laravel::Resul
     Ok(inertia::render(
         "Tram/Dashboard",
         props! {
-            panel => panel.shell(None, &viewer),
+            panel => panel.shell(None, &viewer).await?,
             widgets,
         },
     ))
@@ -162,7 +162,7 @@ async fn custom_page(panel: &Panel, page: &dyn CustomPage, request: &Request) ->
     let viewer = panel.viewer(request).await?;
     deny(page.can_access(&viewer))?;
     let mut props = page.props(&viewer).await?;
-    props.insert("panel".to_owned(), panel.shell(Some(page.slug()), &viewer));
+    props.insert("panel".to_owned(), panel.shell(Some(page.slug()), &viewer).await?);
     props.insert("title".to_owned(), json!(page.title()));
     Ok(inertia::render(page.component(), props))
 }
@@ -287,7 +287,7 @@ pub async fn index(
     Ok(inertia::render(
         "Tram/ListRecords",
         props! {
-            panel => panel.shell(Some(&slug), &viewer),
+            panel => panel.shell(Some(&slug), &viewer).await?,
             resource => resource_props(&panel, resource.as_ref(), &viewer, None),
             table => schema,
             indicators,
@@ -329,7 +329,7 @@ pub async fn create(panel: Inject<Panel>, Params(slug): Params<String>, request:
     Ok(inertia::render(
         "Tram/CreateRecord",
         props! {
-            panel => panel.shell(Some(&slug), &viewer),
+            panel => panel.shell(Some(&slug), &viewer).await?,
             resource => resource_props(&panel, resource.as_ref(), &viewer, None),
             form => form.to_json(false).await?,
             record => create_defaults(&form),
@@ -557,7 +557,7 @@ pub async fn view(
     Ok(inertia::render(
         "Tram/ViewRecord",
         props! {
-            panel => panel.shell(Some(&slug), &viewer),
+            panel => panel.shell(Some(&slug), &viewer).await?,
             resource => props,
             infolist => infolist.to_json().await?,
             actions => actions::to_json(&table.actions).await?,
@@ -600,7 +600,7 @@ pub async fn edit(
     Ok(inertia::render(
         "Tram/EditRecord",
         props! {
-            panel => panel.shell(Some(&slug), &viewer),
+            panel => panel.shell(Some(&slug), &viewer).await?,
             resource => props,
             form => form.to_json(true).await?,
             record => values,

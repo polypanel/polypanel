@@ -22,7 +22,7 @@ Declare a resource's **form** and **table** in Rust with a fluent API you alread
 Read the [guides](docs/README.md): [getting started](docs/getting-started.md),
 [panels](docs/panels.md), [resources](docs/resources.md), [forms](docs/forms.md),
 [tables](docs/tables.md), [view pages](docs/infolists.md), [actions](docs/actions.md),
-[dashboard](docs/dashboard.md), [custom pages](docs/custom-pages.md), and
+[notifications](docs/notifications.md), [dashboard](docs/dashboard.md), [custom pages](docs/custom-pages.md), and
 [the React package](docs/frontend.md).
 
 ## Why not Filament itself?
@@ -145,6 +145,7 @@ cargo run -- make:tram-resource Product              # src/admin/products.rs, fo
 cargo run -- make:tram-resource Product --generate   # build the form and table from the columns
 cargo run -- make:tram-resource Person --table people
 cargo run -- make:tram-page SalesOverview            # a custom page and its React component
+cargo run -- tram:notifications-table               # the migration for database notifications
 ```
 
 Each command registers what it writes in `src/admin/mod.rs`: the `mod` line and a `.resource(..)`
@@ -278,7 +279,12 @@ you pass `--force`. Without the service provider, add the commands with
         )
     ```
 
-- **Notifications**: success toasts through Inertia flash data.
+- **Notifications**: success toasts through Inertia flash data, and database notifications under
+  a bell in the top bar (`.database_notifications()`): an unread count that polls for new ones,
+  read and unread state, and links or buttons in each notification. Send one with
+  `Notification::make().title("..").success().send_to(user.id)`, or from a Laravel
+  `#[notification]` through the `Database` channel. `tram:notifications-table` writes the
+  table's migration.
 
 ## Theme and dark mode
 

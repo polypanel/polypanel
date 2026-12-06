@@ -171,7 +171,7 @@ pub async fn show_profile<U: Authenticatable + Serialize + Send + Sync + 'static
     Ok(inertia::render(
         "Tram/EditProfile",
         props! {
-            panel => panel.shell(Some(""), &viewer),
+            panel => panel.shell(Some(""), &viewer).await?,
             profile => json!({
                 "name": fields.get("name").cloned().unwrap_or(Value::Null),
                 "email": fields.get("email").cloned().unwrap_or(Value::Null),

@@ -34,6 +34,8 @@ struct PanelInner {
     user: Option<UserLoader>,
     login: Option<Routes>,
     registration: bool,
+    /// Database notifications under a bell, and how often (in seconds) the bell checks for new ones.
+    notifications: Option<Option<u64>>,
     password_reset: bool,
     email_verification: bool,
     user_table: String,
@@ -68,6 +70,7 @@ impl Panel {
                 user: None,
                 login: None,
                 registration: false,
+                notifications: None,
                 password_reset: false,
                 email_verification: false,
                 user_table: "users".into(),
@@ -113,6 +116,11 @@ impl Panel {
     }
 
     /// Whether guests can create an account at `{path}/register`.
+    /// Whether the top bar has the bell of [database notifications](crate::notifications).
+    pub fn has_database_notifications(&self) -> bool {
+        self.inner.notifications.is_some()
+    }
+
     pub fn has_registration(&self) -> bool {
         self.inner.registration
     }
@@ -236,7 +244,7 @@ impl Panel {
 
     /// The props every panel page receives: branding, and navigation to the resources `viewer`
     /// may list.
-    pub(crate) fn shell(&self, active: Option<&str>, viewer: &Viewer) -> Value {
+    pub(crate) async fn shell(&self, active: Option<&str>, viewer: &Viewer) -> laravel::Result<Value> {
         let resources: Vec<&Arc<dyn Resource>> = self
             .inner
             .resources
@@ -310,7 +318,15 @@ impl Panel {
             .collect();
 
         let language = self.language(viewer.locale());
-        json!({
+        let notifications = match self.inner.notifications {
+            Some(polling) if !viewer.is_guest() => json!({
+                "url": self.url(&["notifications"]),
+                "unread": crate::notifications::unread_count(viewer).await?,
+                "polling": polling,
+            }),
+            _ => Value::Null,
+        };
+        Ok(json!({
             "language": language,
             "id": self.inner.id,
             "brandName": self.inner.brand_name,
@@ -329,7 +345,8 @@ impl Panel {
                 "profileUrl": self.url(&["profile"]),
                 "logoutUrl": self.url(&["logout"]),
             })),
-        })
+            "notifications": notifications,
+        }))
     }
 }
 
@@ -378,6 +395,24 @@ impl PanelBuilder {
         self.inner.login = Some(login::routes::<U>());
         self.inner.authenticated = true;
         self.user::<U>()
+    }
+
+    /// Show [database notifications](crate::notifications) under a bell in the top bar. The bell
+    /// checks for new ones every 30 seconds; see [`database_notifications_polling`](Self::database_notifications_polling).
+    /// Needs the panel's [`login`](Self::login), and the `notifications` table that
+    /// `tram:notifications-table` writes a migration for.
+    #[must_use]
+    pub fn database_notifications(mut self) -> Self {
+        self.inner.notifications.get_or_insert(Some(30));
+        self
+    }
+
+    /// How often the bell checks for new notifications, in seconds; `None` checks only when a
+    /// page loads or the bell opens. Turns on [`database_notifications`](Self::database_notifications).
+    #[must_use]
+    pub fn database_notifications_polling(mut self, seconds: Option<u64>) -> Self {
+        self.inner.notifications = Some(seconds.filter(|seconds| *seconds > 0));
+        self
     }
 
     /// Let guests create an account at `{path}/register`, with a name, an email address, and a
@@ -536,6 +571,10 @@ impl PanelBuilder {
         assert!(
             inner.login.is_some() || !(inner.registration || inner.password_reset || inner.email_verification),
             "registration, password reset, and email verification need the panel's login: call `.login::<User>()`"
+        );
+        assert!(
+            inner.login.is_some() || inner.notifications.is_none(),
+            "database notifications need the panel's login: call `.login::<User>()`"
         );
         Panel {
             inner: Arc::new(self.inner),

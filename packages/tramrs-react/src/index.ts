@@ -10,6 +10,7 @@ export { RenderHook } from './components/RenderHook';
 export { Icon } from './components/Icon';
 export { ThemeMenu, useTheme, applyTheme, type ThemeMode } from './components/ThemeMenu';
 export { Chart } from './components/Chart';
+export { NotificationBell } from './components/notifications';
 export { formatBinding, useKeys, useLayer } from './components/keys';
 export { Emphasis, translate, useLanguage, useT, type Translate } from './components/i18n';
 export {

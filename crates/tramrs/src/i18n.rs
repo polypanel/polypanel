@@ -244,6 +244,16 @@ const ARABIC: &[(&str, &str)] = &[
     ("A copy of this record will be created.", "ستُنشأ نسخة من هذا السجل."),
     ("Keyboard shortcut: :keys", "اختصار لوحة المفاتيح: :keys"),
     ("Loading…", "جارٍ التحميل…"),
+    // Database notifications
+    ("Notifications", "الإشعارات"),
+    ("Notifications (:count unread)", "الإشعارات (:count غير مقروءة)"),
+    ("Mark all as read", "تعليم الكل كمقروء"),
+    ("Mark as read", "تعليم كمقروء"),
+    ("Mark as unread", "تعليم كغير مقروء"),
+    ("Unread", "غير مقروء"),
+    ("No notifications", "لا توجد إشعارات"),
+    ("Please check again later.", "تحقّق مرة أخرى لاحقًا."),
+    ("Load more", "تحميل المزيد"),
     // Rich editor and builder
     ("Formatting", "التنسيق"),
     ("Bold", "عريض"),

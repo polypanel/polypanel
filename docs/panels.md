@@ -73,6 +73,11 @@ your own pages as Laravel asks; Tram's pages work beside them.
 Your resources' policies still decide what each user may do once they are in. The demo lets
 anyone register, and only staff, with an `@example.com` address, add categories.
 
+## Database notifications
+
+`.database_notifications()` puts a bell in the top bar, with the signed-in user's
+[notifications](notifications.md).
+
 ## Navigation
 
 Resources and custom pages appear in the sidebar, sorted by `navigation_sort` (then in the order you added them),

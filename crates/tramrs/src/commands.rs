@@ -1,4 +1,5 @@
-//! Console commands: `tram:install`, `make:tram-resource`, and `make:tram-page`.
+//! Console commands: `tram:install`, `make:tram-resource`, `make:tram-page`, and
+//! `tram:notifications-table`.
 //!
 //! [`TramServiceProvider`](crate::TramServiceProvider) registers them. The generators write plain
 //! source files under the application's base path and never overwrite a file unless `--force` is
@@ -31,7 +32,11 @@ const ADMIN_MODULE: &str = "src/admin/mod.rs";
 
 /// Register Tram's commands, for an application that adds them without the service provider.
 pub fn register(commands: &mut Commands) {
-    commands.add::<Install>().add::<MakeResource>().add::<MakePage>();
+    commands
+        .add::<Install>()
+        .add::<MakeResource>()
+        .add::<MakePage>()
+        .add::<NotificationsTable>();
 }
 
 /// Write Tram's Inertia pages and an admin panel module.
@@ -161,6 +166,42 @@ impl MakePage {
         )? {
             register_in_panel(&base, &module, &name, "page", console)?;
         }
+        Ok(())
+    }
+}
+
+/// Write a migration for the `notifications` table that database notifications are saved in.
+#[derive(clap::Parser)]
+#[command(name = "tram:notifications-table")]
+struct NotificationsTable;
+
+#[laravel::console::command]
+impl NotificationsTable {
+    async fn handle(self, console: &mut Console) -> Result<()> {
+        let base = laravel::config().app.base_path.clone();
+        let existing = fs::read_dir(base.join("database/migrations"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .any(|entry| {
+                entry
+                    .file_name()
+                    .to_string_lossy()
+                    .ends_with("_create_notifications_table.rs")
+            });
+        if existing {
+            console.warn("A migration for the `notifications` table already exists.");
+            return Ok(());
+        }
+        let path = format!(
+            "database/migrations/{}_create_notifications_table.rs",
+            laravel::now().strftime("%Y_%m_%d_%H%M%S")
+        );
+        write(&base, &path, crate::notifications::MIGRATION, false, console)?;
+        console.note(
+            "Next steps",
+            "Run `migrate`, then call `.database_notifications()` on the panel.",
+        );
         Ok(())
     }
 }

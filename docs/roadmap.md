@@ -18,9 +18,10 @@ resources with more actions (item 8), and live fields and uploads in repeaters a
 
 ## Phase 3: notifications, dashboard, and import
 
+Done: database notifications (item 10).
+
 | # | Item | Scope | Size |
 | --- | --- | --- | --- |
-| 10 | Database notifications | A bell in the top bar, read state, actions in notifications | M |
 | 11 | A stronger dashboard | Dashboard filters, polling, custom widgets from plugins (`registerWidget`) | M |
 | 12 | Import action | CSV upload, column mapping, validation per row, a queued job, a result report | L |
 | 13 | Queued export | For large tables | S |
@@ -42,7 +43,7 @@ Resources, forms with layouts and reactive fields (live fields and uploads work 
 active filter chips), grouping, clickable rows, empty states, saved state, editable columns,
 summaries, export, and reordering, view pages and infolists, simple resources managed in modals, actions (including
 replicating a record and keyboard shortcuts), policies and lifecycle hooks, soft
-deletes, login and profile, registration, password reset by email, email verification, dashboard
+deletes, database notifications under a bell, login and profile, registration, password reset by email, email verification, dashboard
 widgets, global search, custom pages, Arabic and right-to-left layouts, dark mode, relation
 managers, plugins with render hooks and custom components, file uploads with image columns and
 entries, and stronger relationships: selects that search on the server or preload, creating options

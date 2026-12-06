@@ -2,11 +2,13 @@ use laravel::db::{self, seeder, values};
 use laravel::model::create;
 use laravel::time::{Dates, ToSpan};
 
+use tram::notifications::{Notification, NotificationAction};
+
 use crate::models::User;
 
 #[seeder(default, without_events)]
 pub async fn database() -> laravel::Result<()> {
-    create!(User::factory() {
+    let user = create!(User::factory() {
         name: "Test User",
         email: "test@example.com",
     })
@@ -152,6 +154,39 @@ pub async fn database() -> laravel::Result<()> {
             .insert(values! { name: name, email: email, country: country, is_active: true, created_at: &joined, updated_at: &joined })
             .await?;
     }
+
+    // A few notifications under the bell, the oldest already read.
+    Notification::make()
+        .title("Low stock")
+        .body("Ergonomic Keyboard")
+        .warning()
+        .actions([NotificationAction::make("restock")
+            .label("View product")
+            .url("/admin/products?search=KB-004")])
+        .send_to(user.id)
+        .await?;
+    db::table("notifications").update(values! { read_at: &now }).await?;
+    Notification::make()
+        .title("Weekly report is ready")
+        .icon("chart-bar")
+        .color("primary")
+        .actions([NotificationAction::make("open")
+            .label("Open reports")
+            .url("/admin/reports")
+            .button()])
+        .send_to(user.id)
+        .await?;
+    Notification::make()
+        .title("New customer")
+        .body("Layla Hassan")
+        .icon("user-plus")
+        .color("info")
+        .actions([NotificationAction::make("view")
+            .label("View customer")
+            .url("/admin/customers")
+            .mark_as_read()])
+        .send_to(user.id)
+        .await?;
 
     Ok(())
 }

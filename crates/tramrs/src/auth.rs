@@ -74,6 +74,12 @@ impl Viewer {
         self.user.as_deref()?.downcast_ref::<U>()
     }
 
+    /// The logged-in user's key, such as their `id`, or `None` for a guest: who
+    /// [`Notification::send_to`](crate::notifications::Notification::send_to) takes.
+    pub fn id(&self) -> Option<&serde_json::Value> {
+        self.id.as_ref()
+    }
+
     /// Whether nobody is logged in (or the panel has no user type).
     pub fn is_guest(&self) -> bool {
         self.user.is_none()

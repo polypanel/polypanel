@@ -6,6 +6,7 @@ import { GlobalSearch } from './GlobalSearch';
 import { RenderHook } from './RenderHook';
 import { useDocumentLanguage, useLanguage, useT } from './i18n';
 import { Icon } from './Icon';
+import { NotificationBell } from './notifications';
 import { ThemeMenu } from './ThemeMenu';
 import { primaryStyle, usePrimaryColor } from './theme';
 
@@ -212,6 +213,7 @@ export function Layout({ panel, title, breadcrumbs = [], actions, children }: Pr
                     <RenderHook name="topbar.start" panel={panel} />
                     <div className="flex flex-1 items-center">{panel.searchUrl ? <GlobalSearch url={panel.searchUrl} /> : <span className="text-sm text-gray-500">{panel.brandName}</span>}</div>
                     <RenderHook name="topbar.end" panel={panel} />
+                    {panel.notifications && <NotificationBell config={panel.notifications} />}
                     <LanguageMenu />
                     <ThemeMenu labels={{ theme: t('Theme'), light: t('Light'), dark: t('Dark'), system: t('System') }} />
                     {panel.account && <UserMenu account={panel.account} />}

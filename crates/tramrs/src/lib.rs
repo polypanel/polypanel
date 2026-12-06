@@ -25,6 +25,7 @@ pub mod has_one;
 pub mod i18n;
 pub mod infolists;
 mod login;
+pub mod notifications;
 pub mod options;
 pub mod pages;
 pub mod panel;
@@ -143,6 +144,13 @@ impl ServiceProvider for TramServiceProvider {
 fn routes(route: &mut Router) {
     route.get("/", handlers::dashboard);
     route.get("/search", handlers::global_search);
+    route.get("/notifications", notifications::index);
+    route.delete("/notifications", notifications::clear);
+    route.get("/notifications/unread", notifications::unread);
+    route.post("/notifications/read-all", notifications::mark_all_read);
+    route.post("/notifications/{notification}/read", notifications::mark_read);
+    route.post("/notifications/{notification}/unread", notifications::mark_unread);
+    route.delete("/notifications/{notification}", notifications::destroy);
     route.get("/{resource}", handlers::index);
     route.post("/{resource}", handlers::store);
     route.get("/{resource}/create", handlers::create);

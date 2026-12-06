@@ -1,5 +1,7 @@
 use tram::prelude::*;
 
+use crate::models::User;
+
 pub struct CustomerResource;
 
 const COUNTRIES: [(&str, &str); 5] = [
@@ -33,6 +35,30 @@ impl Resource for CustomerResource {
 
     fn soft_deletes(&self) -> bool {
         true
+    }
+
+    /// Staff hear about each new customer under the bell, through the database channel.
+    fn after_create<'a>(
+        &'a self,
+        record: &'a serde_json::Map<String, serde_json::Value>,
+        _viewer: &'a Viewer,
+    ) -> HookFuture<'a> {
+        Box::pin(async move {
+            let staff = User::query()
+                .filter(User::email.ends_with("@example.com"))
+                .get()
+                .await?;
+            let notification = crate::notifications::NewCustomer {
+                name: record
+                    .get("name")
+                    .and_then(|name| name.as_str())
+                    .unwrap_or_default()
+                    .to_owned(),
+                url: format!("/admin/customers/{}", record.get("id").cloned().unwrap_or_default()),
+            };
+            laravel::notification::to(&staff).send(notification).await?;
+            Ok(())
+        })
     }
 
     /// Active customers have to be deactivated before they can be deleted.

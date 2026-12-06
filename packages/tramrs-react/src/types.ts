@@ -20,6 +20,33 @@ export type Language = {
     translations: Record<string, string>;
 };
 
+export type NotificationsConfig = {
+    url: string;
+    unread: number;
+    /** Seconds between checks for new notifications, or `null` for none. */
+    polling: number | null;
+};
+
+export type DatabaseNotification = {
+    id: string;
+    title: string;
+    body: string | null;
+    icon: string | null;
+    color: string | null;
+    read: boolean;
+    createdAt: string;
+    actions: {
+        name: string;
+        label?: string;
+        url?: string;
+        newTab?: boolean;
+        color?: string;
+        button?: boolean;
+        markAsRead?: boolean;
+        markAsUnread?: boolean;
+    }[];
+};
+
 export type PanelProps = {
     language?: Language;
     id: string;
@@ -30,6 +57,8 @@ export type PanelProps = {
     navigation: NavigationItem[];
     searchUrl: string | null;
     account: { name: string | null; email: string | null; profileUrl: string; logoutUrl: string } | null;
+    /** The bell of database notifications, when the panel has them and someone is signed in. */
+    notifications?: NotificationsConfig | null;
     /** The components to show at each render hook, such as `topbar.end`. */
     hooks?: Record<string, { component: string; props: Record<string, unknown> }[]>;
 };

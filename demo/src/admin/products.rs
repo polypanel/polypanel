@@ -1,5 +1,6 @@
 use laravel::db::{Values, col};
 use laravel::validation::Rule;
+use tram::notifications::{Notification, NotificationAction};
 use tram::prelude::*;
 
 use crate::plugins::store_tools::StarRating;
@@ -322,6 +323,27 @@ impl Resource for ProductResource {
                     .success_notification("Product published.")
                     .action(|context| async move {
                         context.query().update(Values::new().set("status", "published")).await?;
+                        // A note under the bell too, with a link to the product.
+                        if let (Some(record), Some(user)) = (context.record(), context.viewer().id()) {
+                            let name = record.get("name").and_then(|name| name.as_str()).unwrap_or_default();
+                            let id = record.get("id").cloned().unwrap_or_default();
+                            Notification::make()
+                                .title("Product published")
+                                .body(name)
+                                .success()
+                                .actions([
+                                    NotificationAction::make("view")
+                                        .label("View product")
+                                        .url(format!("/admin/products/{id}"))
+                                        .mark_as_read(),
+                                    NotificationAction::make("storefront")
+                                        .label("Open storefront")
+                                        .url("/")
+                                        .open_url_in_new_tab(),
+                                ])
+                                .send_to(user.clone())
+                                .await?;
+                        }
                         Ok(())
                     }),
                 Action::make("restock")

@@ -27,6 +27,7 @@ pub fn panel() -> Panel {
         .registration()
         .password_reset()
         .email_verification()
+        .database_notifications()
         .locales(["en", "ar"])
         .translations("ar", arabic::TRANSLATIONS.iter().copied())
         .resource(ProductResource)
