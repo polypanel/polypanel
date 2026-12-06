@@ -1,0 +1,84 @@
+# Releasing
+
+Tram is two packages released together, with the same version number:
+
+- `tramrs` on crates.io, from `crates/tramrs` (code imports it as `tram`);
+- `@tramrs/react` on npm, from `packages/tramrs-react`.
+
+Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a new minor version (0.2,
+0.3) may break the API, and a patch version (0.1.1) only fixes bugs. Every change worth knowing
+goes into [CHANGELOG.md](https://github.com/tramrs/tramrs/blob/main/CHANGELOG.md) under
+"Unreleased" as it lands.
+
+## Before the first release
+
+These are set once, by a maintainer with access to the accounts:
+
+1. Own the `tramrs` crate on crates.io, and the `@tramrs` scope on npm.
+2. Turn on GitHub Pages for this repository, with "GitHub Actions" as its source, for the
+   [documentation site](#the-documentation-site).
+3. Give the `SPLIT_TOKEN` secret push access to `tramrs/tram` and `tramrs/react`.
+
+## Cutting a release
+
+1. Pick the version, say `0.2.0`, and set it in both packages:
+    - `version` in `crates/tramrs/Cargo.toml`;
+    - `version` in `packages/tramrs-react/package.json`.
+2. Run `cargo build` and `npm install` so `Cargo.lock` and `package-lock.json` pick it up.
+3. In `CHANGELOG.md`, rename "Unreleased" to the version and the date, as
+   `## [0.2.0] - 2027-01-15`, start a new empty "Unreleased" section above it, and update the
+   links at the bottom.
+4. Check that everything CI checks passes, then check what each package will contain:
+
+   ```sh
+   cargo package -p tramrs --features sqlite --list
+   cargo publish -p tramrs --features sqlite --dry-run
+   (cd packages/tramrs-react && npm pack --dry-run)
+   ```
+
+   The crate needs a database driver feature to build on its own; docs.rs builds it with
+   `sqlite`, as `[package.metadata.docs.rs]` says.
+5. Commit as "Release 0.2.0", merge it to `main`, and tag the merge commit:
+
+   ```sh
+   git tag -a v0.2.0 -m "Tram 0.2.0"
+   git push origin v0.2.0
+   ```
+
+   The tag runs the split workflow, which copies each package to its read-only repository with
+   the tag, and the docs workflow, which deploys the documentation site.
+6. Publish both packages, from the tagged commit:
+
+   ```sh
+   cargo publish -p tramrs --features sqlite
+   (cd packages/tramrs-react && npm publish)
+   ```
+
+   `publishConfig` in `package.json` publishes the scoped package as public.
+7. Make a GitHub release from the tag, with that version's section of the changelog as its notes.
+
+A version on crates.io or npm can't be replaced: if something is wrong, release a patch version.
+Yank it with `cargo yank --version 0.2.0 tramrs` or `npm deprecate @tramrs/react@0.2.0 "…"` only
+when it would harm people who install it.
+
+## The documentation site
+
+The site is these documentation pages built with [mdBook](https://rust-lang.github.io/mdBook/).
+`book.toml` at the repository root sets it up, and `docs/SUMMARY.md` is its table of contents:
+add a new page there too. To preview it:
+
+```sh
+cargo install mdbook
+mdbook serve --open
+```
+
+The docs workflow builds the site on every pull request that changes the docs, and deploys it to
+GitHub Pages for every `v*` tag, or when it is run by hand from the Actions tab.
+
+## Translations
+
+Tram ships its own text in English, Arabic, French, and Spanish. A new language is a new table in
+`crates/tramrs/src/i18n/`, with every English text of the Arabic table in the same order, and an
+entry in `BUILT_IN` and `built_in` in `crates/tramrs/src/i18n.rs`; the
+`built_in_languages_are_complete` test checks that no text is missing. When Tram gains new text,
+add it to every table.

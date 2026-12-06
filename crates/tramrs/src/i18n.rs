@@ -8,6 +8,9 @@ use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 
+mod french;
+mod spanish;
+
 /// Languages written right to left.
 const RTL: &[&str] = &["ar", "fa", "he", "ur"];
 
@@ -33,10 +36,15 @@ pub fn native_name(locale: &str) -> &str {
     }
 }
 
+/// The languages Tram ships translations for, besides English.
+pub const BUILT_IN: &[&str] = &["ar", "fr", "es"];
+
 /// Tram's own text in `locale`, when it ships a translation for it.
 fn built_in(locale: &str) -> &'static [(&'static str, &'static str)] {
     match locale.split(['-', '_']).next().unwrap_or(locale) {
         "ar" => ARABIC,
+        "fr" => french::FRENCH,
+        "es" => spanish::SPANISH,
         _ => &[],
     }
 }
@@ -503,5 +511,44 @@ mod tests {
             "1 of 9"
         );
         assert!(is_rtl("ar-EG") && !is_rtl("en"));
+        assert_eq!(translations.get("fr-CA", "Sign in", &[]), "Se connecter");
+        assert_eq!(
+            translations.get(
+                "es",
+                "Showing :from to :to of :total results",
+                &[("from", "1"), ("to", "10"), ("total", "42")]
+            ),
+            "Mostrando 1 a 10 de 42 resultados"
+        );
+    }
+
+    /// Every built-in language translates all of Tram's text, with only its placeholders.
+    #[test]
+    fn built_in_languages_are_complete() {
+        let placeholders = |text: &str| {
+            let mut names: Vec<String> = text
+                .split(':')
+                .skip(1)
+                .map(|rest| rest.chars().take_while(char::is_ascii_lowercase).collect())
+                .filter(|name: &String| !name.is_empty())
+                .collect();
+            names.sort();
+            names
+        };
+        let english: Vec<&str> = ARABIC.iter().map(|(english, _)| *english).collect();
+        for locale in BUILT_IN {
+            let table = built_in(locale);
+            let keys: Vec<&str> = table.iter().map(|(english, _)| *english).collect();
+            assert_eq!(keys, english, "{locale} has different text from Arabic");
+            for (english, translated) in table {
+                assert!(!translated.is_empty(), "{locale}: {english}");
+                // A translation may leave a placeholder out (Arabic says "this record"), never add one.
+                let known = placeholders(english);
+                assert!(
+                    placeholders(translated).iter().all(|name| known.contains(name)),
+                    "{locale}: {english}"
+                );
+            }
+        }
     }
 }

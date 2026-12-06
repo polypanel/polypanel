@@ -337,13 +337,13 @@ choice in the browser. To avoid a flash of the light theme, add this to your HTM
 
 ## Localization and right-to-left layouts
 
-Tram ships English and Arabic. Pick the panel's default language and the ones users can switch to,
+Tram ships English, Arabic, French, and Spanish. Pick the panel's default language and the ones users can switch to,
 and add translations for your own labels:
 
 ```rust
 Panel::make()
     .locale("en")
-    .locales(["en", "ar"])
+    .locales(["en", "ar", "fr", "es"])
     .translations("ar", [("Products", "المنتجات"), ("Price", "السعر")])
 ```
 
@@ -392,16 +392,25 @@ npm run types:check --workspace demo
 The demo's HTTP tests (`demo/tests/admin.rs`) cover the dashboard, searching, sorting, filtering,
 validation, creating, editing, deleting, bulk deleting, view pages, actions, policies, hooks,
 login, soft deletes, dashboard widgets, global search, table extras, custom pages, reactive fields,
-relation managers, plugins, file uploads, relationships, and Arabic localization;
+relation managers, plugins, file uploads, relationships, and localization in Arabic, French, and Spanish;
 `demo/tests/tenancy.rs` covers multi-tenancy, `demo/tests/mfa.rs` multi-factor
 authentication, and `demo/tests/plugins.rs` plugin routes, migrations, and themes;
 `demo/tests/resource_testing.rs` uses Tram's testing helpers.
 
 ## Roadmap
 
-[docs/roadmap.md](docs/roadmap.md) lists what's next, in four phases: complete authentication
-and editable columns first, then advanced forms and tables,
-notifications and import, and multi-tenancy.
+[docs/roadmap.md](docs/roadmap.md) records the four phases that brought Tram close to Filament:
+complete authentication and editable columns, advanced forms and tables, notifications and
+import, and the framework: several panels, multi-tenancy, multi-factor authentication, plugins,
+testing helpers, and publishing. All four are done.
+
+## Releases
+
+Tram hasn't been published to crates.io or npm yet; until then, install it from GitHub as above.
+[CHANGELOG.md](CHANGELOG.md) records what changes in each version, and
+[docs/releasing.md](docs/releasing.md) is the release checklist. The documentation is also built
+into a site with [mdBook](https://rust-lang.github.io/mdBook/): run `mdbook serve` at the
+repository root.
 
 ## License
 

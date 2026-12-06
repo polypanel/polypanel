@@ -1124,6 +1124,62 @@ async fn the_panel_switches_to_arabic_and_right_to_left(app: Application) {
 }
 
 #[laravel::test]
+async fn the_panel_also_speaks_french_and_spanish(app: Application) {
+    let admin = admin().await;
+    app.get("/admin")
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .equals("panel.language.locales.2.label", "Français")
+        .equals("panel.language.locales.3.label", "Español");
+
+    let french = app
+        .post("/admin/locale")
+        .acting_as(&admin)
+        .json(json!({ "locale": "fr" }))
+        .await;
+    app.get("/admin/products")
+        .acting_as(&admin)
+        .with_cookies_from(&french)
+        .await
+        .assert_inertia()
+        .equals("panel.language.locale", "fr")
+        .equals("panel.language.direction", "ltr")
+        // The app's label, then Tram's own text.
+        .equals("panel.language.translations.Products", "Produits")
+        .equals("panel.language.translations.Sign out", "Se déconnecter");
+
+    // Spanish has Tram's text only: the demo's labels stay in English.
+    let spanish = app
+        .post("/admin/locale")
+        .acting_as(&admin)
+        .json(json!({ "locale": "es" }))
+        .await;
+    let page = app
+        .get("/admin/categories")
+        .acting_as(&admin)
+        .with_cookies_from(&spanish)
+        .await;
+    page.assert_inertia()
+        .equals("panel.language.locale", "es")
+        .equals("panel.language.translations.Filters", "Filtros")
+        .missing("panel.language.translations.Products");
+    let id = page.assert_inertia().prop("records.data.0.id").cloned().unwrap();
+    let saved = app
+        .put(format!("/admin/categories/{id}"))
+        .acting_as(&admin)
+        .with_cookies_from(&spanish)
+        .json(json!({ "name": "Keyboards", "slug": "keyboards", "is_visible": true }))
+        .await;
+    app.get("/admin/categories")
+        .acting_as(&admin)
+        .with_cookies_from(&saved)
+        .await
+        .assert_inertia()
+        .flash("tram.message", "Category guardado.");
+}
+
+#[laravel::test]
 async fn hidden_fields_are_neither_required_nor_saved(app: Application) {
     let admin = admin().await;
     let product = |on_sale: bool, sale_price: serde_json::Value| {

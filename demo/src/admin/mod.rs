@@ -3,6 +3,7 @@ pub(crate) mod categories;
 mod collections;
 mod coupons;
 mod customers;
+mod french;
 pub(crate) mod products;
 mod reports;
 
@@ -30,8 +31,9 @@ pub fn panel() -> Panel {
         .email_verification()
         .multi_factor_authentication()
         .database_notifications()
-        .locales(["en", "ar"])
+        .locales(["en", "ar", "fr", "es"])
         .translations("ar", arabic::TRANSLATIONS.iter().copied())
+        .translations("fr", french::TRANSLATIONS.iter().copied())
         .resource(ProductResource)
         .resource(CategoryResource)
         .resource(CollectionResource)

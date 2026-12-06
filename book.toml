@@ -1,0 +1,15 @@
+# The documentation site: `mdbook build` writes it to `target/book`, and `mdbook serve` previews it.
+[book]
+title = "Tram"
+description = "Filament-style admin panels for Laravel for Rust."
+language = "en"
+src = "docs"
+
+[build]
+build-dir = "target/book"
+create-missing = false
+
+[output.html]
+git-repository-url = "https://github.com/tramrs/tramrs"
+edit-url-template = "https://github.com/tramrs/tramrs/edit/main/{path}"
+site-url = "/tramrs/"

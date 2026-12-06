@@ -1,0 +1,51 @@
+# Changelog
+
+All notable changes to Tram are recorded here. The `tramrs` crate and the `@tramrs/react` package
+are released together, with the same version number, and follow
+[Semantic Versioning](https://semver.org). Before 1.0, a minor version (0.2, 0.3) may break the
+API; a patch version (0.1.1) never does.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+The first release, 0.1.0. Nothing has been published to crates.io or npm yet.
+
+### Panels
+
+- Panels with their own path, branding, colors, fonts, stylesheets, and CSS variables; several
+  panels in one application, each with its own users, resources, and pages.
+- Login, profile, registration, password reset by email, and email verification.
+- Multi-factor authentication with an authenticator app and recovery codes, optional or required
+  per panel.
+- Multi-tenancy: records split between teams, the team in the URL, a team switcher, and scoped
+  queries.
+- Navigation groups, global search, dark mode, and keyboard shortcuts.
+- Languages: English, Arabic, French, and Spanish built in, right-to-left layouts, and the app's
+  own translations.
+
+### Resources, forms, and tables
+
+- Resources with policies, lifecycle hooks, soft deletes, and simple resources managed in modals.
+- Forms with layouts, validation, reactive and live fields, wizards, a rich text editor, block
+  builders, repeaters, file uploads, and relationship selects that search, preload, create
+  options, and save many-to-many and has one relationships.
+- Tables with search, sorting, filters (including filters with their own forms and filter chips),
+  grouping, summaries, editable columns, clickable rows, empty states, saved state, reordering,
+  CSV export (queued for large tables), and CSV import with column mapping in a queued job.
+- View pages and infolists, and relation managers that attach and detach.
+- Record, bulk, and header actions with confirmation and modal forms, including replicate.
+
+### Dashboard and notifications
+
+- Stat, chart, and table widgets, dashboard filters, polling, and custom widgets.
+- Database notifications under a bell, with read state and actions.
+
+### Extending Tram
+
+- Custom pages, render hooks, and custom fields, columns, and entries.
+- Plugins with their own resources, pages, routes, migrations, and themes, made with
+  `make:tram-plugin`.
+- `tram::testing`: helpers to test your resources' lists, forms, and actions.
+
+[Unreleased]: https://github.com/tramrs/tramrs/commits/main

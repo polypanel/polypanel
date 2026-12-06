@@ -28,7 +28,9 @@ components.
 12. [The React package](frontend.md): page files, theme, dark mode, and translations in your own
     components.
 13. [Testing](testing.md): test your resources' lists, forms, and actions with `tram::testing`.
-14. [Roadmap](roadmap.md): what Tram still needs to match Filament.
+14. [Releasing](releasing.md): versions, the changelog, the documentation site, and publishing to
+    crates.io and npm.
+15. [Roadmap](roadmap.md): what Tram still needs to match Filament.
 
 Colors used by badges, stats, charts and actions are one of `primary`, `success`, `warning`,
 `danger`, `info`, and `gray`. Icons are [Heroicons](https://heroicons.com) names, such as

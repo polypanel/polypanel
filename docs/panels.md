@@ -154,20 +154,21 @@ The font, extra stylesheets, and CSS variables are set with `.font(..)`, `.style
 
 ## Languages
 
-Tram ships English and Arabic. Set the default language, the languages users can switch to, and
+Tram ships English, Arabic, French, and Spanish. Set the default language, the languages users can switch to, and
 translations for your own labels:
 
 ```rust
 Panel::make()
     .locale("en")
-    .locales(["en", "ar"])
+    .locales(["en", "ar", "fr", "es"])
     .translations("ar", [("Products", "المنتجات"), ("Price", "السعر")])
 ```
 
 With more than one language, the top bar has a language menu, which stores the choice in the
 session. Tram translates its own interface, and looks up resource labels, field labels, column
 labels, navigation groups, and notifications in the panel's translations. Translations can hold
-`:name` placeholders.
+`:name` placeholders. Tram's own text has no built-in translation in other languages yet, so a
+panel in German, say, shows it in English until you add it with `.translations("de", ..)`.
 
 Arabic, Hebrew, Persian and Urdu are laid out right to left. Tram sets `<html lang dir>`, and its
 components use logical spacing, so the layout mirrors without any work on your part.

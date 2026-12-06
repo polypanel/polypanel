@@ -1,11 +1,8 @@
 # Roadmap
 
-What Tram still needs to match Filament, in four phases. Each phase builds on the one before it.
-Each item ships the same way: its own commits, HTTP tests, a browser check, an example in the
-demo, and documentation.
-
-Size is relative between items, not a time estimate: **S** small, **M** medium, **L** large,
-**XL** very large.
+What Tram needed to match Filament, in four phases, each building on the one before it. All four
+phases are done. Each item shipped the same way: its own commits, HTTP tests, a browser check, an
+example in the demo, and documentation.
 
 ## Phase 1: everyday essentials
 
@@ -29,11 +26,10 @@ Done:
 - multi-tenancy (item 14);
 - multi-factor authentication with an authenticator app and recovery codes (item 15);
 - plugins with their own routes, migrations, and themes, made with `make:tram-plugin` (item 17);
-- helpers for testing your own resources (item 18).
-
-| # | Item | Scope | Size |
-| --- | --- | --- | --- |
-| 19 | Publishing | crates.io and npm packages, a documentation site, versioning and a changelog, more languages | M |
+- helpers for testing your own resources (item 18);
+- ready to publish (item 19): package metadata for crates.io and npm, a changelog and a release
+  checklist, a documentation site built with mdBook, and French and Spanish beside Arabic. The
+  first release to crates.io and npm waits for the maintainers; see [Releasing](releasing.md).
 
 ## Done
 
@@ -44,7 +40,7 @@ replicating a record and keyboard shortcuts), policies and lifecycle hooks, soft
 deletes, database notifications under a bell, several panels in one application, multi-tenancy with a
 tenant switcher, login and profile, registration, password reset by email, email verification, multi-factor
 authentication, dashboard
-widgets with filters, polling, and custom widgets, global search, custom pages, Arabic and right-to-left layouts, dark mode, relation
+widgets with filters, polling, and custom widgets, global search, custom pages, Arabic, French, and Spanish with right-to-left layouts for Arabic, dark mode, relation
 managers, plugins with render hooks, custom components, routes, migrations, and themes, file uploads with image columns and
 entries, and stronger relationships: selects that search on the server or preload, creating options
 from a select, many-to-many selects and relation managers that attach and detach, and has one

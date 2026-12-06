@@ -1,0 +1,20 @@
+//! French for the demo's navigation. Tram ships its own text in French; labels the app doesn't
+//! translate, like the product fields here, are shown in English.
+
+pub const TRANSLATIONS: &[(&str, &str)] = &[
+    ("Products", "Produits"),
+    ("Product", "Produit"),
+    ("Categories", "Catégories"),
+    ("Category", "Catégorie"),
+    ("Collections", "Collections"),
+    ("Collection", "Collection"),
+    ("Coupons", "Coupons"),
+    ("Coupon", "Coupon"),
+    ("Customers", "Clients"),
+    ("Customer", "Client"),
+    ("Shop", "Boutique"),
+    ("Insights", "Analyses"),
+    ("Reports", "Rapports"),
+    ("Storefront", "Vitrine"),
+    ("Support panel", "Panneau de support"),
+];
