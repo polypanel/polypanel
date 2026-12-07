@@ -34,5 +34,18 @@ jobs:
                   node-version: 22
                   cache: npm
             - run: npm ci
-            - run: npm run types:check --workspace demo
-            - run: npm run build --workspace demo
+            - run: npm run types:check --workspace demos/laravel-rust
+            - run: npm run build --workspace demos/laravel-rust
+
+    php:
+        name: PHP (Laravel)
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - uses: shivammathur/setup-php@v2
+              with:
+                  php-version: '8.3'
+            - run: composer install --no-interaction --prefer-dist
+              working-directory: backends/laravel-php
+            - run: vendor/bin/phpunit
+              working-directory: backends/laravel-php

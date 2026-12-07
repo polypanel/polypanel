@@ -2,7 +2,7 @@
 @import '@polypanel/react/theme.css';
 
 @source '../js';
-@source '../../../packages/polypanel-react/src';
+@source '../../../../packages/polypanel-react/src';
 
 @source not '../../src';
 @source not '../../storage';

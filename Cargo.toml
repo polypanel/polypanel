@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/polypanel", "demo"]
+members = ["backends/laravel-rust", "demos/laravel-rust"]
 
 [workspace.package]
 edition = "2024"

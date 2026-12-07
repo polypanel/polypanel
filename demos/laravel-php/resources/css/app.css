@@ -3,4 +3,4 @@
 
 @source '../js';
 @source '../../node_modules/@polypanel/react/src';
-@source '../../../packages/polypanel-react/src';
+@source '../../../../packages/polypanel-react/src';

@@ -87,6 +87,6 @@
     "repositories": [{
         "name": "polypanel",
         "type": "path",
-        "url": "../laravel"
+        "url": "../../backends/laravel-php"
     }]
 }
