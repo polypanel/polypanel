@@ -19,6 +19,7 @@ pub mod actions;
 pub mod auth;
 pub mod columns;
 pub mod commands;
+pub mod dynamic;
 pub mod engine;
 pub mod exports;
 pub mod forms;
@@ -67,6 +68,7 @@ pub mod prelude {
     pub use crate::PolyPanelServiceProvider;
     pub use crate::actions::{Action, ActionContext, ActionGroup};
     pub use crate::auth::{HookFuture, Viewer};
+    pub use crate::dynamic::{DynamicRecordStore, SchemaValidatorNormalizer};
     pub use crate::engine::{
         CompileReport, DatabaseDriver, JsonDirectoryScanner, MemoryDriver, PanelResourceScanner, PutOutcome, PutStatus,
         SchemaDriver, SchemaEngine, SchemaFilter, SchemaLinter, SchemaRecord, SchemaScanner,

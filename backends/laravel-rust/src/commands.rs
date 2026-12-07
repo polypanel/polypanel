@@ -45,6 +45,8 @@ pub fn register(commands: &mut Commands) {
         .add::<ExportsTable>()
         .add::<MfaTable>()
         .add::<SchemasTable>()
+        .add::<DynamicTables>()
+        .add::<ReindexDynamic>()
         .add::<CompileSchemas>()
         .add::<ListSchemas>();
 }
@@ -311,6 +313,43 @@ impl SchemasTable {
             crate::engine::MIGRATION,
             "Run `migrate`, then run `polypanel:compile` to store compiled schemas.",
         )
+    }
+}
+
+/// Write a migration for `dynamic_records` and `dynamic_record_indexes`.
+#[derive(clap::Parser)]
+#[command(name = "polypanel:dynamic-tables")]
+struct DynamicTables;
+
+#[laravel::console::command]
+impl DynamicTables {
+    async fn handle(self, console: &mut Console) -> Result<()> {
+        migration(
+            console,
+            crate::dynamic::RECORDS_TABLE,
+            crate::dynamic::MIGRATION,
+            "Run `migrate` to create `dynamic_records` and `dynamic_record_indexes`.",
+        )
+    }
+}
+
+/// Rebuild `dynamic_record_indexes` from `dynamic_records.payload`.
+#[derive(clap::Parser)]
+#[command(name = "polypanel:reindex")]
+struct ReindexDynamic {
+    /// Optional schema key to reindex (defaults to all schemas).
+    schema_key: Option<String>,
+}
+
+#[laravel::console::command]
+impl ReindexDynamic {
+    async fn handle(self, console: &mut Console) -> Result<()> {
+        let driver = std::sync::Arc::new(crate::engine::DatabaseDriver::default());
+        let engine = std::sync::Arc::new(crate::engine::SchemaEngine::new(driver));
+        let store = crate::dynamic::DynamicRecordStore::new(engine);
+        let count = store.reindex(self.schema_key.as_deref()).await?;
+        console.note("PolyPanel reindex", format!("Reindexed {count} dynamic record(s)."));
+        Ok(())
     }
 }
 
