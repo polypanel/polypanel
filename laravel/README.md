@@ -2,6 +2,8 @@
 
 Filament-style admin panels for Laravel, served over [Inertia](https://inertiajs.com) and rendered by [`@polypanel/react`](../packages/polypanel-react).
 
+Read the full PHP/Laravel guides in [`docs/php/`](../docs/php/README.md).
+
 ## Quick start
 
 1. Register a panel in your `AppServiceProvider::boot()`:
