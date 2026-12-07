@@ -1,0 +1,61 @@
+# PolyPanel Stage 1: Foundation & Compile Engine (`SchemaEngine`)
+# Completes Stage 1 of docs/PLAN.md before moving to Stage 2 (Visual Module Builder -> AI).
+
+### [TASK-01] Formalize Canonical JSON Schema specification across Rust, Laravel, and React
+- **Type**: enhancement
+- **Priority**: 🚨 High-Top
+- **Scope**: protocol/schema
+- **Pillar**: Architecture & Code Quality
+- **Target**: docs/protocol.md, packages/polypanel-react/src/types.ts
+- **Description**: Rust (`crates/polypanel`), Laravel (`laravel/`), and React (`@polypanel/react`) currently share the Inertia JSON contract implicitly through `types.ts`. Without a versioned canonical specification, backend schemas can drift as the compile engine and dynamic builder grow.
+- **Proposed Solution**: Document the versioned `CanonicalJsonSchema` specification in `docs/protocol.md` (panel, resource, form, table, infolist, widgets, validation, data bindings) with a complete multi-widget sample schema and a JSON Schema validator file.
+- **Acceptance Criteria**:
+  - [ ] `docs/protocol.md` defines `schema_key`, `schema_version`, `resource`, `form`, `table`, `infolist`, and `widgets`
+  - [ ] Includes a complete reference sample schema (e.g. Supplier Evaluation module)
+  - [ ] Both `PanelResourceScanner` in Rust and PHP produce payloads conforming to the specification
+  - [ ] Linked from `docs/README.md` and `docs/PLAN.md`
+
+---
+
+### [TASK-02] Implement SchemaLinter filter for compile-time and runtime schema safety
+- **Type**: enhancement
+- **Priority**: 🚨 High-Top
+- **Scope**: engine/security
+- **Pillar**: Security & Concurrency
+- **Target**: laravel/src/Engine/Compile/, crates/polypanel/src/engine.rs
+- **Description**: `SchemaEngine` accepts arbitrary JSON arrays/values via `JsonDirectoryScanner` and `registerSchema()`. Malformed field definitions, duplicate field paths, unknown field kinds, or invalid widget `dataSource` references could break the frontend or bypass validation.
+- **Proposed Solution**: Build a `SchemaLinter` implementing `SchemaFilter` in both Laravel and Rust that validates required keys, allowed declarative field/column/widget types, non-empty unique field paths, and rejects executable code strings before persistence.
+- **Acceptance Criteria**:
+  - [ ] `SchemaLinter` rejects unknown field kinds, duplicate field names, and invalid `visibleWhen` targets
+  - [ ] `SchemaLinter` runs automatically during `polypanel:compile` and `registerSchema()`
+  - [ ] Unit tests in PHPUnit (`laravel/tests/`) and Cargo (`crates/polypanel`) cover valid and invalid schemas
+  - [ ] Clear, structured error messages identify the exact invalid path
+
+---
+
+### [TASK-03] Support reading pre-compiled schemas from SchemaEngine at runtime
+- **Type**: enhancement
+- **Priority**: ⚡ Medium
+- **Scope**: engine/performance
+- **Pillar**: Performance Bottlenecks
+- **Target**: laravel/src/Http/Controllers/ResourceController.php, crates/polypanel/src/handlers.rs
+- **Description**: Traditional `Resource` classes rebuild `Form`, `Table`, and `Infolist` schemas on every HTTP request even when compiled versions are already stored in `SchemaEngine` (`DatabaseDriver` / `CacheDriver`).
+- **Proposed Solution**: Add an opt-in panel setting (`->useCompiledSchemas()`) so `ResourceController` (Laravel) and `handlers.rs` (Rust) read pre-compiled `form`, `table`, and `infolist` schemas from `SchemaEngine` when available, falling back seamlessly to live code evaluation if not compiled.
+- **Acceptance Criteria**:
+  - [ ] When enabled and compiled, `index`, `create`, `edit`, and `show` serve schema definitions from `SchemaEngine`
+  - [ ] Falls back cleanly to live `Resource` methods if no compiled record exists yet
+  - [ ] Feature tests verify identical Inertia props in both live and compiled modes
+
+---
+
+### [TASK-04] Add PHPUnit CI job for polypanel/laravel alongside Rust and Frontend checks
+- **Type**: enhancement
+- **Priority**: ⚡ Medium
+- **Scope**: ci/quality
+- **Pillar**: Architecture & Code Quality
+- **Target**: .github/workflows/ci.yml
+- **Description**: `.github/workflows/ci.yml` currently runs Rust (`fmt`, `clippy`, `test`) and Frontend (`types:check`, `build`) jobs, but does not run PHPUnit tests for `laravel/`.
+- **Proposed Solution**: Add a `php` job using `shivammathur/setup-php@v2` (PHP 8.3) that installs Composer dependencies in `laravel/` and runs `vendor/bin/phpunit`.
+- **Acceptance Criteria**:
+  - [ ] `.github/workflows/ci.yml` includes a `php` job running `laravel/vendor/bin/phpunit`
+  - [ ] All Rust, Frontend, and PHP tests pass cleanly
