@@ -1,6 +1,6 @@
 # PolyPanel for Laravel (`polypanel/laravel`)
 
-Filament-style admin panels for Laravel, served over [Inertia](https://inertiajs.com) and rendered by [`@polypanel/react`](../polypanel-react).
+Filament-style admin panels for Laravel, served over [Inertia](https://inertiajs.com) and rendered by [`@polypanel/react`](../packages/polypanel-react).
 
 ## Quick start
 
