@@ -17,6 +17,7 @@ resources, forms, tables, infolists, and widgets in PHP, and PolyPanel serves th
 5. [Tables](tables.md): columns, inline editable columns, filters, search, sorting, pagination, and
    bulk delete.
 6. [View pages & infolists](infolists.md): read-only record pages and automatic form mirroring.
+7. [Roadmap](roadmap.md): phased development plan for `polypanel/laravel`.
 
 ## Shared frontend
 
