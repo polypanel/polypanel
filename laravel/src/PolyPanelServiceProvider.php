@@ -6,8 +6,18 @@ namespace PolyPanel;
 
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use PolyPanel\Console\CompileCommand;
 use PolyPanel\Console\InstallCommand;
 use PolyPanel\Console\MakeResourceCommand;
+use PolyPanel\Console\SchemasCommand;
+use PolyPanel\Console\SchemasTableCommand;
+use PolyPanel\Engine\Compile\JsonDirectoryScanner;
+use PolyPanel\Engine\Compile\PanelResourceScanner;
+use PolyPanel\Engine\Drivers\ArrayDriver;
+use PolyPanel\Engine\Drivers\CacheDriver;
+use PolyPanel\Engine\Drivers\DatabaseDriver;
+use PolyPanel\Engine\Drivers\SchemaDriver;
+use PolyPanel\Engine\SchemaEngine;
 use PolyPanel\Http\Controllers\DashboardController;
 use PolyPanel\Http\Controllers\LocaleController;
 use PolyPanel\Http\Controllers\ResourceController;
@@ -17,15 +27,49 @@ class PolyPanelServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        $this->mergeConfigFrom(__DIR__.'/../config/polypanel.php', 'polypanel');
+
         $this->app->singleton(PanelRegistry::class, static fn (): PanelRegistry => new PanelRegistry());
+
+        $this->app->singleton(SchemaDriver::class, static function (): SchemaDriver {
+            $driver = (string) config('polypanel.engine.driver', 'cache');
+
+            return match ($driver) {
+                'database' => new DatabaseDriver(
+                    table: (string) config('polypanel.engine.table', 'polypanel_schemas'),
+                    connection: config('polypanel.engine.connection'),
+                ),
+                'array' => new ArrayDriver(),
+                default => new CacheDriver((string) config('polypanel.engine.cache_prefix', 'polypanel.schemas.')),
+            };
+        });
+
+        $this->app->singleton(SchemaEngine::class, static function ($app): SchemaEngine {
+            $engine = new SchemaEngine($app->make(SchemaDriver::class));
+            $engine->registerScanner(new PanelResourceScanner($app->make(PanelRegistry::class)), priority: 10);
+
+            $jsonPath = config('polypanel.engine.json_path');
+            if (is_string($jsonPath) && $jsonPath !== '') {
+                $engine->registerScanner(new JsonDirectoryScanner($jsonPath), priority: 20);
+            }
+
+            return $engine;
+        });
     }
 
     public function boot(): void
     {
         if ($this->app->runningInConsole()) {
+            $this->publishes([
+                __DIR__.'/../config/polypanel.php' => config_path('polypanel.php'),
+            ], 'polypanel-config');
+
             $this->commands([
                 InstallCommand::class,
                 MakeResourceCommand::class,
+                SchemasTableCommand::class,
+                CompileCommand::class,
+                SchemasCommand::class,
             ]);
         }
 
