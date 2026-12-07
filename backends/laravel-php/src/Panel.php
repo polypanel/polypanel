@@ -39,6 +39,8 @@ class Panel
 
     private bool $useCompiledSchemas = false;
 
+    private bool $dynamicModules = false;
+
     private bool $authenticated = false;
 
     /** @var array<int, string> */
@@ -161,6 +163,18 @@ class Panel
     public function usesCompiledSchemas(): bool
     {
         return $this->useCompiledSchemas;
+    }
+
+    public function dynamicModules(bool $enabled = true): static
+    {
+        $this->dynamicModules = $enabled;
+
+        return $this;
+    }
+
+    public function hasDynamicModules(): bool
+    {
+        return $this->dynamicModules;
     }
 
     public function authenticated(bool $required = true): static
@@ -385,6 +399,24 @@ class Panel
                 'external' => false,
                 'badge' => $resource->navigationBadge(),
             ];
+        }
+
+        if ($this->dynamicModules && function_exists('app') && app()->bound(\PolyPanel\Engine\Dynamic\DynamicModuleResolver::class)) {
+            /** @var \PolyPanel\Engine\Dynamic\DynamicModuleResolver $resolver */
+            $resolver = app(\PolyPanel\Engine\Dynamic\DynamicModuleResolver::class);
+            foreach ($resolver->forPanel($this) as $schema) {
+                $slug = \PolyPanel\Engine\Dynamic\DynamicModuleResolver::slugFor($schema);
+                $res = is_array($schema->schema['resource'] ?? null) ? $schema->schema['resource'] : [];
+                $navigation[] = [
+                    'label' => (string) ($res['pluralLabel'] ?? \PolyPanel\Support\Str::headline($slug)),
+                    'icon' => (string) ($res['navigationIcon'] ?? 'squares-2x2'),
+                    'group' => isset($res['navigationGroup']) ? (string) $res['navigationGroup'] : null,
+                    'url' => $this->url($slug),
+                    'active' => $activeResource === $slug,
+                    'external' => false,
+                    'badge' => null,
+                ];
+            }
         }
 
         $account = null;

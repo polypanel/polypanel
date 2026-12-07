@@ -7,8 +7,10 @@ namespace PolyPanel;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use PolyPanel\Console\CompileCommand;
+use PolyPanel\Console\DynamicTablesCommand;
 use PolyPanel\Console\InstallCommand;
 use PolyPanel\Console\MakeResourceCommand;
+use PolyPanel\Console\ReindexCommand;
 use PolyPanel\Console\SchemasCommand;
 use PolyPanel\Console\SchemasTableCommand;
 use PolyPanel\Engine\Compile\JsonDirectoryScanner;
@@ -18,6 +20,9 @@ use PolyPanel\Engine\Drivers\ArrayDriver;
 use PolyPanel\Engine\Drivers\CacheDriver;
 use PolyPanel\Engine\Drivers\DatabaseDriver;
 use PolyPanel\Engine\Drivers\SchemaDriver;
+use PolyPanel\Engine\Dynamic\DynamicModuleResolver;
+use PolyPanel\Engine\Dynamic\DynamicRecordStore;
+use PolyPanel\Engine\Dynamic\SchemaValidatorNormalizer;
 use PolyPanel\Engine\SchemaEngine;
 use PolyPanel\Http\Controllers\DashboardController;
 use PolyPanel\Http\Controllers\LocaleController;
@@ -58,6 +63,13 @@ class PolyPanelServiceProvider extends ServiceProvider
 
             return $engine;
         });
+
+        $this->app->singleton(SchemaValidatorNormalizer::class, static fn (): SchemaValidatorNormalizer => new SchemaValidatorNormalizer());
+        $this->app->singleton(DynamicModuleResolver::class, static fn ($app): DynamicModuleResolver => new DynamicModuleResolver($app->make(SchemaEngine::class)));
+        $this->app->singleton(DynamicRecordStore::class, static fn ($app): DynamicRecordStore => new DynamicRecordStore(
+            $app->make(SchemaEngine::class),
+            $app->make(SchemaValidatorNormalizer::class),
+        ));
     }
 
     public function boot(): void
@@ -71,6 +83,8 @@ class PolyPanelServiceProvider extends ServiceProvider
                 InstallCommand::class,
                 MakeResourceCommand::class,
                 SchemasTableCommand::class,
+                DynamicTablesCommand::class,
+                ReindexCommand::class,
                 CompileCommand::class,
                 SchemasCommand::class,
             ]);

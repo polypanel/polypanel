@@ -76,22 +76,22 @@ deduplication, version history, and source protection):
 migrations** — starting with a **Visual Module Builder** (deterministic, human-controlled), and then
 plugging **AI** directly into that Builder once the schema and runtime are battle-tested.
 
-### 2.1 Dynamic Data Engine (`->dynamicModules()`)
+### 2.1 Dynamic Data Engine (`->dynamicModules()`) ✅ Done
 Turn any published schema in `polypanel_schemas` into a live CRUD module:
-- [ ] **Unified Dynamic Storage (`polypanel:dynamic-tables`):**
+- [x] **Unified Dynamic Storage (`polypanel:dynamic-tables`):**
   - `dynamic_records` (`id`, `schema_key`, `schema_version`, `tenant_id`, `context`, `payload` JSON,
     `meta`, timestamps, soft deletes).
   - `dynamic_record_indexes` (`record_id`, `schema_key`, `field_path`, `val_string`, `val_number`,
     `val_date`) for fast search, sort, filtering, and aggregation on `indexed: true` fields across
     SQLite, MySQL, and Postgres.
-- [ ] **`SchemaValidatorNormalizer`:** Compiles server-side validation rules from the stored
+- [x] **`SchemaValidatorNormalizer`:** Compiles server-side validation rules from the stored
   `schema_json`, strips unknown fields, and normalizes types (never trusts client-submitted schemas).
-- [ ] **`DynamicRecordStore` & `HydrationComposer`:** Full CRUD, search, filter, sort, pagination,
-  and widget aggregations (`Stat`, `Chart`, `TableWidget`) over `dynamic_records`.
-- [ ] **Hybrid Routing (`->dynamicModules()`):** Traditional `Resource` classes take precedence; any
+- [x] **`DynamicRecordStore`:** Full CRUD, search, filter, sort, pagination, and soft deletes over
+  `dynamic_records` accelerated by `dynamic_record_indexes`.
+- [x] **Hybrid Routing (`->dynamicModules()`):** Traditional `Resource` classes take precedence; any
   other `slug` resolves to a published schema in `SchemaEngine` and renders using the exact same
   `@polypanel/react` pages (`ListRecords`, `CreateRecord`, `EditRecord`, `ViewRecord`).
-- [ ] **Reindex CLI (`polypanel:reindex [schema_key]`):** Rebuilds `dynamic_record_indexes` when
+- [x] **Reindex CLI (`polypanel:reindex [schema_key]`):** Rebuilds `dynamic_record_indexes` when
   indexed fields change.
 
 ### 2.2 Visual Module Builder (No AI Yet — Pure Builder)
