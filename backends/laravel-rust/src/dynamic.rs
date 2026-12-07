@@ -1,0 +1,757 @@
+//! Dynamic Data Engine for PolyPanel (Rust parity with `backends/laravel-php`).
+//!
+//! Provides unified schema-less persistence (`dynamic_records` + `dynamic_record_indexes`),
+//! server-side `SchemaValidatorNormalizer` (validation, unknown-field stripping, `visibleWhen`
+//! enforcement, and type normalization), and `DynamicRecordStore`.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+use laravel::db::{Values, col};
+use laravel::{Error, Result};
+use serde_json::{Map, Number, Value, json};
+
+use crate::engine::{SchemaEngine, SchemaRecord};
+use crate::record::Record;
+
+/// Table storing dynamic module records as versioned JSON payloads.
+pub const RECORDS_TABLE: &str = "dynamic_records";
+
+/// Table storing indexed scalar values extracted from `dynamic_records.payload`.
+pub const INDEXES_TABLE: &str = "dynamic_record_indexes";
+
+/// Migration written by `polypanel:dynamic-tables`.
+pub(crate) const MIGRATION: &str = r#"use laravel::db::AnyTransaction;
+
+pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+    tx.schema()
+        .create("dynamic_records", |table| {
+            table.id();
+            table.string("schema_key").index();
+            table.integer("schema_version").default(1);
+            table.string("tenant_id").nullable().index();
+            table.string("context").nullable().index();
+            table.text("payload");
+            table.text("meta").nullable();
+            table.timestamp("deleted_at").nullable();
+            table.timestamps();
+        })
+        .await?;
+
+    tx.schema()
+        .create("dynamic_record_indexes", |table| {
+            table.id();
+            table.big_integer("record_id").index();
+            table.string("schema_key").index();
+            table.string("field_path").index();
+            table.string("val_string").nullable().index();
+            table.double("val_number").nullable().index();
+            table.string("val_date").nullable().index();
+        })
+        .await
+}
+
+pub async fn rollback(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+    tx.schema().drop_if_exists("dynamic_record_indexes").await?;
+    tx.schema().drop_if_exists("dynamic_records").await
+}
+"#;
+
+const LAYOUT_KINDS: &[&str] = &["section", "grid", "flex", "fieldset", "tabs", "tab", "wizard", "step"];
+
+/// Validates and normalizes submitted payloads against a stored [`SchemaRecord`].
+///
+/// Enforces required rules, types, min/max bounds, select options, and `visibleWhen` conditions,
+/// while stripping any unknown keys not declared in the schema.
+pub struct SchemaValidatorNormalizer;
+
+impl SchemaValidatorNormalizer {
+    /// Validate and normalize `input` against `schema_record`.
+    pub fn validate_and_normalize(
+        schema_record: &SchemaRecord,
+        input: &Map<String, Value>,
+        is_update: bool,
+        existing_payload: Option<&Map<String, Value>>,
+    ) -> Result<Map<String, Value>> {
+        let fields = Self::flatten_form_fields(&schema_record.schema);
+        let mut errors: Vec<String> = Vec::new();
+        let mut normalized = Map::new();
+
+        for field in fields {
+            let Some(obj) = field.as_object() else {
+                continue;
+            };
+            let name = obj.get("name").and_then(Value::as_str).unwrap_or("").trim();
+            if name.is_empty() {
+                continue;
+            }
+            if obj.get("disabled").and_then(Value::as_bool).unwrap_or(false)
+                || obj.get("readOnly").and_then(Value::as_bool).unwrap_or(false)
+            {
+                continue;
+            }
+            if !Self::is_visible(obj, input) {
+                continue;
+            }
+
+            let kind = obj.get("kind").and_then(Value::as_str).unwrap_or("text");
+            let required = obj.get("required").and_then(Value::as_bool).unwrap_or(false);
+            let raw = input.get(name);
+
+            let is_blank = match raw {
+                None | Some(Value::Null) => true,
+                Some(Value::String(s)) => s.trim().is_empty(),
+                Some(Value::Array(arr)) => arr.is_empty(),
+                _ => false,
+            };
+
+            if kind == "password" && is_update && is_blank {
+                if let Some(prev) = existing_payload.and_then(|m| m.get(name)) {
+                    normalized.insert(name.to_owned(), prev.clone());
+                }
+                continue;
+            }
+
+            if required && is_blank {
+                errors.push(format!("field `{name}` is required"));
+                continue;
+            }
+
+            if is_blank {
+                if raw.is_some() {
+                    normalized.insert(name.to_owned(), Value::Null);
+                } else if is_update && let Some(prev) = existing_payload.and_then(|m| m.get(name)) {
+                    normalized.insert(name.to_owned(), prev.clone());
+                }
+                continue;
+            }
+
+            let value = raw.expect("checked non-blank");
+            match Self::validate_and_cast_value(name, kind, obj, value) {
+                Ok(casted) => {
+                    normalized.insert(name.to_owned(), casted);
+                }
+                Err(msg) => errors.push(msg),
+            }
+        }
+
+        if !errors.is_empty() {
+            return Err(Error::msg(format!(
+                "validation failed for `{}`:\n- {}",
+                schema_record.key,
+                errors.join("\n- ")
+            )));
+        }
+
+        Ok(normalized)
+    }
+
+    /// Extract default values for all leaf form fields in `schema`.
+    pub fn defaults(schema: &Value) -> Map<String, Value> {
+        let mut defaults = Map::new();
+        for field in Self::flatten_form_fields(schema) {
+            let Some(obj) = field.as_object() else {
+                continue;
+            };
+            let name = obj.get("name").and_then(Value::as_str).unwrap_or("").trim();
+            if name.is_empty() {
+                continue;
+            }
+            if let Some(default) = obj.get("default") {
+                defaults.insert(name.to_owned(), default.clone());
+                continue;
+            }
+            let kind = obj.get("kind").and_then(Value::as_str).unwrap_or("text");
+            let multiple = obj.get("multiple").and_then(Value::as_bool).unwrap_or(false);
+            let fallback = match kind {
+                "toggle" | "checkbox" => Value::Bool(false),
+                "checkbox_list" | "tags_input" | "repeater" | "builder" => Value::Array(Vec::new()),
+                _ if multiple => Value::Array(Vec::new()),
+                _ => Value::String(String::new()),
+            };
+            defaults.insert(name.to_owned(), fallback);
+        }
+        defaults
+    }
+
+    /// Collect all leaf fields recursively from `schema.form.fields`.
+    pub fn flatten_form_fields(schema: &Value) -> Vec<&Value> {
+        let mut out = Vec::new();
+        if let Some(fields) = schema
+            .get("form")
+            .and_then(|f| f.get("fields"))
+            .and_then(Value::as_array)
+        {
+            Self::collect_leaves(fields, &mut out);
+        }
+        out
+    }
+
+    /// Collect field names and kinds that should be indexed in `dynamic_record_indexes`.
+    pub fn indexed_fields(schema: &Value) -> Vec<(String, String)> {
+        let mut kinds_by_name: HashMap<String, String> = HashMap::new();
+        let mut indexed: HashMap<String, String> = HashMap::new();
+
+        for field in Self::flatten_form_fields(schema) {
+            let Some(obj) = field.as_object() else {
+                continue;
+            };
+            let name = obj.get("name").and_then(Value::as_str).unwrap_or("").trim();
+            if name.is_empty() {
+                continue;
+            }
+            let kind = obj.get("kind").and_then(Value::as_str).unwrap_or("text").to_owned();
+            kinds_by_name.insert(name.to_owned(), kind.clone());
+            if obj.get("indexed").and_then(Value::as_bool).unwrap_or(false) {
+                indexed.insert(name.to_owned(), kind);
+            }
+        }
+
+        if let Some(columns) = schema
+            .get("table")
+            .and_then(|t| t.get("columns"))
+            .and_then(Value::as_array)
+        {
+            for col_val in columns {
+                let Some(obj) = col_val.as_object() else {
+                    continue;
+                };
+                let name = obj.get("name").and_then(Value::as_str).unwrap_or("").trim();
+                let searchable = obj.get("searchable").and_then(Value::as_bool).unwrap_or(false);
+                let sortable = obj.get("sortable").and_then(Value::as_bool).unwrap_or(false);
+                if !name.is_empty() && (searchable || sortable) {
+                    let kind = kinds_by_name.get(name).cloned().unwrap_or_else(|| "text".to_owned());
+                    indexed.insert(name.to_owned(), kind);
+                }
+            }
+        }
+
+        if let Some(filters) = schema
+            .get("table")
+            .and_then(|t| t.get("filters"))
+            .and_then(Value::as_array)
+        {
+            for filter_val in filters {
+                let Some(obj) = filter_val.as_object() else {
+                    continue;
+                };
+                let name = obj
+                    .get("column")
+                    .or_else(|| obj.get("name"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim();
+                if !name.is_empty() && name != "deleted_at" {
+                    let kind = kinds_by_name.get(name).cloned().unwrap_or_else(|| "text".to_owned());
+                    indexed.insert(name.to_owned(), kind);
+                }
+            }
+        }
+
+        let mut pairs: Vec<(String, String)> = indexed.into_iter().collect();
+        pairs.sort_by(|a, b| a.0.cmp(&b.0));
+        pairs
+    }
+
+    fn collect_leaves<'a>(fields: &'a [Value], out: &mut Vec<&'a Value>) {
+        for field in fields {
+            let Some(obj) = field.as_object() else {
+                continue;
+            };
+            let kind = obj.get("kind").and_then(Value::as_str).unwrap_or("");
+            if LAYOUT_KINDS.contains(&kind) {
+                if let Some(children) = obj.get("schema").and_then(Value::as_array) {
+                    Self::collect_leaves(children, out);
+                }
+            } else {
+                out.push(field);
+            }
+        }
+    }
+
+    fn is_visible(field: &Map<String, Value>, input: &Map<String, Value>) -> bool {
+        let Some(cond) = field.get("visibleWhen").and_then(Value::as_object) else {
+            return true;
+        };
+        let Some(target) = cond.get("field").and_then(Value::as_str) else {
+            return true;
+        };
+        let actual = input.get(target);
+        let filled = cond.get("filled").and_then(Value::as_bool).unwrap_or(false);
+        let negate = cond.get("negate").and_then(Value::as_bool).unwrap_or(false);
+
+        let matches = if filled {
+            match actual {
+                None | Some(Value::Null) => false,
+                Some(Value::String(s)) => !s.is_empty(),
+                Some(Value::Array(a)) => !a.is_empty(),
+                _ => true,
+            }
+        } else {
+            let expected_values = cond
+                .get("values")
+                .and_then(Value::as_array)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            expected_values
+                .iter()
+                .any(|exp| actual.is_some_and(|act| act == exp || value_as_string(act) == value_as_string(exp)))
+        };
+
+        if negate { !matches } else { matches }
+    }
+
+    fn validate_and_cast_value(
+        name: &str,
+        kind: &str,
+        spec: &Map<String, Value>,
+        value: &Value,
+    ) -> std::result::Result<Value, String> {
+        match kind {
+            "number" | "slider" => {
+                let num = match value {
+                    Value::Number(n) => n.as_f64(),
+                    Value::String(s) => s.trim().parse::<f64>().ok(),
+                    _ => None,
+                }
+                .ok_or_else(|| format!("field `{name}` must be numeric"))?;
+
+                if let Some(min) = spec.get("min").and_then(Value::as_f64)
+                    && num < min
+                {
+                    return Err(format!("field `{name}` must be at least {min}"));
+                }
+                if let Some(max) = spec.get("max").and_then(Value::as_f64)
+                    && num > max
+                {
+                    return Err(format!("field `{name}` must be at most {max}"));
+                }
+
+                if num.fract() == 0.0 && num >= (i64::MIN as f64) && num <= (i64::MAX as f64) {
+                    Ok(Value::Number(Number::from(num as i64)))
+                } else {
+                    Number::from_f64(num)
+                        .map(Value::Number)
+                        .ok_or_else(|| format!("field `{name}` is not a valid finite number"))
+                }
+            }
+            "toggle" | "checkbox" => {
+                let b = match value {
+                    Value::Bool(b) => Some(*b),
+                    Value::Number(n) => match n.as_i64() {
+                        Some(0) => Some(false),
+                        Some(1) => Some(true),
+                        _ => None,
+                    },
+                    Value::String(s) => match s.trim().to_ascii_lowercase().as_str() {
+                        "true" | "1" | "yes" | "on" => Some(true),
+                        "false" | "0" | "no" | "off" => Some(false),
+                        _ => None,
+                    },
+                    _ => None,
+                }
+                .ok_or_else(|| format!("field `{name}` must be a boolean"))?;
+                Ok(Value::Bool(b))
+            }
+            "email" => {
+                let s = value
+                    .as_str()
+                    .ok_or_else(|| format!("field `{name}` must be a string"))?;
+                if !s.contains('@') || !s.contains('.') {
+                    return Err(format!("field `{name}` must be a valid email address"));
+                }
+                Ok(Value::String(s.to_owned()))
+            }
+            "select" | "radio" | "toggle_buttons" => {
+                if spec.get("multiple").and_then(Value::as_bool).unwrap_or(false) {
+                    if value.is_array() {
+                        return Ok(value.clone());
+                    }
+                    return Err(format!("field `{name}` must be an array"));
+                }
+                let val_str = value_as_string(value);
+                if let Some(options) = spec.get("options").and_then(Value::as_array) {
+                    let allowed: HashSet<String> = options
+                        .iter()
+                        .filter_map(|o| o.get("value").map(value_as_string))
+                        .collect();
+                    if !allowed.is_empty() && !allowed.contains(&val_str) {
+                        return Err(format!("field `{name}` has invalid option `{val_str}`"));
+                    }
+                }
+                Ok(value.clone())
+            }
+            "text" | "textarea" | "password" | "code_editor" | "markdown_editor" | "rich_editor" => {
+                let s = value
+                    .as_str()
+                    .ok_or_else(|| format!("field `{name}` must be a string"))?;
+                let char_len = s.chars().count();
+                if let Some(min_len) = spec.get("minLength").and_then(Value::as_u64)
+                    && (char_len as u64) < min_len
+                {
+                    return Err(format!("field `{name}` must be at least {min_len} characters"));
+                }
+                if let Some(max_len) = spec.get("maxLength").and_then(Value::as_u64)
+                    && (char_len as u64) > max_len
+                {
+                    return Err(format!("field `{name}` must be at most {max_len} characters"));
+                }
+                Ok(Value::String(s.to_owned()))
+            }
+            _ => Ok(value.clone()),
+        }
+    }
+}
+
+fn value_as_string(value: &Value) -> String {
+    match value {
+        Value::String(s) => s.clone(),
+        Value::Bool(b) => if *b { "1" } else { "0" }.to_owned(),
+        other => other.to_string(),
+    }
+}
+
+/// Unified CRUD and index-backed storage engine over `dynamic_records` and `dynamic_record_indexes`.
+pub struct DynamicRecordStore {
+    engine: Arc<SchemaEngine>,
+    records_table: String,
+    indexes_table: String,
+}
+
+impl DynamicRecordStore {
+    pub fn new(engine: Arc<SchemaEngine>) -> Self {
+        Self {
+            engine,
+            records_table: RECORDS_TABLE.to_owned(),
+            indexes_table: INDEXES_TABLE.to_owned(),
+        }
+    }
+
+    pub async fn create(
+        &self,
+        schema: &SchemaRecord,
+        payload: &Map<String, Value>,
+        tenant_id: Option<&str>,
+        context: Option<&str>,
+        meta: Option<&Value>,
+    ) -> Result<Value> {
+        let now = laravel::time::Timestamp::now().to_string();
+        let encoded_payload = serde_json::to_string(payload)?;
+        let encoded_meta = meta.map(serde_json::to_string).transpose()?;
+
+        let mut values = Values::new()
+            .set("schema_key", schema.key.as_str())
+            .set("schema_version", i64::from(schema.version))
+            .set("payload", encoded_payload)
+            .set("created_at", now.as_str())
+            .set("updated_at", now.as_str());
+
+        if let Some(tid) = tenant_id {
+            values = values.set("tenant_id", tid);
+        }
+        if let Some(ctx) = context {
+            values = values.set("context", ctx);
+        }
+        if let Some(m) = encoded_meta {
+            values = values.set("meta", m);
+        }
+
+        let id = laravel::db::table(self.records_table.as_str())
+            .insert_get_id(values, "id")
+            .await?;
+
+        self.sync_indexes(id, schema, payload).await?;
+        self.find(&schema.key, id, false)
+            .await?
+            .ok_or_else(|| Error::msg("failed to reload created dynamic record"))
+    }
+
+    pub async fn update(&self, schema: &SchemaRecord, id: i64, payload: &Map<String, Value>) -> Result<Option<Value>> {
+        let existing = self.find(&schema.key, id, false).await?;
+        if existing.is_none() {
+            return Ok(None);
+        }
+
+        let now = laravel::time::Timestamp::now().to_string();
+        let encoded_payload = serde_json::to_string(payload)?;
+
+        laravel::db::table(self.records_table.as_str())
+            .filter(col("schema_key").eq(schema.key.as_str()))
+            .filter(col("id").eq(id))
+            .update(
+                Values::new()
+                    .set("schema_version", i64::from(schema.version))
+                    .set("payload", encoded_payload)
+                    .set("updated_at", now.as_str()),
+            )
+            .await?;
+
+        self.sync_indexes(id, schema, payload).await?;
+        self.find(&schema.key, id, false).await
+    }
+
+    pub async fn find(&self, schema_key: &str, id: i64, with_trashed: bool) -> Result<Option<Value>> {
+        let mut query = laravel::db::table(self.records_table.as_str())
+            .filter(col("schema_key").eq(schema_key))
+            .filter(col("id").eq(id));
+
+        if !with_trashed {
+            query = query.filter(col("deleted_at").is_null());
+        }
+
+        let Some(row) = query.first::<Record>().await? else {
+            return Ok(None);
+        };
+        Ok(Some(Self::hydrate_row(&row)))
+    }
+
+    pub async fn delete(&self, schema_key: &str, id: i64, soft_deletes: bool) -> Result<bool> {
+        if soft_deletes {
+            let now = laravel::time::Timestamp::now().to_string();
+            let affected = laravel::db::table(self.records_table.as_str())
+                .filter(col("schema_key").eq(schema_key))
+                .filter(col("id").eq(id))
+                .filter(col("deleted_at").is_null())
+                .update(Values::new().set("deleted_at", now.as_str()))
+                .await?;
+            return Ok(affected > 0);
+        }
+
+        self.force_delete(schema_key, id).await
+    }
+
+    pub async fn restore(&self, schema_key: &str, id: i64) -> Result<bool> {
+        let now = laravel::time::Timestamp::now().to_string();
+        let affected = laravel::db::table(self.records_table.as_str())
+            .filter(col("schema_key").eq(schema_key))
+            .filter(col("id").eq(id))
+            .filter(col("deleted_at").is_not_null())
+            .update(
+                Values::new()
+                    .set("deleted_at", Option::<String>::None)
+                    .set("updated_at", now.as_str()),
+            )
+            .await?;
+        Ok(affected > 0)
+    }
+
+    pub async fn force_delete(&self, schema_key: &str, id: i64) -> Result<bool> {
+        laravel::db::table(self.indexes_table.as_str())
+            .filter(col("record_id").eq(id))
+            .delete()
+            .await?;
+
+        let affected = laravel::db::table(self.records_table.as_str())
+            .filter(col("schema_key").eq(schema_key))
+            .filter(col("id").eq(id))
+            .delete()
+            .await?;
+        Ok(affected > 0)
+    }
+
+    /// Rebuild `dynamic_record_indexes` for one or all schemas.
+    pub async fn reindex(&self, schema_key: Option<&str>) -> Result<usize> {
+        let mut query = laravel::db::table(self.records_table.as_str());
+        if let Some(key) = schema_key {
+            query = query.filter(col("schema_key").eq(key));
+        }
+
+        let rows = query.get::<Record>().await?;
+        let mut count = 0usize;
+
+        for row in &rows {
+            let Some(id) = row.0.get("id").and_then(Value::as_i64) else {
+                continue;
+            };
+            let Some(key) = row.0.get("schema_key").and_then(Value::as_str) else {
+                continue;
+            };
+            let version = row
+                .0
+                .get("schema_version")
+                .and_then(Value::as_i64)
+                .map(|v| v.max(1) as u32);
+
+            let schema = match self.engine.get(key, version).await? {
+                Some(s) => s,
+                None => match self.engine.get(key, None).await? {
+                    Some(s) => s,
+                    None => continue,
+                },
+            };
+
+            let payload = match row.0.get("payload") {
+                Some(Value::String(raw)) => serde_json::from_str::<Map<String, Value>>(raw).unwrap_or_default(),
+                Some(Value::Object(map)) => map.clone(),
+                _ => Map::new(),
+            };
+
+            self.sync_indexes(id, &schema, &payload).await?;
+            count += 1;
+        }
+
+        Ok(count)
+    }
+
+    async fn sync_indexes(&self, record_id: i64, schema: &SchemaRecord, payload: &Map<String, Value>) -> Result<()> {
+        laravel::db::table(self.indexes_table.as_str())
+            .filter(col("record_id").eq(record_id))
+            .delete()
+            .await?;
+
+        for (path, kind) in SchemaValidatorNormalizer::indexed_fields(&schema.schema) {
+            let Some(val) = payload.get(&path) else {
+                continue;
+            };
+            if val.is_null() || val.is_array() || val.is_object() {
+                continue;
+            }
+
+            let val_string = value_as_string(val);
+            let mut values = Values::new()
+                .set("record_id", record_id)
+                .set("schema_key", schema.key.as_str())
+                .set("field_path", path.as_str())
+                .set("val_string", val_string.as_str());
+
+            if let Some(num) = val.as_f64() {
+                values = values.set("val_number", num);
+            }
+            if kind == "date" || kind == "date_time" {
+                values = values.set("val_date", val_string.as_str());
+            }
+
+            laravel::db::table(self.indexes_table.as_str()).insert(values).await?;
+        }
+
+        Ok(())
+    }
+
+    fn hydrate_row(row: &Record) -> Value {
+        let mut out = match row.0.get("payload") {
+            Some(Value::String(raw)) => serde_json::from_str::<Map<String, Value>>(raw).unwrap_or_default(),
+            Some(Value::Object(map)) => map.clone(),
+            _ => Map::new(),
+        };
+
+        let trashed = row.0.get("deleted_at").is_some_and(|v| !v.is_null());
+        if let Some(id) = row.0.get("id") {
+            out.insert("id".to_owned(), id.clone());
+        }
+        if let Some(ver) = row.0.get("schema_version") {
+            out.insert("_schema_version".to_owned(), ver.clone());
+        }
+        if let Some(ca) = row.0.get("created_at") {
+            out.insert("created_at".to_owned(), ca.clone());
+        }
+        if let Some(ua) = row.0.get("updated_at") {
+            out.insert("updated_at".to_owned(), ua.clone());
+        }
+        if let Some(da) = row.0.get("deleted_at") {
+            out.insert("deleted_at".to_owned(), da.clone());
+        }
+        out.insert(
+            "_can".to_owned(),
+            json!({
+                "trashed": trashed,
+                "view": true,
+                "edit": !trashed,
+                "delete": !trashed,
+                "restore": trashed,
+                "forceDelete": trashed,
+            }),
+        );
+
+        Value::Object(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_schema() -> SchemaRecord {
+        SchemaRecord {
+            key: "admin.supplier-evaluations".to_owned(),
+            version: 1,
+            hash: "abc".to_owned(),
+            source: "builder".to_owned(),
+            status: "published".to_owned(),
+            schema: json!({
+                "form": {
+                    "columns": 2,
+                    "fields": [
+                        {"name": "supplier_name", "kind": "text", "required": true, "indexed": true},
+                        {"name": "quality_score", "kind": "number", "required": true, "min": 0, "max": 100},
+                        {
+                            "name": "status",
+                            "kind": "select",
+                            "required": true,
+                            "default": "pending",
+                            "options": [
+                                {"value": "pending", "label": "Pending"},
+                                {"value": "approved", "label": "Approved"},
+                                {"value": "rejected", "label": "Rejected"}
+                            ]
+                        },
+                        {
+                            "name": "rejection_reason",
+                            "kind": "textarea",
+                            "required": true,
+                            "visibleWhen": {"field": "status", "values": ["rejected"], "filled": false, "negate": false}
+                        }
+                    ]
+                },
+                "table": {
+                    "columns": [
+                        {"name": "supplier_name", "searchable": true, "sortable": true},
+                        {"name": "quality_score", "searchable": false, "sortable": true}
+                    ],
+                    "filters": [
+                        {"name": "status", "column": "status", "type": "select"}
+                    ]
+                }
+            }),
+        }
+    }
+
+    #[test]
+    fn validator_strips_unknown_fields_enforces_conditions_and_normalizes_types() {
+        let schema = sample_schema();
+
+        // Missing rejection_reason when status=rejected and score > 100 fails.
+        let mut bad = Map::new();
+        bad.insert("supplier_name".into(), json!("Bad Corp"));
+        bad.insert("quality_score".into(), json!(150));
+        bad.insert("status".into(), json!("rejected"));
+        let err = SchemaValidatorNormalizer::validate_and_normalize(&schema, &bad, false, None)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("quality_score"));
+        assert!(err.contains("rejection_reason"));
+
+        // Valid input strips unknown keys, skips hidden rejection_reason, and normalizes "95" -> 95.
+        let mut good = Map::new();
+        good.insert("supplier_name".into(), json!("Acme Roasters"));
+        good.insert("quality_score".into(), json!("95"));
+        good.insert("status".into(), json!("approved"));
+        good.insert("injected_hack".into(), json!("strip_me"));
+
+        let normalized = SchemaValidatorNormalizer::validate_and_normalize(&schema, &good, false, None).unwrap();
+        assert_eq!(normalized.get("supplier_name"), Some(&json!("Acme Roasters")));
+        assert_eq!(normalized.get("quality_score"), Some(&json!(95)));
+        assert!(!normalized.contains_key("injected_hack"));
+        assert!(!normalized.contains_key("rejection_reason"));
+    }
+
+    #[test]
+    fn extracts_defaults_and_indexed_fields() {
+        let schema = sample_schema();
+        let defaults = SchemaValidatorNormalizer::defaults(&schema.schema);
+        assert_eq!(defaults.get("status"), Some(&json!("pending")));
+
+        let indexed = SchemaValidatorNormalizer::indexed_fields(&schema.schema);
+        let names: Vec<&str> = indexed.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(names, vec!["quality_score", "status", "supplier_name"]);
+    }
+}

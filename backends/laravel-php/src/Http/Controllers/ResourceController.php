@@ -14,7 +14,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Inertia\Inertia;
 use Inertia\Response;
+use PolyPanel\Engine\Dynamic\DynamicModuleResolver;
 use PolyPanel\Engine\SchemaEngine;
+use PolyPanel\Engine\SchemaRecord;
 use PolyPanel\Forms\Field;
 use PolyPanel\Forms\Form;
 use PolyPanel\Infolists\Infolist;
@@ -24,10 +26,18 @@ use PolyPanel\Tables\Table;
 
 class ResourceController
 {
-    public function __construct(private readonly SchemaEngine $engine) {}
+    public function __construct(
+        private readonly SchemaEngine $engine,
+        private readonly DynamicModuleResolver $dynamicResolver,
+        private readonly DynamicResourceController $dynamicController,
+    ) {}
 
     public function index(Request $request, string $resourceSlug): Response
     {
+        if ([$panel, $schema] = $this->resolveDynamic($request, $resourceSlug)) {
+            return $this->dynamicController->index($request, $panel, $schema);
+        }
+
         [$panel, $resource] = $this->resolve($request, $resourceSlug);
         $user = $request->user();
 
@@ -183,6 +193,10 @@ class ResourceController
 
     public function create(Request $request, string $resourceSlug): Response
     {
+        if ([$panel, $schema] = $this->resolveDynamic($request, $resourceSlug)) {
+            return $this->dynamicController->create($request, $panel, $schema);
+        }
+
         [$panel, $resource] = $this->resolve($request, $resourceSlug);
         $user = $request->user();
 
@@ -203,6 +217,10 @@ class ResourceController
 
     public function store(Request $request, string $resourceSlug): RedirectResponse
     {
+        if ([$panel, $schema] = $this->resolveDynamic($request, $resourceSlug)) {
+            return $this->dynamicController->store($request, $panel, $schema);
+        }
+
         [$panel, $resource] = $this->resolve($request, $resourceSlug);
         $user = $request->user();
 
@@ -235,6 +253,10 @@ class ResourceController
 
     public function show(Request $request, string $resourceSlug, string $recordId): Response
     {
+        if ([$panel, $schema] = $this->resolveDynamic($request, $resourceSlug)) {
+            return $this->dynamicController->show($request, $panel, $schema, $recordId);
+        }
+
         [$panel, $resource] = $this->resolve($request, $resourceSlug);
         $user = $request->user();
         $record = $this->findRecord($resource, $recordId, includeTrashed: true);
@@ -264,6 +286,10 @@ class ResourceController
 
     public function edit(Request $request, string $resourceSlug, string $recordId): Response
     {
+        if ([$panel, $schema] = $this->resolveDynamic($request, $resourceSlug)) {
+            return $this->dynamicController->edit($request, $panel, $schema, $recordId);
+        }
+
         [$panel, $resource] = $this->resolve($request, $resourceSlug);
         $user = $request->user();
         $record = $this->findRecord($resource, $recordId, includeTrashed: false);
@@ -295,6 +321,10 @@ class ResourceController
 
     public function update(Request $request, string $resourceSlug, string $recordId): RedirectResponse
     {
+        if ([$panel, $schema] = $this->resolveDynamic($request, $resourceSlug)) {
+            return $this->dynamicController->update($request, $panel, $schema, $recordId);
+        }
+
         [$panel, $resource] = $this->resolve($request, $resourceSlug);
         $user = $request->user();
         $record = $this->findRecord($resource, $recordId, includeTrashed: false);
@@ -330,6 +360,10 @@ class ResourceController
 
     public function destroy(Request $request, string $resourceSlug, string $recordId): RedirectResponse
     {
+        if ([$panel, $schema] = $this->resolveDynamic($request, $resourceSlug)) {
+            return $this->dynamicController->destroy($request, $panel, $schema, $recordId);
+        }
+
         [$panel, $resource] = $this->resolve($request, $resourceSlug);
         $user = $request->user();
         $record = $this->findRecord($resource, $recordId, includeTrashed: false);
@@ -351,6 +385,10 @@ class ResourceController
 
     public function bulkDestroy(Request $request, string $resourceSlug): RedirectResponse
     {
+        if ([$panel, $schema] = $this->resolveDynamic($request, $resourceSlug)) {
+            return $this->dynamicController->bulkDestroy($request, $panel, $schema);
+        }
+
         [$panel, $resource] = $this->resolve($request, $resourceSlug);
         $user = $request->user();
 
@@ -381,6 +419,10 @@ class ResourceController
 
     public function restore(Request $request, string $resourceSlug, string $recordId): RedirectResponse
     {
+        if ([$panel, $schema] = $this->resolveDynamic($request, $resourceSlug)) {
+            return $this->dynamicController->restore($request, $panel, $schema, $recordId);
+        }
+
         [$panel, $resource] = $this->resolve($request, $resourceSlug);
         $user = $request->user();
 
@@ -408,6 +450,10 @@ class ResourceController
 
     public function forceDestroy(Request $request, string $resourceSlug, string $recordId): RedirectResponse
     {
+        if ([$panel, $schema] = $this->resolveDynamic($request, $resourceSlug)) {
+            return $this->dynamicController->forceDestroy($request, $panel, $schema, $recordId);
+        }
+
         [$panel, $resource] = $this->resolve($request, $resourceSlug);
         $user = $request->user();
 
@@ -458,6 +504,24 @@ class ResourceController
         return response()->json([
             'value' => $record->getAttribute($column->getName()),
         ]);
+    }
+
+    /**
+     * Resolves a published dynamic schema when no code-defined Resource matches `$resourceSlug`.
+     *
+     * @return array{0: Panel, 1: SchemaRecord}|null
+     */
+    private function resolveDynamic(Request $request, string $resourceSlug): ?array
+    {
+        /** @var Panel $panel */
+        $panel = $request->attributes->get('polypanel.panel');
+        if ($panel->findResource($resourceSlug) !== null || ! $panel->hasDynamicModules()) {
+            return null;
+        }
+
+        $schema = $this->dynamicResolver->findBySlug($panel, $resourceSlug);
+
+        return $schema !== null ? [$panel, $schema] : null;
     }
 
     /**
