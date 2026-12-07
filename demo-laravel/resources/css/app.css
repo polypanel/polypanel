@@ -1,0 +1,6 @@
+@import 'tailwindcss';
+@import '@polypanel/react/theme.css';
+
+@source '../js';
+@source '../../node_modules/@polypanel/react/src';
+@source '../../../packages/polypanel-react/src';
