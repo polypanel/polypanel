@@ -1,0 +1,109 @@
+# PolyPanel Stage 2: Automatic Module Creation via Visual Builder -> AI Integration
+# Implements Stage 2 of docs/PLAN.md: Dynamic Data Engine -> Pure Visual Builder -> AI-Assisted Builder.
+
+### [TASK-05] Build unified dynamic storage tables and index migration (`polypanel:dynamic-tables`)
+- **Type**: enhancement
+- **Priority**: 🚨 High-Top
+- **Scope**: engine/storage
+- **Pillar**: Performance Bottlenecks
+- **Target**: laravel/src/Console/, crates/polypanel/src/engine.rs
+- **Description**: Dynamic modules created by the Visual Builder must persist records without generating per-module database migrations, while still supporting fast filtering, sorting, and aggregations across SQLite, MySQL, and PostgreSQL.
+- **Proposed Solution**: Add `polypanel:dynamic-tables` migration commands creating `dynamic_records` (`id`, `schema_key`, `schema_version`, `tenant_id`, `context`, `payload` JSON, `meta`, timestamps, soft deletes) and `dynamic_record_indexes` (`record_id`, `schema_key`, `field_path`, `val_string`, `val_number`, `val_date`), plus `polypanel:reindex [schema_key]` to rebuild indexes.
+- **Acceptance Criteria**:
+  - [ ] `polypanel:dynamic-tables` generates valid migrations in both Laravel and Rust
+  - [ ] `dynamic_record_indexes` indexes `val_string`, `val_number`, and `val_date` by `(schema_key, field_path)`
+  - [ ] `polypanel:reindex` rebuilds index rows from `dynamic_records.payload` without data loss
+
+---
+
+### [TASK-06] Implement SchemaValidatorNormalizer, DynamicRecordStore, and Hybrid `->dynamicModules()` routing
+- **Type**: enhancement
+- **Priority**: 🚨 High-Top
+- **Scope**: engine/runtime
+- **Pillar**: Security & Concurrency
+- **Target**: laravel/src/Engine/, laravel/src/Http/Controllers/, crates/polypanel/src/
+- **Description**: Published schemas in `polypanel_schemas` cannot yet be used as live CRUD resources alongside traditional code-defined `Resource` classes.
+- **Proposed Solution**: Implement `SchemaValidatorNormalizer` (compiles server-side validation rules from stored `schema_json`, strips unknown fields, normalizes types), `DynamicRecordStore` (CRUD + search/filter/sort/pagination/aggregations using `dynamic_record_indexes`), and `DynamicResourceController` / `HydrationComposer`. Add `Panel::dynamicModules()` so traditional `Resource`s take precedence while published dynamic schemas appear in the sidebar and render directly via `@polypanel/react`.
+- **Acceptance Criteria**:
+  - [ ] Unknown fields submitted by clients are stripped and server-side validation enforces stored schema rules
+  - [ ] Traditional `Resource` classes and dynamic modules coexist in the same `Panel` sidebar
+  - [ ] Dynamic modules render with `@polypanel/react` (`ListRecords`, `CreateRecord`, `EditRecord`, `ViewRecord`)
+  - [ ] Feature tests cover CRUD, search, filter, sort, pagination, and soft deletes on dynamic records
+
+---
+
+### [TASK-07] Build the Visual Module Builder studio (No AI — pure deterministic Builder)
+- **Type**: enhancement
+- **Priority**: 🚨 High-Top
+- **Scope**: builder/ui
+- **Pillar**: Architecture & Code Quality
+- **Target**: packages/polypanel-react/src/, laravel/src/Engine/
+- **Description**: Users currently have to write PHP/Rust code or hand-craft JSON files to define new modules. Before introducing AI, PolyPanel needs a deterministic Visual Module Builder where humans can design, preview, publish, and roll back modules safely.
+- **Proposed Solution**: Build a visual Module Builder page in `@polypanel/react` backed by Builder API endpoints that save schemas to `polypanel_schemas` with `source = "builder"`. Support module metadata, Form fields & layouts, Table columns & filters, Dashboard widgets, `Draft → Live Sandbox Preview → Publish` lifecycle, and one-click rollback to any previous `schema_version`.
+- **Acceptance Criteria**:
+  - [ ] Users can create and edit a module visually and save it as `status = "draft"` with `source = "builder"`
+  - [ ] Sandbox Preview renders the draft module live before publishing
+  - [ ] Publishing makes the module immediately active in `->dynamicModules()` without running migrations
+  - [ ] Rollback restores any prior `schema_version` cleanly; works in English and RTL Arabic
+
+---
+
+### [TASK-08] Add declarative logic (computed fields, workflows, version upcasting) and hybrid relations
+- **Type**: enhancement
+- **Priority**: ⚡ Medium
+- **Scope**: builder/logic
+- **Pillar**: Security & Concurrency
+- **Target**: laravel/src/Engine/, packages/polypanel-react/src/
+- **Description**: Real business modules need calculated values (e.g. totals, weighted scores), approval state machines, safe schema evolution from `v1` to `v2`, and references to other dynamic modules or real Eloquent/SQL models.
+- **Proposed Solution**: Add declarative `computed` fields using a safe Expression AST (no `eval`), `workflows` (state transitions rendered as action buttons), `upcast` rules (`rename`, `defaults`) for reading `v1` records in `v2` UIs, and `relation` fields supporting both `dynamic:<key>` and `model:<Model>` targets.
+- **Acceptance Criteria**:
+  - [ ] `computed` AST expressions evaluate identically on server and client without arbitrary code execution
+  - [ ] `workflows` enforce allowed transitions on the server and render action buttons in `@polypanel/react`
+  - [ ] `v1` records open and edit cleanly under a `v2` schema using `upcast` rules
+  - [ ] Hybrid relations link dynamic records to both dynamic modules and real database models
+
+---
+
+### [TASK-09] Implement `polypanel:eject` to convert mature dynamic modules into real code
+- **Type**: enhancement
+- **Priority**: 🌱 Regular
+- **Scope**: cli/eject
+- **Pillar**: Architecture & Code Quality
+- **Target**: laravel/src/Console/, crates/polypanel/src/commands.rs
+- **Description**: Teams adopting a dynamic builder often worry about vendor/No-Code lock-in when a module outgrows JSON storage and needs dedicated SQL tables and custom business logic.
+- **Proposed Solution**: Add `polypanel:eject <schema_key>` to generate a real database migration, Eloquent/Rust model, and `Resource` class from the stored `CanonicalJsonSchema`, plus an optional data transfer step from `dynamic_records` into the new table.
+- **Acceptance Criteria**:
+  - [ ] `polypanel:eject` generates a valid migration and `Resource` class matching the schema
+  - [ ] Generated code passes tests/linters out of the box
+  - [ ] Optional `--migrate-data` copies existing `dynamic_records` into the generated table
+
+---
+
+### [TASK-10] Integrate AI Co-Pilot into the Visual Builder (AI Synthesizer + Incremental Patch)
+- **Type**: enhancement
+- **Priority**: ⚡ Medium
+- **Scope**: builder/ai
+- **Pillar**: Security & Concurrency
+- **Target**: laravel/src/Engine/AI/, packages/polypanel-react/src/
+- **Description**: Once the Visual Builder and Dynamic Data Engine are stable, users should be able to describe a module in natural language (Arabic or English) and have AI generate or iteratively refine it inside the Builder.
+- **Proposed Solution**: Define the strict AI Synthesizer output contract and an incremental `AI Patch` API (`add_field`, `update_validation`, `add_widget`). Run all AI outputs through a self-healing `SchemaLinter` loop and save them into the Visual Builder as `source = "ai"`, `status = "draft"` so a human can inspect, visually tweak, preview, and publish.
+- **Acceptance Criteria**:
+  - [ ] Natural-language prompts generate valid `CanonicalJsonSchema` drafts inside the Visual Builder
+  - [ ] Invalid AI outputs are caught by `SchemaLinter` and never persisted as published schemas
+  - [ ] Incremental `AI Patch` produces a clean `v2` draft without dropping unrelated fields
+  - [ ] AI never publishes directly to production without explicit user confirmation in the Builder
+
+---
+
+### [TASK-11] Add Governance (tenant isolation, field RBAC, audit revisions) and Vue 3 frontend (`@polypanel/vue`)
+- **Type**: enhancement
+- **Priority**: 🌱 Regular
+- **Scope**: governance/frontend
+- **Pillar**: Architecture & Code Quality
+- **Target**: laravel/src/Engine/, packages/polypanel-core/, packages/polypanel-vue/
+- **Description**: Production multi-tenant SaaS apps need strict `tenant_id` isolation, field-level permissions, and revision history on dynamic records, while Laravel teams frequently prefer Vue 3 over React.
+- **Proposed Solution**: Enforce `tenant_id` scoping on `polypanel_schemas` and `dynamic_records`, add field-level RBAC and `dynamic_record_revisions` audit logs, extract framework-agnostic frontend logic into `@polypanel/core`, and build `@polypanel/vue` for Vue 3 + `@inertiajs/vue3`.
+- **Acceptance Criteria**:
+  - [ ] Every dynamic query and schema lookup enforces `tenant_id` isolation when tenancy is active
+  - [ ] `dynamic_record_revisions` records before/after snapshots on create, update, and delete
+  - [ ] `@polypanel/core` is shared by both `@polypanel/react` and `@polypanel/vue`

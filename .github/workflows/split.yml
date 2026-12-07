@@ -22,7 +22,8 @@ jobs:
             fail-fast: false
             matrix:
                 package:
-                    - { prefix: crates/polypanel, repository: polypanel/rust }
+                    - { prefix: backends/laravel-rust, repository: polypanel/rust }
+                    - { prefix: backends/laravel-php, repository: polypanel/laravel }
                     - { prefix: packages/polypanel-react, repository: polypanel/react }
         steps:
             - uses: actions/checkout@v4
