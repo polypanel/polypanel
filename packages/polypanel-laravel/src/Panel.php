@@ -1,0 +1,430 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PolyPanel;
+
+use Closure;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Http\Request;
+use PolyPanel\Widgets\Widget;
+
+/**
+ * Configures an admin panel: its URL prefix, branding, resources, widgets,
+ * localization, authentication, and authorization.
+ */
+class Panel
+{
+    private string $id;
+
+    private string $path = '/admin';
+
+    private string $brandName = 'PolyPanel';
+
+    private ?string $brandLogo = null;
+
+    private ?string $darkBrandLogo = null;
+
+    private string $brandLogoHeight = '1.5rem';
+
+    private ?string $favicon = null;
+
+    private string $primaryColor = 'amber';
+
+    private bool $sidebarCollapsible = false;
+
+    private bool $topNavigation = false;
+
+    private bool $unsavedChangesAlerts = false;
+
+    private bool $authenticated = false;
+
+    /** @var array<int, string> */
+    private array $middleware = ['web'];
+
+    /** @var array<int, string> */
+    private array $authMiddleware = ['auth'];
+
+    private ?Closure $canAccess = null;
+
+    /** @var array<string, Resource> */
+    private array $resources = [];
+
+    /** @var array<int, Widget> */
+    private array $widgets = [];
+
+    private string $locale = 'en';
+
+    /** @var array<int, string> */
+    private array $locales = ['en'];
+
+    /** @var array<string, array<string, string>> */
+    private array $translations = [];
+
+    private const RTL_LOCALES = ['ar', 'he', 'fa', 'ur'];
+
+    private const LOCALE_LABELS = [
+        'en' => 'English',
+        'ar' => 'العربية',
+        'fr' => 'Français',
+        'es' => 'Español',
+        'de' => 'Deutsch',
+    ];
+
+    public function __construct(string $id = 'admin')
+    {
+        $this->id = $id;
+    }
+
+    public static function make(string $id = 'admin'): static
+    {
+        return new static($id);
+    }
+
+    public function id(): string
+    {
+        return $this->id;
+    }
+
+    public function path(string $path): static
+    {
+        $this->path = '/'.trim($path, '/');
+
+        return $this;
+    }
+
+    public function getPath(): string
+    {
+        return $this->path;
+    }
+
+    public function brandName(string $name): static
+    {
+        $this->brandName = $name;
+
+        return $this;
+    }
+
+    public function brandLogo(?string $url, ?string $darkUrl = null, string $height = '1.5rem'): static
+    {
+        $this->brandLogo = $url;
+        $this->darkBrandLogo = $darkUrl;
+        $this->brandLogoHeight = $height;
+
+        return $this;
+    }
+
+    public function favicon(?string $url): static
+    {
+        $this->favicon = $url;
+
+        return $this;
+    }
+
+    public function primaryColor(string $color): static
+    {
+        $this->primaryColor = $color;
+
+        return $this;
+    }
+
+    public function sidebarCollapsible(bool $collapsible = true): static
+    {
+        $this->sidebarCollapsible = $collapsible;
+
+        return $this;
+    }
+
+    public function topNavigation(bool $top = true): static
+    {
+        $this->topNavigation = $top;
+
+        return $this;
+    }
+
+    public function unsavedChangesAlerts(bool $enabled = true): static
+    {
+        $this->unsavedChangesAlerts = $enabled;
+
+        return $this;
+    }
+
+    public function authenticated(bool $required = true): static
+    {
+        $this->authenticated = $required;
+
+        return $this;
+    }
+
+    public function requiresAuthentication(): bool
+    {
+        return $this->authenticated;
+    }
+
+    /**
+     * @param  array<int, string>  $middleware
+     */
+    public function middleware(array $middleware): static
+    {
+        $this->middleware = $middleware;
+
+        return $this;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function getMiddleware(): array
+    {
+        return $this->middleware;
+    }
+
+    /**
+     * @param  array<int, string>  $middleware
+     */
+    public function authMiddleware(array $middleware): static
+    {
+        $this->authMiddleware = $middleware;
+
+        return $this;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function getAuthMiddleware(): array
+    {
+        return $this->authMiddleware;
+    }
+
+    /**
+     * @param  Closure(?Authenticatable): bool  $callback
+     */
+    public function canAccess(Closure $callback): static
+    {
+        $this->canAccess = $callback;
+
+        return $this;
+    }
+
+    public function allowsAccess(?Authenticatable $user): bool
+    {
+        if ($this->canAccess === null) {
+            return true;
+        }
+
+        return (bool) ($this->canAccess)($user);
+    }
+
+    /**
+     * @param  Resource|class-string<Resource>  $resource
+     */
+    public function resource(Resource|string $resource): static
+    {
+        $instance = is_string($resource) ? new $resource() : $resource;
+        $this->resources[$instance->slug()] = $instance;
+
+        return $this;
+    }
+
+    /**
+     * @param  array<int, Resource|class-string<Resource>>  $resources
+     */
+    public function resources(array $resources): static
+    {
+        foreach ($resources as $resource) {
+            $this->resource($resource);
+        }
+
+        return $this;
+    }
+
+    /**
+     * @return array<string, Resource>
+     */
+    public function getResources(): array
+    {
+        return $this->resources;
+    }
+
+    public function findResource(string $slug): ?Resource
+    {
+        return $this->resources[$slug] ?? null;
+    }
+
+    public function widget(Widget $widget): static
+    {
+        $this->widgets[] = $widget;
+
+        return $this;
+    }
+
+    /**
+     * @param  array<int, Widget>  $widgets
+     */
+    public function widgets(array $widgets): static
+    {
+        foreach ($widgets as $widget) {
+            $this->widget($widget);
+        }
+
+        return $this;
+    }
+
+    /**
+     * @return array<int, Widget>
+     */
+    public function getWidgets(): array
+    {
+        return $this->widgets;
+    }
+
+    public function locale(string $locale): static
+    {
+        $this->locale = $locale;
+        if (! in_array($locale, $this->locales, true)) {
+            $this->locales[] = $locale;
+        }
+
+        return $this;
+    }
+
+    /**
+     * @param  array<int, string>  $locales
+     */
+    public function locales(array $locales): static
+    {
+        $this->locales = array_values(array_unique($locales));
+
+        return $this;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function getLocales(): array
+    {
+        return $this->locales;
+    }
+
+    /**
+     * @param  array<string, string>  $translations
+     */
+    public function translations(string $locale, array $translations): static
+    {
+        $this->translations[$locale] = array_merge($this->translations[$locale] ?? [], $translations);
+
+        return $this;
+    }
+
+    public function resolveLocale(Request $request): string
+    {
+        $sessionLocale = $request->hasSession()
+            ? $request->session()->get("polypanel.{$this->id}.locale")
+            : null;
+
+        if (is_string($sessionLocale) && in_array($sessionLocale, $this->locales, true)) {
+            return $sessionLocale;
+        }
+
+        return $this->locale;
+    }
+
+    public function url(string ...$segments): string
+    {
+        $base = rtrim($this->path, '/');
+        $trimmed = array_values(array_filter(
+            array_map(static fn (string $segment): string => trim($segment, '/'), $segments),
+            static fn (string $segment): bool => $segment !== ''
+        ));
+
+        if ($trimmed === []) {
+            return $base === '' ? '/' : $base;
+        }
+
+        return $base.'/'.implode('/', $trimmed);
+    }
+
+    /**
+     * Serializes the panel into the `PanelProps` contract expected by `@polypanel/react`.
+     *
+     * @return array<string, mixed>
+     */
+    public function toProps(Request $request, ?string $activeResource = null): array
+    {
+        $user = $request->user();
+        $locale = $this->resolveLocale($request);
+        $direction = in_array($locale, self::RTL_LOCALES, true) ? 'rtl' : 'ltr';
+
+        $navigation = [];
+        foreach ($this->resources as $resource) {
+            if (! $resource->canViewAny($user)) {
+                continue;
+            }
+
+            $navigation[] = [
+                'label' => $resource->pluralLabel(),
+                'icon' => $resource->navigationIcon(),
+                'group' => $resource->navigationGroup(),
+                'url' => $this->url($resource->slug()),
+                'active' => $activeResource === $resource->slug(),
+                'external' => false,
+                'badge' => $resource->navigationBadge(),
+            ];
+        }
+
+        $account = null;
+        if ($user !== null) {
+            $account = [
+                'name' => $user->name ?? null,
+                'email' => $user->email ?? null,
+                'profileUrl' => $this->url('profile'),
+                'logoutUrl' => $this->url('logout'),
+                'items' => [],
+            ];
+        }
+
+        $props = [
+            'id' => $this->id,
+            'brandName' => $this->brandName,
+            'primaryColor' => $this->primaryColor,
+            'layout' => [
+                'sidebarCollapsible' => $this->sidebarCollapsible,
+                'topNavigation' => $this->topNavigation,
+                'unsavedChangesAlerts' => $this->unsavedChangesAlerts,
+            ],
+            'dashboardUrl' => $this->url(),
+            'dashboardActive' => $activeResource === null && '/'.trim($request->path(), '/') === $this->path,
+            'navigation' => $navigation,
+            'subNavigation' => null,
+            'searchUrl' => null,
+            'account' => $account,
+            'notifications' => null,
+            'tenant' => null,
+            'language' => [
+                'locale' => $locale,
+                'direction' => $direction,
+                'locales' => array_map(
+                    static fn (string $code): array => [
+                        'code' => $code,
+                        'label' => self::LOCALE_LABELS[$code] ?? strtoupper($code),
+                    ],
+                    $this->locales
+                ),
+                'localeUrl' => $this->url('locale'),
+                'translations' => $this->translations[$locale] ?? [],
+            ],
+        ];
+
+        if ($this->brandLogo !== null || $this->darkBrandLogo !== null || $this->favicon !== null) {
+            $props['brand'] = [
+                'logo' => $this->brandLogo,
+                'darkLogo' => $this->darkBrandLogo,
+                'logoHeight' => $this->brandLogoHeight,
+                'favicon' => $this->favicon,
+            ];
+        }
+
+        return $props;
+    }
+}
