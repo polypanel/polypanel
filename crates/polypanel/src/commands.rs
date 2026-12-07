@@ -43,7 +43,10 @@ pub fn register(commands: &mut Commands) {
         .add::<NotificationsTable>()
         .add::<ImportsTable>()
         .add::<ExportsTable>()
-        .add::<MfaTable>();
+        .add::<MfaTable>()
+        .add::<SchemasTable>()
+        .add::<CompileSchemas>()
+        .add::<ListSchemas>();
 }
 
 /// Write PolyPanel's Inertia pages and an admin panel module.
@@ -291,6 +294,98 @@ impl ExportsTable {
             crate::exports::MIGRATION,
             "Run `migrate`, then call `.queue_exports_over(rows)` on a table.",
         )
+    }
+}
+
+/// Write a migration for the `polypanel_schemas` table that compiled schemas are saved in.
+#[derive(clap::Parser)]
+#[command(name = "polypanel:schemas-table")]
+struct SchemasTable;
+
+#[laravel::console::command]
+impl SchemasTable {
+    async fn handle(self, console: &mut Console) -> Result<()> {
+        migration(
+            console,
+            crate::engine::TABLE,
+            crate::engine::MIGRATION,
+            "Run `migrate`, then run `polypanel:compile` to store compiled schemas.",
+        )
+    }
+}
+
+/// Compile all registered panels, resources, and `schemas/*.json` files into `polypanel_schemas`.
+#[derive(clap::Parser)]
+#[command(name = "polypanel:compile")]
+struct CompileSchemas {
+    /// Overwrite AI or builder-managed schemas.
+    #[arg(long)]
+    force: bool,
+}
+
+#[laravel::console::command]
+impl CompileSchemas {
+    async fn handle(self, console: &mut Console) -> Result<()> {
+        let panels = laravel::resolve::<crate::Panels>().await?;
+        let driver = std::sync::Arc::new(crate::engine::DatabaseDriver::default());
+        let mut engine = crate::engine::SchemaEngine::new(driver);
+        engine.register_scanner(crate::engine::PanelResourceScanner::new((*panels).clone()), 10);
+
+        let json_dir = laravel::config().app.base_path.join("schemas");
+        engine.register_scanner(crate::engine::JsonDirectoryScanner::new(json_dir), 20);
+
+        let report = engine.compile(self.force).await?;
+        console.note(
+            "PolyPanel schema compilation complete",
+            format!(
+                "Created: {} | Updated: {} | Unchanged: {} | Skipped: {} | Total: {}",
+                report.created.len(),
+                report.updated.len(),
+                report.unchanged.len(),
+                report.skipped.len(),
+                report.total(),
+            ),
+        );
+        Ok(())
+    }
+}
+
+/// List all compiled schemas stored in `polypanel_schemas`.
+#[derive(clap::Parser)]
+#[command(name = "polypanel:schemas")]
+struct ListSchemas {
+    /// Filter by source (`code`, `ai`, or `builder`).
+    #[arg(long)]
+    source: Option<String>,
+}
+
+#[laravel::console::command]
+impl ListSchemas {
+    async fn handle(self, console: &mut Console) -> Result<()> {
+        let driver = std::sync::Arc::new(crate::engine::DatabaseDriver::default());
+        let engine = crate::engine::SchemaEngine::new(driver);
+        let records = engine.all(self.source.as_deref()).await?;
+
+        if records.is_empty() {
+            console.note(
+                "PolyPanel schemas",
+                "No compiled schemas found. Run `polypanel:compile` first.",
+            );
+            return Ok(());
+        }
+
+        let lines: Vec<String> = records
+            .iter()
+            .map(|r| {
+                let short_hash = &r.hash[..r.hash.len().min(12)];
+                format!(
+                    "{}  v{}  [{} / {}]  {}",
+                    r.key, r.version, r.source, r.status, short_hash
+                )
+            })
+            .collect();
+        console.note("PolyPanel schemas", lines.join("\n"));
+        Ok(())
     }
 }
 

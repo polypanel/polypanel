@@ -19,6 +19,7 @@ pub mod actions;
 pub mod auth;
 pub mod columns;
 pub mod commands;
+pub mod engine;
 pub mod exports;
 pub mod forms;
 pub mod handlers;
@@ -66,6 +67,10 @@ pub mod prelude {
     pub use crate::PolyPanelServiceProvider;
     pub use crate::actions::{Action, ActionContext, ActionGroup};
     pub use crate::auth::{HookFuture, Viewer};
+    pub use crate::engine::{
+        CompileReport, DatabaseDriver, JsonDirectoryScanner, MemoryDriver, PanelResourceScanner, PutOutcome, PutStatus,
+        SchemaDriver, SchemaEngine, SchemaFilter, SchemaRecord, SchemaScanner,
+    };
     pub use crate::forms::{
         Block, Builder, Callout, Checkbox, CheckboxList, CodeEditor, ColorPicker, CustomField, DatePicker,
         DateTimePicker, EmptyState, Field, FieldKind, Fieldset, FileUpload, Flex, Form, FormState, Grid, Hidden, Html,

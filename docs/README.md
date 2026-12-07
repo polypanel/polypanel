@@ -31,7 +31,8 @@ components.
 14. [Releasing](releasing.md): versions, the changelog, the documentation site, and publishing to
     crates.io and npm.
 15. [Roadmap](roadmap.md): what PolyPanel still needs to match Filament, in phase 5.
-16. [Laravel / PHP documentation](php/README.md): separate guides for `polypanel/laravel`.
+16. [Schema Engine](engine.md): `SchemaEngine`, compiled schemas (`polypanel:compile`), and AI/builder schema registration.
+17. [Laravel / PHP documentation](php/README.md): separate guides for `polypanel/laravel`.
 
 Colors used by badges, stats, charts and actions are one of `primary`, `success`, `warning`,
 `danger`, `info`, and `gray`. Icons are [Heroicons](https://heroicons.com) names, such as
