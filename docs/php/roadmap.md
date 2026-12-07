@@ -1,78 +1,87 @@
-# Laravel / PHP Roadmap (`polypanel/laravel`)
+# PolyPanel Laravel — Master Plan (Hybrid & AI-Native Dynamic JSON Engine)
 
-Phased development plan to bring `polypanel/laravel` to full parity with the Rust crate and
-`@polypanel/react`. Each phase ships with PHPUnit + Orchestra Testbench feature tests, examples in
-`demo-laravel/`, and updated guides in `docs/php/`.
+This is the main architectural roadmap for `polypanel/laravel`: a **Hybrid Admin & AI-Native Dynamic
+JSON Engine** where code-defined Laravel Resources and AI/Builder-synthesized Dynamic Modules share
+one `SchemaEngine`, one Canonical JSON contract, and one [`@polypanel/react`](../../packages/polypanel-react)
+renderer.
 
 ---
 
 ## Phase 1: Core & CRUD MVP ✅ (Done)
 
 - `Panel`, `PanelRegistry`, `PolyPanel` facade, `PolyPanelServiceProvider`, `EnsurePanelAccess`
-- `Resource` backed by Eloquent models with authorization hooks, lifecycle hooks inside
-  `DB::transaction()`, and automatic `SoftDeletes` support
+- Eloquent `Resource` base class with authorization hooks, lifecycle hooks inside `DB::transaction()`,
+  and automatic `SoftDeletes`
 - Core `Form` fields (`TextInput`, `Textarea`, `Select`, `Toggle`, `Checkbox`, `DatePicker`,
-  `DateTimePicker`, `TimePicker`, `Hidden`) and layouts (`Section`, `Grid`)
-- Automatic Laravel validation rules (`unique()` ignoring current ID, password hashing, blank
-  password preservation, `visibleWhen`)
-- Core `Table` (`TextColumn`, `IconColumn`, inline `ToggleColumn` and `SelectColumn`,
-  `SelectFilter`, `TernaryFilter`, `trashed` filter, search, sort, pagination, bulk delete)
+  `DateTimePicker`, `TimePicker`, `Hidden`), layouts (`Section`, `Grid`), automatic Laravel
+  validation, and `visibleWhen`
+- Core `Table` (`TextColumn`, `IconColumn`, inline `ToggleColumn` & `SelectColumn`, `SelectFilter`,
+  `TernaryFilter`, `trashed`, search, sort, pagination, bulk delete)
 - `Infolist` (`TextEntry`, `IconEntry`) with automatic form mirroring on `ViewRecord`
-- Dashboard `Stat` widgets (`count`, `sum`, `avg`, `make`) with polling endpoint
-- Localization and automatic RTL support (`en`, `ar`, etc.)
-- Artisan commands (`polypanel:install`, `make:polypanel-resource`)
-- Laravel 11 / 12 / 13 support, `demo-laravel/` app, and PHPUnit feature test suite
+- Dashboard `Stat` widgets (`count`, `sum`, `avg`, `make`), localization + Arabic RTL, Artisan
+  generators (`polypanel:install`, `make:polypanel-resource`), `demo-laravel/` app, and PHPUnit suite
 
 ---
 
-## Phase 2: Everyday Essentials (Actions, Relationships, Auth, Uploads)
+## Phase 2: Schema Engine & Compile Pipeline ✅ (Done)
 
-| # | Item | Scope |
-| --- | --- | --- |
-| 2.1 | **Actions** | `Action`, `ActionGroup`, `Action::replicate()`, record/bulk/header actions, confirmation modals, action forms, slide-overs, key bindings (`POST /{resource}/actions/{scope}/{action}`) |
-| 2.2 | **Relationships** | `Select::relationship()` (preload + remote search `/{resource}/options/{field}` + `createOptionForm`), dotted relation columns/entries (`category.name` via eager loading) |
-| 2.3 | **Relation Managers** | `RelationManager` on Edit and View pages for `HasMany` (CRUD + associate/dissociate) and `BelongsToMany` (attach/detach) |
-| 2.4 | **Built-in Auth & Profile** | `Panel::login()`, `registration()`, `passwordReset()`, `emailVerification()`, `EditProfile`, serving `PolyPanel/Login`, `Register`, `EditProfile`, etc. |
-| 2.5 | **File Uploads** | `FileUpload`, `ImageColumn`, `ImageEntry`, `FileEntry` backed by `Storage::disk()` with session-verified paths (`POST /{resource}/upload`) |
-
----
-
-## Phase 3: Advanced Forms, Reactive Fields & Infolists
-
-| # | Item | Scope |
-| --- | --- | --- |
-| 3.1 | **More Fields** | `Radio`, `CheckboxList`, `TagsInput`, `KeyValue`, `ColorPicker`, `MarkdownEditor`, `RichEditor` (HTML sanitization), `Slider`, `ToggleButtons`, `CodeEditor`, `OneTimeCodeInput`, `Placeholder`, `MorphToSelect`, `TableSelect` |
-| 3.2 | **Composite & Layout Components** | `Repeater` (`cloneable`, `itemLabel`, `table`), `Builder` (`Block`), `Fieldset`, `Tabs`, `Wizard` (`Step` with server-side step validation) |
-| 3.3 | **Reactive Fields** | `live()`, `afterStateUpdated()`, `dependsOn()` via `POST /{resource}/form-state` |
-| 3.4 | **Rich Infolists & Decorations** | `ColorEntry`, `KeyValueEntry`, `RepeatableEntry`, `CodeEntry`, `Callout`, `EmptyState`, `RelationTable` |
+- Octane-safe, DI-managed `SchemaEngine` (`Scanners → Filters → Driver`)
+- Versioned `SchemaDriver` contract with `SHA-256` hash deduplication and `source` protection
+  (`code` compiles never overwrite `ai` or `builder` schemas unless `--force` is passed)
+- Drivers: `DatabaseDriver` (`polypanel_schemas` table + read memoization), `CacheDriver`, and
+  `ArrayDriver`
+- Scanners: `PanelResourceScanner` (compiles PHP resources) and `JsonDirectoryScanner` (compiles
+  `schemas/*.json`)
+- Artisan CLI: `polypanel:schemas-table`, `polypanel:compile`, and `polypanel:schemas`
 
 ---
 
-## Phase 4: Advanced Tables, Dashboard & Global Search
+## Phase 3: Dynamic Data Engine & Runtime Modules (Next)
+
+Turn any schema stored in `polypanel_schemas` into a full working CRUD module with zero per-module
+database tables:
 
 | # | Item | Scope |
 | --- | --- | --- |
-| 4.1 | **Advanced Columns & Filters** | `CheckboxColumn`, `ColorColumn`, `TextInputColumn`, `Summary` (`sum`, `avg`, `min`, `max`, `count`), `Group`, `reorderable()`, `DateFilter`, `Filter::form()`, `QueryBuilder` filter (`AND`/`OR`) |
-| 4.2 | **Responsive Tables** | `TableLayout` (`Split`, `Stack`), `contentGrid()`, `deferLoading()`, `poll()`, `persistState()` |
-| 4.3 | **Dashboard & Global Search** | `Chart` widgets (`bar`, `line`, `pie`, `doughnut`, `radar`, `polar_area`, `scatter`, `bubble`), `TableWidget`, `dashboardFilters()`, and `GlobalSearch` (`GET /{path}/search`) |
+| 3.1 | **Unified Dynamic Tables** | Migration command `polypanel:dynamic-tables` creating `dynamic_records` (`id`, `schema_key`, `schema_version`, `tenant_id`, `context`, `payload` JSON, `meta`, timestamps, soft deletes) and `dynamic_record_indexes` (`record_id`, `schema_key`, `field_path`, `val_string`, `val_number`, `val_date`) |
+| 3.2 | **SchemaValidatorNormalizer** | Dynamic rule compiler & payload sanitizer that validates submissions against the stored `schema_json`, strips unknown fields, and normalizes types |
+| 3.3 | **DynamicRecordStore** | CRUD + search, sort, filter, pagination, and aggregations over `dynamic_records` accelerated by `dynamic_record_indexes` for `indexed: true` fields |
+| 3.4 | **DynamicResourceController & HydrationComposer** | Serves any published dynamic schema directly through `@polypanel/react` (`ListRecords`, `CreateRecord`, `EditRecord`, `ViewRecord`) alongside regular PHP resources in the same sidebar |
+| 3.5 | **Reindex CLI** | `php artisan polypanel:reindex [schema_key]` to rebuild `dynamic_record_indexes` whenever indexed fields change |
 
 ---
 
-## Phase 5: Imports, Exports, Notifications & Structure
+## Phase 4: AI Module Synthesizer & Declarative Logic
+
+Make AI-generated modules reliable, previewable, and safe in production:
 
 | # | Item | Scope |
 | --- | --- | --- |
-| 5.1 | **Exports & Imports** | `exportable()` CSV with formula-injection protection + queued exports (`queueExportsOver`); `Importer` with CSV column mapping, Laravel Queue jobs, and failed-rows download |
-| 5.2 | **Database Notifications** | Notification bell, unread count, mark read/unread, action buttons, polling + SSE streaming |
-| 5.3 | **Resource Structure & Custom Pages** | `Cluster`, `ParentResource` (nested resources), `RecordPage`, `RelationGroup`, and `CustomPage` |
+| 4.1 | **SchemaLinter (Validation Filter)** | Strict declarative linter verifying field paths, types, validation rules, and widget `dataSource` bindings before any AI schema is saved |
+| 4.2 | **AI Synthesizer Contract & Patch API** | Strict JSON Schema + prompt contract for generating new modules and applying incremental `AI Patch` updates (`add_field`, `update_validation`, `add_widget`) to create `v2` cleanly |
+| 4.3 | **Draft → Preview → Publish Flow** | Sandbox preview of AI-synthesized schemas with sample data before publishing to live users, plus one-click rollback to any previous `schema_version` |
+| 4.4 | **Safe Declarative Logic** | `computed` fields via safe Expression AST (no `eval`), declarative `workflows` (state machine transitions), and `upcast` rules for reading older `v1` records in `v2` UIs |
 
 ---
 
-## Phase 6: Multi-tenancy, MFA, Plugins & Publishing
+## Phase 5: Hybrid Power Features (Code + Dynamic Parity)
+
+Features that work seamlessly across both Eloquent Resources and Dynamic Modules:
 
 | # | Item | Scope |
 | --- | --- | --- |
-| 6.1 | **Multi-tenancy** | `Tenancy` (URL tenant slug, tenant switcher, registration & profile pages, custom domains, billing hook) |
-| 6.2 | **Multi-factor Auth (MFA)** | Authenticator app (TOTP + QR + recovery codes) and email verification codes |
-| 6.3 | **Plugins & Testing Helpers** | `Plugin` contract (routes, migrations, themes, `RenderHook`, custom fields/columns/entries/widgets) and `ResourceTest` helper |
-| 6.4 | **Generators, CI & Packagist** | `make:polypanel-resource --generate` (schema introspection via `Schema::getColumns()`), PHPUnit job in `.github/workflows/ci.yml`, subtree split to `polypanel/laravel` in `.github/workflows/split.yml`, and Packagist release |
+| 5.1 | **Actions & Workflows** | Record, bulk, and header `Action`s, `ActionGroup`, `Action::replicate()`, confirmation & form modals, and automatic workflow transition buttons |
+| 5.2 | **Hybrid Relationships** | `Select::relationship()` and `RelationManager` supporting both `dynamic ↔ dynamic` links and `dynamic ↔ Eloquent Model` links |
+| 5.3 | **Built-in Auth, Profile & File Uploads** | `Panel::login()`, `registration()`, `EditProfile`, and `FileUpload` / `ImageColumn` / `ImageEntry` backed by `Storage::disk()` |
+| 5.4 | **Dashboard Charts & Global Search** | `Chart` widgets (`bar`, `line`, `pie`, `doughnut`, `radar`, `scatter`, `bubble`), `TableWidget`, and `GlobalSearch` across both PHP resources and dynamic records |
+
+---
+
+## Phase 6: Governance, Eject to Code & Release
+
+| # | Item | Scope |
+| --- | --- | --- |
+| 6.1 | **Governance & Security** | `tenant_id` multi-tenancy isolation, field-level RBAC in schemas, and automatic `dynamic_record_revisions` audit trail |
+| 6.2 | **Eject to Code (`polypanel:eject`)** | CLI command that converts any mature dynamic schema into a real Laravel Migration + Eloquent Model + `Resource` class and migrates its data |
+| 6.3 | **Imports, Exports & Notifications** | Queued CSV import/export, database notifications, and SSE broadcast notifications |
+| 6.4 | **CI & Packagist Release** | PHPUnit job in `.github/workflows/ci.yml`, subtree split to `polypanel/laravel` in `.github/workflows/split.yml`, and Packagist release |
