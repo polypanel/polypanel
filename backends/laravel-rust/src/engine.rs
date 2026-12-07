@@ -579,6 +579,160 @@ impl SchemaScanner for JsonDirectoryScanner {
     }
 }
 
+/// Built-in declarative schema linter enforcing safety invariants before persistence.
+pub struct SchemaLinter;
+
+impl SchemaLinter {
+    const ALLOWED_FIELD_KINDS: &[&str] = &[
+        "text",
+        "email",
+        "password",
+        "number",
+        "textarea",
+        "select",
+        "toggle",
+        "checkbox",
+        "radio",
+        "checkbox_list",
+        "date",
+        "date_time",
+        "time",
+        "tags_input",
+        "key_value",
+        "color_picker",
+        "markdown_editor",
+        "rich_editor",
+        "repeater",
+        "builder",
+        "file_upload",
+        "slider",
+        "toggle_buttons",
+        "code_editor",
+        "one_time_code",
+        "morph_to_select",
+        "hidden",
+        "placeholder",
+        "entry",
+        "custom",
+        "callout",
+        "text_block",
+        "html",
+        "image",
+        "empty_state",
+        "relation_table",
+        "section",
+        "grid",
+        "flex",
+        "fieldset",
+        "tabs",
+        "tab",
+        "wizard",
+        "step",
+    ];
+
+    const LAYOUT_KINDS: &[&str] = &["section", "grid", "flex", "fieldset", "tabs", "tab", "wizard", "step"];
+
+    /// Validate a canonical JSON schema against PolyPanel's declarative invariants.
+    pub fn lint(key: &str, schema: &Value) -> Result<()> {
+        let mut errors = Vec::new();
+        Self::scan_unsafe(schema, "$", &mut errors);
+
+        if let Some(fields) = schema
+            .get("form")
+            .and_then(|f| f.get("fields"))
+            .and_then(Value::as_array)
+        {
+            let mut leaf_names = std::collections::HashSet::new();
+            let mut conditions = Vec::new();
+            Self::lint_fields(fields, "form.fields", &mut leaf_names, &mut conditions, &mut errors);
+
+            for (path, target) in conditions {
+                if !leaf_names.contains(&target) {
+                    errors.push(format!("{path}.visibleWhen.field references unknown field `{target}`"));
+                }
+            }
+        }
+
+        if !errors.is_empty() {
+            return Err(Error::msg(format!(
+                "schema `{key}` failed lint checks:\n- {}",
+                errors.join("\n- ")
+            )));
+        }
+        Ok(())
+    }
+
+    fn lint_fields(
+        fields: &[Value],
+        base: &str,
+        leaf_names: &mut std::collections::HashSet<String>,
+        conditions: &mut Vec<(String, String)>,
+        errors: &mut Vec<String>,
+    ) {
+        for (idx, field) in fields.iter().enumerate() {
+            let path = format!("{base}[{idx}]");
+            let Some(obj) = field.as_object() else {
+                errors.push(format!("{path} must be an object"));
+                continue;
+            };
+            let kind = obj.get("kind").and_then(Value::as_str).unwrap_or("");
+            if !Self::ALLOWED_FIELD_KINDS.contains(&kind) {
+                errors.push(format!("{path}.kind has unsupported field kind `{kind}`"));
+                continue;
+            }
+            if Self::LAYOUT_KINDS.contains(&kind) {
+                if let Some(children) = obj.get("schema").and_then(Value::as_array) {
+                    Self::lint_fields(children, &format!("{path}.schema"), leaf_names, conditions, errors);
+                }
+                continue;
+            }
+            let name = obj.get("name").and_then(Value::as_str).unwrap_or("").trim();
+            if name.is_empty() {
+                errors.push(format!("{path}.name must be a non-empty string"));
+            } else if !leaf_names.insert(name.to_owned()) {
+                errors.push(format!("{path}.name duplicates existing field `{name}`"));
+            }
+            if let Some(target) = obj
+                .get("visibleWhen")
+                .and_then(|v| v.get("field"))
+                .and_then(Value::as_str)
+            {
+                if target.trim().is_empty() {
+                    errors.push(format!("{path}.visibleWhen.field must be non-empty"));
+                } else {
+                    conditions.push((path, target.to_owned()));
+                }
+            }
+        }
+    }
+
+    fn scan_unsafe(value: &Value, path: &str, errors: &mut Vec<String>) {
+        match value {
+            Value::String(s) => {
+                let lower = s.to_ascii_lowercase();
+                if lower.contains("<script")
+                    || lower.contains("javascript:")
+                    || lower.contains("eval(")
+                    || lower.contains("new function(")
+                {
+                    errors.push(format!("{path} contains forbidden executable pattern"));
+                }
+            }
+            Value::Array(items) => {
+                for (i, item) in items.iter().enumerate() {
+                    Self::scan_unsafe(item, &format!("{path}[{i}]"), errors);
+                }
+            }
+            Value::Object(map) => {
+                for (k, v) in map {
+                    Self::scan_unsafe(v, &format!("{path}.{k}"), errors);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 /// Orchestrates scanners, filters, and a [`SchemaDriver`] for compile-time and runtime schemas.
 pub struct SchemaEngine {
     driver: Arc<dyn SchemaDriver>,
@@ -609,8 +763,8 @@ impl SchemaEngine {
         self
     }
 
-    /// Run every registered scanner in priority order, apply all filters, and persist into the
-    /// configured [`SchemaDriver`].
+    /// Run every registered scanner in priority order, apply all filters, lint, and persist into
+    /// the configured [`SchemaDriver`].
     pub async fn compile(&self, force: bool) -> Result<CompileReport> {
         let mut scanners = self.scanners.clone();
         scanners.sort_by_key(|(priority, _)| *priority);
@@ -625,6 +779,7 @@ impl SchemaEngine {
                 for (_, filter) in &filters {
                     schema = filter.apply(&key, schema);
                 }
+                SchemaLinter::lint(&key, &schema)?;
                 let outcome = self.driver.put(&key, schema, "code", "published", force).await?;
                 report.record(outcome);
             }
@@ -634,7 +789,7 @@ impl SchemaEngine {
     }
 
     /// Register a runtime schema (for example synthesized by AI or a visual builder) directly into
-    /// the driver.
+    /// the driver after linting.
     pub async fn register_schema(
         &self,
         key: &str,
@@ -647,6 +802,7 @@ impl SchemaEngine {
         for (_, filter) in &filters {
             schema = filter.apply(key, schema);
         }
+        SchemaLinter::lint(key, &schema)?;
 
         self.driver.put(key, schema, source, status, true).await
     }
@@ -773,5 +929,56 @@ mod tests {
         assert_eq!(loaded.key, "ops.supplier_eval");
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn schema_linter_rejects_invalid_and_unsafe_schemas() {
+        let driver = Arc::new(MemoryDriver::new());
+        let engine = SchemaEngine::new(driver);
+
+        // Valid schema succeeds.
+        engine
+            .register_schema(
+                "ops.valid",
+                json!({
+                    "form": {
+                        "columns": 2,
+                        "fields": [
+                            {"name": "status", "kind": "select"},
+                            {"name": "reason", "kind": "textarea", "visibleWhen": {"field": "status"}}
+                        ]
+                    }
+                }),
+                "builder",
+                "published",
+            )
+            .await
+            .unwrap();
+
+        // Unsafe / duplicate / unknown kind / broken visibleWhen fails lint.
+        let err = engine
+            .register_schema(
+                "ops.invalid",
+                json!({
+                    "form": {
+                        "columns": 1,
+                        "fields": [
+                            {"name": "title", "kind": "text", "label": "<script>alert(1)</script>"},
+                            {"name": "title", "kind": "text"},
+                            {"name": "bad", "kind": "executable_widget"},
+                            {"name": "orphan", "kind": "text", "visibleWhen": {"field": "missing"}}
+                        ]
+                    }
+                }),
+                "ai",
+                "draft",
+            )
+            .await
+            .unwrap_err();
+        let message = err.to_string();
+        assert!(message.contains("forbidden executable pattern"));
+        assert!(message.contains("duplicates existing field"));
+        assert!(message.contains("unsupported field kind"));
+        assert!(message.contains("references unknown field"));
     }
 }

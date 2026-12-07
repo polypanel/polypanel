@@ -13,6 +13,7 @@ use PolyPanel\Console\SchemasCommand;
 use PolyPanel\Console\SchemasTableCommand;
 use PolyPanel\Engine\Compile\JsonDirectoryScanner;
 use PolyPanel\Engine\Compile\PanelResourceScanner;
+use PolyPanel\Engine\Compile\SchemaLinter;
 use PolyPanel\Engine\Drivers\ArrayDriver;
 use PolyPanel\Engine\Drivers\CacheDriver;
 use PolyPanel\Engine\Drivers\DatabaseDriver;
@@ -52,6 +53,8 @@ class PolyPanelServiceProvider extends ServiceProvider
             if (is_string($jsonPath) && $jsonPath !== '') {
                 $engine->registerScanner(new JsonDirectoryScanner($jsonPath), priority: 20);
             }
+
+            $engine->registerFilter(new SchemaLinter(), priority: 10);
 
             return $engine;
         });

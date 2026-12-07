@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Inertia\Inertia;
 use Inertia\Response;
+use PolyPanel\Engine\SchemaEngine;
 use PolyPanel\Forms\Field;
 use PolyPanel\Forms\Form;
 use PolyPanel\Infolists\Infolist;
@@ -23,6 +24,8 @@ use PolyPanel\Tables\Table;
 
 class ResourceController
 {
+    public function __construct(private readonly SchemaEngine $engine) {}
+
     public function index(Request $request, string $resourceSlug): Response
     {
         [$panel, $resource] = $this->resolve($request, $resourceSlug);
@@ -137,10 +140,15 @@ class ResourceController
             ];
         }
 
+        $compiled = $this->compiledSchema($panel, $resource);
+        $tableSchema = is_array($compiled['table'] ?? null)
+            ? $compiled['table']
+            : $table->toSchema($resource->softDeletes());
+
         $props = [
             'panel' => $panel->toProps($request, $resource->slug()),
             'resource' => $resource->toProps($panel, $user, null, $trashed),
-            'table' => $table->toSchema($resource->softDeletes()),
+            'table' => $tableSchema,
             'records' => [
                 'data' => $rows,
                 'current_page' => $paginator->currentPage(),
@@ -165,7 +173,7 @@ class ResourceController
         if ($resource->simple() && $resource->canCreate($user)) {
             $form = $resource->form(Form::make());
             $props['createForm'] = [
-                'form' => $form->toSchema(),
+                'form' => is_array($compiled['form'] ?? null) ? $compiled['form'] : $form->toSchema(),
                 'record' => $form->defaults(),
             ];
         }
@@ -183,11 +191,12 @@ class ResourceController
         }
 
         $form = $resource->form(Form::make());
+        $compiled = $this->compiledSchema($panel, $resource);
 
         return Inertia::render('PolyPanel/CreateRecord', [
             'panel' => $panel->toProps($request, $resource->slug()),
             'resource' => $resource->toProps($panel, $user),
-            'form' => $form->toSchema(),
+            'form' => is_array($compiled['form'] ?? null) ? $compiled['form'] : $form->toSchema(),
             'record' => $form->defaults(),
         ]);
     }
@@ -234,10 +243,12 @@ class ResourceController
             abort(403);
         }
 
-        $infolist = $resource->infolist(Infolist::make());
-        $infolistSchema = $infolist !== null
-            ? $infolist->toSchema()
-            : $resource->form(Form::make())->toMirroredInfolistSchema();
+        $compiled = $this->compiledSchema($panel, $resource);
+        $infolistSchema = is_array($compiled['infolist'] ?? null)
+            ? $compiled['infolist']
+            : (($infolist = $resource->infolist(Infolist::make())) !== null
+                ? $infolist->toSchema()
+                : $resource->form(Form::make())->toMirroredInfolistSchema());
 
         return Inertia::render('PolyPanel/ViewRecord', [
             'panel' => $panel->toProps($request, $resource->slug()),
@@ -262,6 +273,7 @@ class ResourceController
         }
 
         $form = $resource->form(Form::make());
+        $compiled = $this->compiledSchema($panel, $resource);
         $recordData = $record->toArray();
 
         // Never send stored password hashes back to the edit form.
@@ -274,7 +286,7 @@ class ResourceController
         return Inertia::render('PolyPanel/EditRecord', [
             'panel' => $panel->toProps($request, $resource->slug()),
             'resource' => $resource->toProps($panel, $user, $record),
-            'form' => $form->toSchema(),
+            'form' => is_array($compiled['form'] ?? null) ? $compiled['form'] : $form->toSchema(),
             'record' => $recordData,
             'recordTitle' => $resource->recordTitle($record),
             'recordUrl' => $panel->url($resource->slug(), (string) $record->getKey()),
@@ -511,6 +523,22 @@ class ResourceController
         }
 
         return $data;
+    }
+
+    /**
+     * Reads pre-compiled schema from `SchemaEngine` when `Panel::useCompiledSchemas()` is enabled.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function compiledSchema(Panel $panel, Resource $resource): ?array
+    {
+        if (! $panel->usesCompiledSchemas()) {
+            return null;
+        }
+
+        $record = $this->engine->get("{$panel->id()}.{$resource->slug()}");
+
+        return $record?->schema;
     }
 
     private function flash(Request $request, string $type, string $message): void

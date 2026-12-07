@@ -37,6 +37,8 @@ class Panel
 
     private bool $unsavedChangesAlerts = false;
 
+    private bool $useCompiledSchemas = false;
+
     private bool $authenticated = false;
 
     /** @var array<int, string> */
@@ -147,6 +149,18 @@ class Panel
         $this->unsavedChangesAlerts = $enabled;
 
         return $this;
+    }
+
+    public function useCompiledSchemas(bool $enabled = true): static
+    {
+        $this->useCompiledSchemas = $enabled;
+
+        return $this;
+    }
+
+    public function usesCompiledSchemas(): bool
+    {
+        return $this->useCompiledSchemas;
     }
 
     public function authenticated(bool $required = true): static

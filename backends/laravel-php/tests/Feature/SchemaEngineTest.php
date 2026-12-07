@@ -127,4 +127,94 @@ class SchemaEngineTest extends TestCase
             ->expectsOutputToContain('admin.products')
             ->assertExitCode(0);
     }
+
+    public function test_schema_linter_rejects_invalid_and_unsafe_schemas(): void
+    {
+        /** @var SchemaEngine $engine */
+        $engine = $this->app->make(SchemaEngine::class);
+        $engine->useDriver(new DatabaseDriver('polypanel_schemas'));
+
+        // Valid schema passes.
+        $res = $engine->registerSchema('ops.valid', [
+            'form' => [
+                'columns' => 2,
+                'fields' => [
+                    ['name' => 'status', 'kind' => 'select'],
+                    [
+                        'name' => 'reason',
+                        'kind' => 'textarea',
+                        'visibleWhen' => ['field' => 'status', 'values' => ['rejected'], 'filled' => false, 'negate' => false],
+                    ],
+                ],
+            ],
+            'table' => [
+                'columns' => [
+                    ['name' => 'status', 'format' => ['type' => 'badge', 'colors' => []]],
+                ],
+            ],
+        ], source: 'builder');
+        $this->assertSame('created', $res['status']);
+
+        // Unknown field kind + duplicate field + invalid visibleWhen + unsafe script tag are rejected.
+        try {
+            $engine->registerSchema('ops.invalid', [
+                'form' => [
+                    'columns' => 1,
+                    'fields' => [
+                        ['name' => 'title', 'kind' => 'text', 'label' => '<script>alert(1)</script>'],
+                        ['name' => 'title', 'kind' => 'text'],
+                        ['name' => 'bad', 'kind' => 'executable_widget'],
+                        ['name' => 'orphan', 'kind' => 'text', 'visibleWhen' => ['field' => 'nonexistent']],
+                    ],
+                ],
+            ], source: 'ai');
+            $this->fail('Expected SchemaLintException to be thrown.');
+        } catch (\PolyPanel\Engine\Compile\SchemaLintException $e) {
+            $this->assertSame('ops.invalid', $e->schemaKey);
+            $this->assertGreaterThanOrEqual(4, count($e->errors));
+        }
+    }
+
+    public function test_panel_use_compiled_schemas_serves_precompiled_props(): void
+    {
+        /** @var \PolyPanel\PanelRegistry $registry */
+        $registry = $this->app->make(\PolyPanel\PanelRegistry::class);
+        $panel = $registry->get('admin');
+        $panel->useCompiledSchemas(true);
+
+        /** @var SchemaEngine $engine */
+        $engine = $this->app->make(SchemaEngine::class);
+        $engine->useDriver(new DatabaseDriver('polypanel_schemas'));
+
+        // Falls back cleanly before compile.
+        $this->get('/admin/products/create')
+            ->assertOk()
+            ->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
+                ->component('PolyPanel/CreateRecord')
+                ->where('form.columns', 2)
+            );
+
+        // Compile and override form.columns via a filter to prove runtime reads compiled schema.
+        $engine->registerFilter(new class implements SchemaFilter
+        {
+            public function apply(string $key, array $schema): array
+            {
+                if (isset($schema['form'])) {
+                    $schema['form']['columns'] = 3;
+                }
+
+                return $schema;
+            }
+        });
+        $engine->compile();
+
+        $this->get('/admin/products/create')
+            ->assertOk()
+            ->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
+                ->component('PolyPanel/CreateRecord')
+                ->where('form.columns', 3)
+            );
+
+        $panel->useCompiledSchemas(false);
+    }
 }

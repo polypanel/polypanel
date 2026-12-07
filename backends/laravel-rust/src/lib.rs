@@ -69,7 +69,7 @@ pub mod prelude {
     pub use crate::auth::{HookFuture, Viewer};
     pub use crate::engine::{
         CompileReport, DatabaseDriver, JsonDirectoryScanner, MemoryDriver, PanelResourceScanner, PutOutcome, PutStatus,
-        SchemaDriver, SchemaEngine, SchemaFilter, SchemaRecord, SchemaScanner,
+        SchemaDriver, SchemaEngine, SchemaFilter, SchemaLinter, SchemaRecord, SchemaScanner,
     };
     pub use crate::forms::{
         Block, Builder, Callout, Checkbox, CheckboxList, CodeEditor, ColorPicker, CustomField, DatePicker,

@@ -56,15 +56,17 @@ deduplication, version history, and source protection):
   - `polypanel:compile [--force]` — scans, filters, hashes, and persists schemas.
   - `polypanel:schemas [--source=...]` — inspects compiled schemas, versions, and hashes.
 
-### 1.3 Stage 1 Completion Items (Before Stage 2) 🔄 Next
-- [ ] **Canonical JSON Schema Specification (`docs/protocol.md`):** Formalize the shared JSON Schema
-  contract across Rust, Laravel, and `@polypanel/react`.
-- [ ] **`SchemaLinter` Filter:** Built-in `SchemaFilter` that validates field paths, types,
-  validation rules, and widget `dataSource` references during compile and runtime registration.
-- [ ] **Compiled-Schema Runtime Caching:** Allow traditional `Panel` resources to optionally read
-  pre-compiled `form` / `table` / `infolist` schemas from `SchemaEngine` in production.
-- [ ] **CI Integration:** Add PHPUnit (`laravel/`) job alongside Rust and Frontend jobs in
-  `.github/workflows/ci.yml`.
+### 1.3 Stage 1 Completion Items ✅ Done
+- [x] **Canonical JSON Schema Specification (`docs/protocol.md`):** Formalized the shared JSON
+  Schema contract across Rust, Laravel, and `@polypanel/react`.
+- [x] **`SchemaLinter` Filter:** Built-in declarative linter in both Laravel and Rust validating
+  field paths, types, `visibleWhen` targets, and rejecting executable strings during compile and
+  runtime registration.
+- [x] **Compiled-Schema Runtime Caching:** Added `Panel::useCompiledSchemas()` so `ResourceController`
+  reads pre-compiled `form` / `table` / `infolist` schemas from `SchemaEngine` with automatic live
+  fallback.
+- [x] **CI Integration:** Added PHPUnit (`backends/laravel-php`) job alongside Rust and Frontend
+  jobs in `.github/workflows/ci.yml`.
 
 ---
 
