@@ -21,7 +21,7 @@ export function Toc({ headings }: Props) {
                     }
                 }
             },
-            { rootMargin: '-80px 0px -70% 0px', threshold: 0.1 }
+            { rootMargin: '-84px 0px -70% 0px', threshold: 0.1 }
         );
 
         for (const h of headings) {
@@ -57,6 +57,17 @@ export function Toc({ headings }: Props) {
                     </li>
                 ))}
             </ul>
+
+            <button
+                type="button"
+                className="toc-top-btn"
+                onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                    <path d="M12 19V5M5 12l7-7 7 7" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                Back to top
+            </button>
         </aside>
     );
 }
