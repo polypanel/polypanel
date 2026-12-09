@@ -1,73 +1,76 @@
-export type Backend = 'php' | 'rust';
+export type NavIconName = 'rocket' | 'panel' | 'form' | 'table' | 'bolt' | 'cpu' | 'map';
 
-export type NavGroup = {
-    title: string;
-    items: { slug: string; label: string; backend?: Backend }[];
+export type NavItem = {
+    slug: string;
+    label: string;
+    badge?: string;
 };
 
-export const PHP_NAV: NavGroup[] = [
-    {
-        title: 'Getting Started',
-        items: [
-            { slug: 'introduction', label: 'Introduction' },
-            { slug: 'getting-started', label: 'Installation & Setup' },
-        ],
-    },
-    {
-        title: 'Building Panels',
-        items: [
-            { slug: 'panels', label: 'Panels & Dashboard' },
-            { slug: 'resources', label: 'Resources & Eloquent' },
-            { slug: 'forms', label: 'Forms & Validation' },
-            { slug: 'tables', label: 'Tables & Filters' },
-            { slug: 'infolists', label: 'View Pages & Infolists' },
-        ],
-    },
-    {
-        title: 'Engine & Architecture',
-        items: [
-            { slug: 'engine', label: 'Schema Engine', backend: 'rust' },
-            { slug: 'PLAN', label: 'Master Plan', backend: 'rust' },
-            { slug: 'roadmap', label: 'Laravel Roadmap' },
-        ],
-    },
-];
+export type NavGroup = {
+    id: string;
+    title: string;
+    icon: NavIconName;
+    items: NavItem[];
+};
 
-export const RUST_NAV: NavGroup[] = [
+export const DOCS_NAV: NavGroup[] = [
     {
+        id: 'getting-started',
         title: 'Getting Started',
+        icon: 'rocket',
         items: [
             { slug: 'introduction', label: 'Introduction' },
-            { slug: 'getting-started', label: 'Installation & Setup' },
+            { slug: 'getting-started', label: 'Installation' },
         ],
     },
     {
-        title: 'Building Panels',
+        id: 'panel-builder',
+        title: 'Panel Builder',
+        icon: 'panel',
         items: [
-            { slug: 'panels', label: 'Panels & Auth' },
+            { slug: 'panels', label: 'Configuration & Auth' },
             { slug: 'tenancy', label: 'Multi-Tenancy' },
             { slug: 'resources', label: 'Resources' },
-            { slug: 'forms', label: 'Forms' },
-            { slug: 'tables', label: 'Tables' },
-            { slug: 'imports', label: 'CSV Imports' },
-            { slug: 'infolists', label: 'View Pages & Infolists' },
-            { slug: 'actions', label: 'Actions' },
-            { slug: 'notifications', label: 'Notifications' },
-            { slug: 'dashboard', label: 'Dashboard Widgets' },
+            { slug: 'dashboard', label: 'Dashboard & Widgets' },
             { slug: 'custom-pages', label: 'Custom Pages' },
         ],
     },
     {
-        title: 'Engine & Extensions',
+        id: 'forms-tables',
+        title: 'Forms & Tables',
+        icon: 'table',
         items: [
-            { slug: 'engine', label: 'Schema Engine' },
+            { slug: 'forms', label: 'Form Builder' },
+            { slug: 'tables', label: 'Table Builder' },
+            { slug: 'imports', label: 'CSV Imports' },
+            { slug: 'infolists', label: 'Infolist Builder' },
+        ],
+    },
+    {
+        id: 'actions-notifications',
+        title: 'Actions & Alerts',
+        icon: 'bolt',
+        items: [
+            { slug: 'actions', label: 'Actions & Modals' },
+            { slug: 'notifications', label: 'Notifications' },
+        ],
+    },
+    {
+        id: 'architecture',
+        title: 'Engine & Extensions',
+        icon: 'cpu',
+        items: [
+            { slug: 'engine', label: 'Schema Engine', badge: 'New' },
+            { slug: 'protocol', label: 'JSON Protocol' },
             { slug: 'plugins', label: 'Plugins' },
             { slug: 'frontend', label: 'React Package' },
             { slug: 'testing', label: 'Testing' },
         ],
     },
     {
+        id: 'project',
         title: 'Project',
+        icon: 'map',
         items: [
             { slug: 'PLAN', label: 'Master Plan' },
             { slug: 'roadmap', label: 'Roadmap' },
@@ -75,3 +78,7 @@ export const RUST_NAV: NavGroup[] = [
         ],
     },
 ];
+
+export function findNavGroupForSlug(slug: string): NavGroup | undefined {
+    return DOCS_NAV.find((group) => group.items.some((item) => item.slug === slug));
+}
