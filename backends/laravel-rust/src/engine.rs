@@ -1,0 +1,984 @@
+//! Schema compilation pipeline and versioned schema store for PolyPanel.
+//!
+//! Inspired by `o-engine`'s `Scanners → Filters → Driver` architecture and aligned with the
+//! `polypanel/laravel` `SchemaEngine`: compiles code-defined resources and declarative `*.json`
+//! files into canonical JSON schemas stored with SHA-256 hash deduplication, explicit version
+//! history, and protection for AI- or builder-managed schemas.
+
+use std::collections::HashMap;
+use std::future::Future;
+use std::path::PathBuf;
+use std::pin::Pin;
+use std::sync::{Arc, RwLock};
+
+use laravel::db::{Values, col};
+use laravel::{Error, Result};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+
+use crate::forms::Form;
+use crate::infolists::Infolist;
+use crate::panel::Panels;
+use crate::tables::Table;
+
+/// The database table compiled schemas are saved in.
+pub const TABLE: &str = "polypanel_schemas";
+
+/// Migration written by `polypanel:schemas-table`.
+pub(crate) const MIGRATION: &str = r#"use laravel::db::AnyTransaction;
+
+pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+    tx.schema()
+        .create("polypanel_schemas", |table| {
+            table.id();
+            table.string("schema_key").index();
+            table.integer("schema_version").default(1);
+            table.string("schema_hash").index();
+            table.string("source").default("code").index();
+            table.string("status").default("published").index();
+            table.text("schema_json");
+            table.timestamps();
+            table.unique(["schema_key", "schema_version"]);
+        })
+        .await
+}
+
+pub async fn rollback(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+    tx.schema().drop_if_exists("polypanel_schemas").await
+}
+"#;
+
+/// Boxed future returned by async engine traits.
+pub type EngineFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T>> + Send + 'a>>;
+
+/// Immutable record of a compiled or runtime-registered schema.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SchemaRecord {
+    pub key: String,
+    pub version: u32,
+    pub hash: String,
+    pub source: String,
+    pub status: String,
+    pub schema: Value,
+}
+
+/// Outcome of persisting a single schema into a [`SchemaDriver`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PutStatus {
+    Created,
+    Updated,
+    Unchanged,
+    Skipped,
+}
+
+/// Result of [`SchemaDriver::put`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct PutOutcome {
+    pub status: PutStatus,
+    pub record: SchemaRecord,
+}
+
+/// Summary of a [`SchemaEngine::compile`] run.
+#[derive(Clone, Debug, Default)]
+pub struct CompileReport {
+    pub created: Vec<SchemaRecord>,
+    pub updated: Vec<SchemaRecord>,
+    pub unchanged: Vec<SchemaRecord>,
+    pub skipped: Vec<SchemaRecord>,
+}
+
+impl CompileReport {
+    pub fn record(&mut self, outcome: PutOutcome) {
+        match outcome.status {
+            PutStatus::Created => self.created.push(outcome.record),
+            PutStatus::Updated => self.updated.push(outcome.record),
+            PutStatus::Unchanged => self.unchanged.push(outcome.record),
+            PutStatus::Skipped => self.skipped.push(outcome.record),
+        }
+    }
+
+    pub fn total(&self) -> usize {
+        self.created.len() + self.updated.len() + self.unchanged.len() + self.skipped.len()
+    }
+}
+
+/// Storage backend for compiled schemas (in-memory or database).
+pub trait SchemaDriver: Send + Sync {
+    /// Persist a schema. Implementations must deduplicate by SHA-256 hash and protect non-`code`
+    /// schemas (such as `ai` or `builder`) when `source == "code"` unless `force` is `true`.
+    fn put<'a>(
+        &'a self,
+        key: &'a str,
+        schema: Value,
+        source: &'a str,
+        status: &'a str,
+        force: bool,
+    ) -> EngineFuture<'a, PutOutcome>;
+
+    /// Load the latest (or a specific) version of a schema, returning `None` if not found.
+    fn get<'a>(&'a self, key: &'a str, version: Option<u32>) -> EngineFuture<'a, Option<SchemaRecord>>;
+
+    /// List the latest version of every stored schema, optionally filtered by `source`.
+    fn all<'a>(&'a self, source: Option<&'a str>) -> EngineFuture<'a, Vec<SchemaRecord>>;
+
+    /// Remove all versions of a schema.
+    fn forget<'a>(&'a self, key: &'a str) -> EngineFuture<'a, ()>;
+}
+
+/// Discovers canonical JSON schemas during compilation.
+pub trait SchemaScanner: Send + Sync {
+    fn name(&self) -> String;
+
+    fn scan(&self) -> EngineFuture<'_, Vec<(String, Value)>>;
+}
+
+/// Transforms or enriches a compiled schema before it is persisted.
+pub trait SchemaFilter: Send + Sync {
+    fn apply(&self, key: &str, schema: Value) -> Value;
+}
+
+/// Compute a deterministic SHA-256 hex digest of a JSON value.
+pub fn sha256_json(value: &Value) -> String {
+    let bytes = serde_json::to_vec(value).unwrap_or_default();
+    let digest = Sha256::digest(bytes);
+    let mut hex = String::with_capacity(digest.len() * 2);
+    for byte in digest {
+        use std::fmt::Write as _;
+        let _ = write!(&mut hex, "{byte:02x}");
+    }
+    hex
+}
+
+/// Thread-safe in-memory [`SchemaDriver`] for tests and lightweight runtimes.
+#[derive(Default)]
+pub struct MemoryDriver {
+    store: RwLock<HashMap<String, Vec<SchemaRecord>>>,
+}
+
+impl MemoryDriver {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl SchemaDriver for MemoryDriver {
+    fn put<'a>(
+        &'a self,
+        key: &'a str,
+        schema: Value,
+        source: &'a str,
+        status: &'a str,
+        force: bool,
+    ) -> EngineFuture<'a, PutOutcome> {
+        Box::pin(async move {
+            let hash = sha256_json(&schema);
+            let mut store = self
+                .store
+                .write()
+                .map_err(|_| Error::msg("schema store lock poisoned"))?;
+            let versions = store.entry(key.to_owned()).or_default();
+
+            if let Some(latest) = versions.last() {
+                if source == "code" && latest.source != "code" && !force {
+                    return Ok(PutOutcome {
+                        status: PutStatus::Skipped,
+                        record: latest.clone(),
+                    });
+                }
+
+                if latest.hash == hash && latest.status == status {
+                    return Ok(PutOutcome {
+                        status: PutStatus::Unchanged,
+                        record: latest.clone(),
+                    });
+                }
+
+                let record = SchemaRecord {
+                    key: key.to_owned(),
+                    version: latest.version + 1,
+                    hash,
+                    source: source.to_owned(),
+                    status: status.to_owned(),
+                    schema,
+                };
+                versions.push(record.clone());
+                return Ok(PutOutcome {
+                    status: PutStatus::Updated,
+                    record,
+                });
+            }
+
+            let record = SchemaRecord {
+                key: key.to_owned(),
+                version: 1,
+                hash,
+                source: source.to_owned(),
+                status: status.to_owned(),
+                schema,
+            };
+            versions.push(record.clone());
+            Ok(PutOutcome {
+                status: PutStatus::Created,
+                record,
+            })
+        })
+    }
+
+    fn get<'a>(&'a self, key: &'a str, version: Option<u32>) -> EngineFuture<'a, Option<SchemaRecord>> {
+        Box::pin(async move {
+            let store = self
+                .store
+                .read()
+                .map_err(|_| Error::msg("schema store lock poisoned"))?;
+            let Some(versions) = store.get(key) else {
+                return Ok(None);
+            };
+            Ok(match version {
+                Some(v) => versions.iter().find(|r| r.version == v).cloned(),
+                None => versions.last().cloned(),
+            })
+        })
+    }
+
+    fn all<'a>(&'a self, source: Option<&'a str>) -> EngineFuture<'a, Vec<SchemaRecord>> {
+        Box::pin(async move {
+            let store = self
+                .store
+                .read()
+                .map_err(|_| Error::msg("schema store lock poisoned"))?;
+            let mut records: Vec<SchemaRecord> = store
+                .values()
+                .filter_map(|versions| versions.last().cloned())
+                .filter(|record| source.is_none_or(|s| record.source == s))
+                .collect();
+            records.sort_by(|a, b| a.key.cmp(&b.key));
+            Ok(records)
+        })
+    }
+
+    fn forget<'a>(&'a self, key: &'a str) -> EngineFuture<'a, ()> {
+        Box::pin(async move {
+            let mut store = self
+                .store
+                .write()
+                .map_err(|_| Error::msg("schema store lock poisoned"))?;
+            store.remove(key);
+            Ok(())
+        })
+    }
+}
+
+/// Database-backed [`SchemaDriver`] persisting versioned schemas in `polypanel_schemas` with
+/// in-memory read memoization.
+pub struct DatabaseDriver {
+    table: String,
+    memo: RwLock<HashMap<String, SchemaRecord>>,
+}
+
+impl Default for DatabaseDriver {
+    fn default() -> Self {
+        Self::new(TABLE)
+    }
+}
+
+impl DatabaseDriver {
+    pub fn new(table: impl Into<String>) -> Self {
+        Self {
+            table: table.into(),
+            memo: RwLock::new(HashMap::new()),
+        }
+    }
+
+    pub fn clear_memo(&self) {
+        if let Ok(mut memo) = self.memo.write() {
+            memo.clear();
+        }
+    }
+
+    fn hydrate(row: &crate::record::Record) -> Result<SchemaRecord> {
+        let map = &row.0;
+        let key = map
+            .get("schema_key")
+            .and_then(Value::as_str)
+            .ok_or_else(|| Error::msg("missing schema_key"))?
+            .to_owned();
+        let version = map.get("schema_version").and_then(Value::as_i64).unwrap_or(1).max(1) as u32;
+        let hash = map
+            .get("schema_hash")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        let source = map.get("source").and_then(Value::as_str).unwrap_or("code").to_owned();
+        let status = map
+            .get("status")
+            .and_then(Value::as_str)
+            .unwrap_or("published")
+            .to_owned();
+        let schema = match map.get("schema_json") {
+            Some(Value::String(raw)) => serde_json::from_str(raw).unwrap_or(Value::Null),
+            Some(other) => other.clone(),
+            None => Value::Null,
+        };
+
+        Ok(SchemaRecord {
+            key,
+            version,
+            hash,
+            source,
+            status,
+            schema,
+        })
+    }
+}
+
+impl SchemaDriver for DatabaseDriver {
+    fn put<'a>(
+        &'a self,
+        key: &'a str,
+        schema: Value,
+        source: &'a str,
+        status: &'a str,
+        force: bool,
+    ) -> EngineFuture<'a, PutOutcome> {
+        Box::pin(async move {
+            let hash = sha256_json(&schema);
+            let latest = self.get(key, None).await?;
+
+            let (version, outcome) = if let Some(existing) = latest {
+                if source == "code" && existing.source != "code" && !force {
+                    return Ok(PutOutcome {
+                        status: PutStatus::Skipped,
+                        record: existing,
+                    });
+                }
+
+                if existing.hash == hash && existing.status == status {
+                    return Ok(PutOutcome {
+                        status: PutStatus::Unchanged,
+                        record: existing,
+                    });
+                }
+
+                (existing.version + 1, PutStatus::Updated)
+            } else {
+                (1, PutStatus::Created)
+            };
+
+            let encoded = serde_json::to_string(&schema)?;
+            let now = laravel::time::Timestamp::now().to_string();
+            laravel::db::table(self.table.as_str())
+                .insert(
+                    Values::new()
+                        .set("schema_key", key)
+                        .set("schema_version", i64::from(version))
+                        .set("schema_hash", hash.as_str())
+                        .set("source", source)
+                        .set("status", status)
+                        .set("schema_json", encoded)
+                        .set("created_at", now.as_str())
+                        .set("updated_at", now.as_str()),
+                )
+                .await?;
+
+            let record = SchemaRecord {
+                key: key.to_owned(),
+                version,
+                hash,
+                source: source.to_owned(),
+                status: status.to_owned(),
+                schema,
+            };
+
+            if let Ok(mut memo) = self.memo.write() {
+                memo.insert(format!("{key}:latest"), record.clone());
+                memo.insert(format!("{key}:{version}"), record.clone());
+            }
+
+            Ok(PutOutcome {
+                status: outcome,
+                record,
+            })
+        })
+    }
+
+    fn get<'a>(&'a self, key: &'a str, version: Option<u32>) -> EngineFuture<'a, Option<SchemaRecord>> {
+        Box::pin(async move {
+            let memo_key = match version {
+                Some(v) => format!("{key}:{v}"),
+                None => format!("{key}:latest"),
+            };
+            if let Ok(memo) = self.memo.read()
+                && let Some(cached) = memo.get(&memo_key)
+            {
+                return Ok(Some(cached.clone()));
+            }
+
+            let mut query = laravel::db::table(self.table.as_str()).filter(col("schema_key").eq(key));
+            if let Some(v) = version {
+                query = query.filter(col("schema_version").eq(i64::from(v)));
+            } else {
+                query = query.order_by(col("schema_version").desc());
+            }
+
+            let Some(row) = query.first::<crate::record::Record>().await? else {
+                return Ok(None);
+            };
+            let record = Self::hydrate(&row)?;
+
+            if let Ok(mut memo) = self.memo.write() {
+                memo.insert(memo_key, record.clone());
+            }
+
+            Ok(Some(record))
+        })
+    }
+
+    fn all<'a>(&'a self, source: Option<&'a str>) -> EngineFuture<'a, Vec<SchemaRecord>> {
+        Box::pin(async move {
+            let rows = laravel::db::table(self.table.as_str())
+                .order_by(col("schema_key"))
+                .order_by(col("schema_version").desc())
+                .get::<crate::record::Record>()
+                .await?;
+
+            let mut latest_by_key: Vec<SchemaRecord> = Vec::new();
+            let mut seen = std::collections::HashSet::new();
+            for row in &rows {
+                let record = Self::hydrate(row)?;
+                if !seen.insert(record.key.clone()) {
+                    continue;
+                }
+                if source.is_some_and(|s| record.source != s) {
+                    continue;
+                }
+                latest_by_key.push(record);
+            }
+
+            Ok(latest_by_key)
+        })
+    }
+
+    fn forget<'a>(&'a self, key: &'a str) -> EngineFuture<'a, ()> {
+        Box::pin(async move {
+            laravel::db::table(self.table.as_str())
+                .filter(col("schema_key").eq(key))
+                .delete()
+                .await?;
+            if let Ok(mut memo) = self.memo.write() {
+                let prefix = format!("{key}:");
+                memo.retain(|k, _| !k.starts_with(&prefix));
+            }
+            Ok(())
+        })
+    }
+}
+
+/// Scans all registered [`Panels`] and compiles every [`Resource`](crate::Resource) into a
+/// canonical JSON schema.
+pub struct PanelResourceScanner {
+    panels: Panels,
+}
+
+impl PanelResourceScanner {
+    pub fn new(panels: Panels) -> Self {
+        Self { panels }
+    }
+}
+
+impl SchemaScanner for PanelResourceScanner {
+    fn name(&self) -> String {
+        "Panel resources".to_owned()
+    }
+
+    fn scan(&self) -> EngineFuture<'_, Vec<(String, Value)>> {
+        Box::pin(async move {
+            let mut compiled = Vec::new();
+            for panel in self.panels.all() {
+                for resource in panel.resources() {
+                    let form = resource.form(Form::make());
+                    let table = resource.table(Table::make());
+                    let infolist = resource.infolist(Infolist::make());
+                    let infolist = if infolist.is_empty() {
+                        Infolist::from_form(&form)
+                    } else {
+                        infolist
+                    };
+
+                    let key = format!("{}.{}", panel.id(), resource.slug());
+                    let schema = json!({
+                        "panel": panel.id(),
+                        "resource": {
+                            "slug": resource.slug(),
+                            "label": resource.model_label(),
+                            "pluralLabel": resource.plural_model_label(),
+                            "table": resource.model_table(),
+                            "primaryKey": resource.primary_key(),
+                            "navigationIcon": resource.navigation_icon(),
+                            "navigationGroup": resource.navigation_group(),
+                            "softDeletes": resource.soft_deletes(),
+                            "simple": resource.simple(),
+                        },
+                        "form": form.to_json(false).await?,
+                        "table": table.to_json().await?,
+                        "infolist": infolist.to_json().await?,
+                    });
+                    compiled.push((key, schema));
+                }
+            }
+            Ok(compiled)
+        })
+    }
+}
+
+/// Scans a directory of declarative `*.json` schema files (such as `schemas/`).
+pub struct JsonDirectoryScanner {
+    directory: PathBuf,
+}
+
+impl JsonDirectoryScanner {
+    pub fn new(directory: impl Into<PathBuf>) -> Self {
+        Self {
+            directory: directory.into(),
+        }
+    }
+}
+
+impl SchemaScanner for JsonDirectoryScanner {
+    fn name(&self) -> String {
+        format!("JSON directory ({})", self.directory.display())
+    }
+
+    fn scan(&self) -> EngineFuture<'_, Vec<(String, Value)>> {
+        Box::pin(async move {
+            if !self.directory.is_dir() {
+                return Ok(Vec::new());
+            }
+
+            let mut entries: Vec<PathBuf> = std::fs::read_dir(&self.directory)?
+                .filter_map(|entry| entry.ok().map(|e| e.path()))
+                .filter(|path| path.extension().and_then(|e| e.to_str()) == Some("json"))
+                .collect();
+            entries.sort();
+
+            let mut compiled = Vec::new();
+            for path in entries {
+                let raw = std::fs::read_to_string(&path)?;
+                let value: Value = serde_json::from_str(&raw)
+                    .map_err(|err| Error::msg(format!("invalid JSON schema file `{}`: {err}", path.display())))?;
+                let key = value
+                    .get("schema_key")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+                    .or_else(|| path.file_stem().and_then(|s| s.to_str()).map(str::to_owned))
+                    .ok_or_else(|| Error::msg(format!("cannot determine schema key for `{}`", path.display())))?;
+                compiled.push((key, value));
+            }
+            Ok(compiled)
+        })
+    }
+}
+
+/// Built-in declarative schema linter enforcing safety invariants before persistence.
+pub struct SchemaLinter;
+
+impl SchemaLinter {
+    const ALLOWED_FIELD_KINDS: &[&str] = &[
+        "text",
+        "email",
+        "password",
+        "number",
+        "textarea",
+        "select",
+        "toggle",
+        "checkbox",
+        "radio",
+        "checkbox_list",
+        "date",
+        "date_time",
+        "time",
+        "tags_input",
+        "key_value",
+        "color_picker",
+        "markdown_editor",
+        "rich_editor",
+        "repeater",
+        "builder",
+        "file_upload",
+        "slider",
+        "toggle_buttons",
+        "code_editor",
+        "one_time_code",
+        "morph_to_select",
+        "hidden",
+        "placeholder",
+        "entry",
+        "custom",
+        "callout",
+        "text_block",
+        "html",
+        "image",
+        "empty_state",
+        "relation_table",
+        "section",
+        "grid",
+        "flex",
+        "fieldset",
+        "tabs",
+        "tab",
+        "wizard",
+        "step",
+    ];
+
+    const LAYOUT_KINDS: &[&str] = &["section", "grid", "flex", "fieldset", "tabs", "tab", "wizard", "step"];
+
+    /// Validate a canonical JSON schema against PolyPanel's declarative invariants.
+    pub fn lint(key: &str, schema: &Value) -> Result<()> {
+        let mut errors = Vec::new();
+        Self::scan_unsafe(schema, "$", &mut errors);
+
+        if let Some(fields) = schema
+            .get("form")
+            .and_then(|f| f.get("fields"))
+            .and_then(Value::as_array)
+        {
+            let mut leaf_names = std::collections::HashSet::new();
+            let mut conditions = Vec::new();
+            Self::lint_fields(fields, "form.fields", &mut leaf_names, &mut conditions, &mut errors);
+
+            for (path, target) in conditions {
+                if !leaf_names.contains(&target) {
+                    errors.push(format!("{path}.visibleWhen.field references unknown field `{target}`"));
+                }
+            }
+        }
+
+        if !errors.is_empty() {
+            return Err(Error::msg(format!(
+                "schema `{key}` failed lint checks:\n- {}",
+                errors.join("\n- ")
+            )));
+        }
+        Ok(())
+    }
+
+    fn lint_fields(
+        fields: &[Value],
+        base: &str,
+        leaf_names: &mut std::collections::HashSet<String>,
+        conditions: &mut Vec<(String, String)>,
+        errors: &mut Vec<String>,
+    ) {
+        for (idx, field) in fields.iter().enumerate() {
+            let path = format!("{base}[{idx}]");
+            let Some(obj) = field.as_object() else {
+                errors.push(format!("{path} must be an object"));
+                continue;
+            };
+            let kind = obj.get("kind").and_then(Value::as_str).unwrap_or("");
+            if !Self::ALLOWED_FIELD_KINDS.contains(&kind) {
+                errors.push(format!("{path}.kind has unsupported field kind `{kind}`"));
+                continue;
+            }
+            if Self::LAYOUT_KINDS.contains(&kind) {
+                if let Some(children) = obj.get("schema").and_then(Value::as_array) {
+                    Self::lint_fields(children, &format!("{path}.schema"), leaf_names, conditions, errors);
+                }
+                continue;
+            }
+            let name = obj.get("name").and_then(Value::as_str).unwrap_or("").trim();
+            if name.is_empty() {
+                errors.push(format!("{path}.name must be a non-empty string"));
+            } else if !leaf_names.insert(name.to_owned()) {
+                errors.push(format!("{path}.name duplicates existing field `{name}`"));
+            }
+            if let Some(target) = obj
+                .get("visibleWhen")
+                .and_then(|v| v.get("field"))
+                .and_then(Value::as_str)
+            {
+                if target.trim().is_empty() {
+                    errors.push(format!("{path}.visibleWhen.field must be non-empty"));
+                } else {
+                    conditions.push((path, target.to_owned()));
+                }
+            }
+        }
+    }
+
+    fn scan_unsafe(value: &Value, path: &str, errors: &mut Vec<String>) {
+        match value {
+            Value::String(s) => {
+                let lower = s.to_ascii_lowercase();
+                if lower.contains("<script")
+                    || lower.contains("javascript:")
+                    || lower.contains("eval(")
+                    || lower.contains("new function(")
+                {
+                    errors.push(format!("{path} contains forbidden executable pattern"));
+                }
+            }
+            Value::Array(items) => {
+                for (i, item) in items.iter().enumerate() {
+                    Self::scan_unsafe(item, &format!("{path}[{i}]"), errors);
+                }
+            }
+            Value::Object(map) => {
+                for (k, v) in map {
+                    Self::scan_unsafe(v, &format!("{path}.{k}"), errors);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Orchestrates scanners, filters, and a [`SchemaDriver`] for compile-time and runtime schemas.
+pub struct SchemaEngine {
+    driver: Arc<dyn SchemaDriver>,
+    scanners: Vec<(i32, Arc<dyn SchemaScanner>)>,
+    filters: Vec<(i32, Arc<dyn SchemaFilter>)>,
+}
+
+impl SchemaEngine {
+    pub fn new(driver: Arc<dyn SchemaDriver>) -> Self {
+        Self {
+            driver,
+            scanners: Vec::new(),
+            filters: Vec::new(),
+        }
+    }
+
+    pub fn driver(&self) -> &Arc<dyn SchemaDriver> {
+        &self.driver
+    }
+
+    pub fn register_scanner(&mut self, scanner: impl SchemaScanner + 'static, priority: i32) -> &mut Self {
+        self.scanners.push((priority, Arc::new(scanner)));
+        self
+    }
+
+    pub fn register_filter(&mut self, filter: impl SchemaFilter + 'static, priority: i32) -> &mut Self {
+        self.filters.push((priority, Arc::new(filter)));
+        self
+    }
+
+    /// Run every registered scanner in priority order, apply all filters, lint, and persist into
+    /// the configured [`SchemaDriver`].
+    pub async fn compile(&self, force: bool) -> Result<CompileReport> {
+        let mut scanners = self.scanners.clone();
+        scanners.sort_by_key(|(priority, _)| *priority);
+
+        let mut filters = self.filters.clone();
+        filters.sort_by_key(|(priority, _)| *priority);
+
+        let mut report = CompileReport::default();
+
+        for (_, scanner) in scanners {
+            for (key, mut schema) in scanner.scan().await? {
+                for (_, filter) in &filters {
+                    schema = filter.apply(&key, schema);
+                }
+                SchemaLinter::lint(&key, &schema)?;
+                let outcome = self.driver.put(&key, schema, "code", "published", force).await?;
+                report.record(outcome);
+            }
+        }
+
+        Ok(report)
+    }
+
+    /// Register a runtime schema (for example synthesized by AI or a visual builder) directly into
+    /// the driver after linting.
+    pub async fn register_schema(
+        &self,
+        key: &str,
+        mut schema: Value,
+        source: &str,
+        status: &str,
+    ) -> Result<PutOutcome> {
+        let mut filters = self.filters.clone();
+        filters.sort_by_key(|(priority, _)| *priority);
+        for (_, filter) in &filters {
+            schema = filter.apply(key, schema);
+        }
+        SchemaLinter::lint(key, &schema)?;
+
+        self.driver.put(key, schema, source, status, true).await
+    }
+
+    pub async fn get(&self, key: &str, version: Option<u32>) -> Result<Option<SchemaRecord>> {
+        self.driver.get(key, version).await
+    }
+
+    pub async fn all(&self, source: Option<&str>) -> Result<Vec<SchemaRecord>> {
+        self.driver.all(source).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct StaticScanner {
+        items: Vec<(String, Value)>,
+    }
+
+    impl SchemaScanner for StaticScanner {
+        fn name(&self) -> String {
+            "static".to_owned()
+        }
+
+        fn scan(&self) -> EngineFuture<'_, Vec<(String, Value)>> {
+            Box::pin(async move { Ok(self.items.clone()) })
+        }
+    }
+
+    struct TagFilter;
+
+    impl SchemaFilter for TagFilter {
+        fn apply(&self, _key: &str, mut schema: Value) -> Value {
+            if let Some(obj) = schema.as_object_mut() {
+                obj.insert("filtered".to_owned(), Value::Bool(true));
+            }
+            schema
+        }
+    }
+
+    #[tokio::test]
+    async fn compiles_deduplicates_and_versions_schemas() {
+        let driver = Arc::new(MemoryDriver::new());
+        let mut engine = SchemaEngine::new(driver);
+        engine.register_scanner(
+            StaticScanner {
+                items: vec![("admin.products".to_owned(), json!({"resource": {"slug": "products"}}))],
+            },
+            10,
+        );
+
+        assert!(engine.get("admin.products", None).await.unwrap().is_none());
+
+        let first = engine.compile(false).await.unwrap();
+        assert_eq!(first.created.len(), 1);
+        assert_eq!(engine.get("admin.products", None).await.unwrap().unwrap().version, 1);
+
+        // Unchanged compile does not bump version.
+        let second = engine.compile(false).await.unwrap();
+        assert_eq!(second.unchanged.len(), 1);
+        assert_eq!(engine.get("admin.products", None).await.unwrap().unwrap().version, 1);
+
+        // Adding a filter changes output -> v2, while v1 remains retrievable.
+        engine.register_filter(TagFilter, 10);
+        let third = engine.compile(false).await.unwrap();
+        assert_eq!(third.updated.len(), 1);
+
+        let v2 = engine.get("admin.products", None).await.unwrap().unwrap();
+        assert_eq!(v2.version, 2);
+        assert_eq!(v2.schema["filtered"], Value::Bool(true));
+
+        let v1 = engine.get("admin.products", Some(1)).await.unwrap().unwrap();
+        assert_eq!(v1.version, 1);
+        assert!(v1.schema.get("filtered").is_none());
+    }
+
+    #[tokio::test]
+    async fn protects_ai_schemas_unless_forced() {
+        let driver = Arc::new(MemoryDriver::new());
+        let mut engine = SchemaEngine::new(driver);
+        engine.register_scanner(
+            StaticScanner {
+                items: vec![("admin.suppliers".to_owned(), json!({"from": "code"}))],
+            },
+            10,
+        );
+
+        engine
+            .register_schema("admin.suppliers", json!({"from": "ai"}), "ai", "published")
+            .await
+            .unwrap();
+
+        let skipped = engine.compile(false).await.unwrap();
+        assert_eq!(skipped.skipped.len(), 1);
+        assert_eq!(engine.get("admin.suppliers", None).await.unwrap().unwrap().source, "ai");
+
+        let forced = engine.compile(true).await.unwrap();
+        assert_eq!(forced.updated.len(), 1);
+        let latest = engine.get("admin.suppliers", None).await.unwrap().unwrap();
+        assert_eq!(latest.source, "code");
+        assert_eq!(latest.version, 2);
+    }
+
+    #[tokio::test]
+    async fn json_directory_scanner_loads_declarative_files() {
+        let dir = std::env::temp_dir().join(format!("polypanel_json_scanner_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("supplier_eval.json"),
+            r#"{"schema_key":"ops.supplier_eval","fields":[{"name":"score","type":"number"}]}"#,
+        )
+        .unwrap();
+
+        let driver = Arc::new(MemoryDriver::new());
+        let mut engine = SchemaEngine::new(driver);
+        engine.register_scanner(JsonDirectoryScanner::new(&dir), 10);
+
+        let report = engine.compile(false).await.unwrap();
+        assert_eq!(report.created.len(), 1);
+        let loaded = engine.get("ops.supplier_eval", None).await.unwrap().unwrap();
+        assert_eq!(loaded.key, "ops.supplier_eval");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn schema_linter_rejects_invalid_and_unsafe_schemas() {
+        let driver = Arc::new(MemoryDriver::new());
+        let engine = SchemaEngine::new(driver);
+
+        // Valid schema succeeds.
+        engine
+            .register_schema(
+                "ops.valid",
+                json!({
+                    "form": {
+                        "columns": 2,
+                        "fields": [
+                            {"name": "status", "kind": "select"},
+                            {"name": "reason", "kind": "textarea", "visibleWhen": {"field": "status"}}
+                        ]
+                    }
+                }),
+                "builder",
+                "published",
+            )
+            .await
+            .unwrap();
+
+        // Unsafe / duplicate / unknown kind / broken visibleWhen fails lint.
+        let err = engine
+            .register_schema(
+                "ops.invalid",
+                json!({
+                    "form": {
+                        "columns": 1,
+                        "fields": [
+                            {"name": "title", "kind": "text", "label": "<script>alert(1)</script>"},
+                            {"name": "title", "kind": "text"},
+                            {"name": "bad", "kind": "executable_widget"},
+                            {"name": "orphan", "kind": "text", "visibleWhen": {"field": "missing"}}
+                        ]
+                    }
+                }),
+                "ai",
+                "draft",
+            )
+            .await
+            .unwrap_err();
+        let message = err.to_string();
+        assert!(message.contains("forbidden executable pattern"));
+        assert!(message.contains("duplicates existing field"));
+        assert!(message.contains("unsupported field kind"));
+        assert!(message.contains("references unknown field"));
+    }
+}
