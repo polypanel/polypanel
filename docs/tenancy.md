@@ -142,8 +142,11 @@ What to know before you choose it:
   read from the tenant's database.
 - With `DatabaseDriver`, modules compiled from code aren't shared between databases: run
   `polypanel:compile` against each one.
-- Queued imports and exports don't switch to the tenant's database yet, so a separate queue worker
-  won't find their rows.
+- The `imports`, `failed_import_rows`, `exports`, and `notifications` tables belong in each tenant's
+  database. Queued imports and exports wait in the landlord's `jobs` table, and a worker runs each
+  one on its tenant's database.
+- With the `database` queue, set `DB_QUEUE_CONNECTION` to the landlord's connection, so jobs you
+  dispatch from a tenant's request wait there too.
 
 ## URLs and the tenant menu
 

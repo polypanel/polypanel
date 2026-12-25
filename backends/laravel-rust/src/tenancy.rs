@@ -543,6 +543,26 @@ pub fn set(tenant: Option<&Tenant>) {
     }
 }
 
+/// Run `future` on the landlord's connection when the current tenant has its own database, such as
+/// to queue a job where workers look for it.
+pub(crate) async fn on_landlord<F: Future>(future: F) -> F::Output {
+    match current() {
+        Some(tenant) if tenant.is_multi_database() && !tenant.landlord_connection.is_empty() => {
+            laravel::db::using_connection(tenant.landlord_connection, future).await
+        }
+        _ => future.await,
+    }
+}
+
+/// Run the work of a job that `panel` queued on the database of the tenant it was queued for. The
+/// job's context brings the tenant back, but not its connection.
+pub(crate) async fn in_job<F: Future<Output = laravel::Result<()>>>(panel: &Panel, future: F) -> laravel::Result<()> {
+    match (panel.tenancy(), current()) {
+        (Some(tenancy), Some(tenant)) if tenancy.is_multi_database() => tenancy.run_for_tenant(&tenant, future).await?,
+        _ => future.await,
+    }
+}
+
 /// `values` with the current tenant's key, when `table` is scoped to it.
 pub(crate) fn owned(values: Values, table: &str) -> Values {
     // And with a nested resource's parent record's key.
