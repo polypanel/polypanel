@@ -62,3 +62,29 @@ Validation rules are built automatically from your fields (`required()`, `email(
 
 Use `visibleWhen($field, $value)` or `visibleWhenFilled($field)` to show or hide a field based on
 another field's value. Hidden fields are excluded from server-side validation and saving.
+
+## Field permissions
+
+Limit who sees and who changes a field by role:
+
+```php
+TextInput::make('salary')->numeric()->permissions(view: ['admin', 'hr'], edit: ['admin']),
+
+Section::make('Private')->canViewRoles(['admin'])->schema([
+    Textarea::make('notes'),
+]),
+```
+
+The panel decides a user's roles. By default they come from the user's `roles` or `role`; to use
+your own:
+
+```php
+$panel->resolveRolesUsing(fn (?User $user): array => $user?->getRoleNames()->all() ?? []);
+```
+
+Permissions are enforced on the server. Hidden fields are left out of forms, lists, view pages,
+exports, and global search, along with the table columns and filters that show them. Submitted
+values for fields the user can't edit are ignored, and new records get those fields' defaults.
+
+They cover the form's own fields. Values your code shows some other way, such as a model accessor,
+`globalSearchDetails()`, or a dashboard widget, are up to you to protect.
