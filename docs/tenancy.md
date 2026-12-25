@@ -19,6 +19,18 @@ pub fn panel() -> Panel {
 }
 ```
 
+## One database or many
+
+| | Single database | Multi-database |
+| --- | --- | --- |
+| Tenants' rows | together, told apart by an ownership column such as `team_id` | each tenant has its own database |
+| Turn on with | the default, or `.single_database()` | `.multi_database_url_column("database")` or `.multi_database(..)` |
+| Migrations | run once | run in every tenant's database |
+| Fits | most apps, many small tenants | tenants that need separate storage, backups, or servers |
+
+URLs, the tenant menu, and permissions work the same in both. The next sections describe a single
+database; [multi-database tenancy](#multi-database-tenancy) lists what changes.
+
 ## Tables
 
 `Tenancy::make("teams")` expects:
@@ -68,6 +80,70 @@ impl Resource for CountryResource {
     }
 }
 ```
+
+A field's `.unique()` rule checks the whole table, so two tenants can't use the same value. To allow
+that, check it in your own validation instead.
+
+## Dynamic modules and schemas
+
+[Dynamic modules](engine.md) and the visual builder are split between tenants too, through the
+`tenant_id` column of `polypanel_schemas`, `dynamic_records`, and `dynamic_record_revisions`:
+
+- a tenant only sees its own records, revisions, and the modules it built;
+- modules compiled from code with `polypanel:compile` are shared: every tenant reads them until it
+  saves its own version in the builder, which other tenants don't see. A tenant can't delete a
+  shared module;
+- a relation to a database table only offers the tenant's rows when the table has the ownership
+  column. A table without it is shared by every tenant.
+
+## Multi-database tenancy
+
+Each tenant's resources, dynamic records, and schemas live in its own database. A central database,
+the landlord, keeps the users, the tenants table, and the pivot table.
+
+Give the tenants table a column with each tenant's database URL (SQLite, PostgreSQL, or MySQL):
+
+```rust
+Tenancy::make("teams")
+    .label("Team")
+    .multi_database_url_column("database")
+```
+
+To build the connection yourself, for example to keep passwords out of the tenants table, write a
+resolver. It returns the connection's name, which must be different for each tenant, and its
+configuration:
+
+```rust
+use laravel::config::database::ConnectionConfig;
+use polypanel::prelude::*;
+
+struct TeamDatabases;
+
+impl TenantDatabaseResolver for TeamDatabases {
+    fn resolve(&self, tenant: &Tenant) -> laravel::Result<(String, ConnectionConfig)> {
+        let base = std::env::var("TENANT_DATABASE_SERVER")?;
+        let url = format!("{base}/team_{}", tenant.id);
+        Ok((format!("team_{}", tenant.id), ConnectionConfig::new(url)))
+    }
+}
+
+Tenancy::make("teams").multi_database(TeamDatabases)
+```
+
+On each request the panel checks on the landlord that the user belongs to the tenant, then runs the
+request on the tenant's connection. The landlord is the app's default connection, unless you name
+another with `.landlord_connection("central")`.
+
+What to know before you choose it:
+
+- PolyPanel doesn't create the databases. Create and migrate each one before its tenant opens the
+  panel. [Registration](#registering-tenants) only adds the tenant's row on the landlord.
+- Resource tables don't need the ownership column. A resource that isn't `scoped_to_tenant` is still
+  read from the tenant's database.
+- With `DatabaseDriver`, modules compiled from code aren't shared between databases: run
+  `polypanel:compile` against each one.
+- Queued imports and exports don't switch to the tenant's database yet, so a separate queue worker
+  won't find their rows.
 
 ## URLs and the tenant menu
 
@@ -149,6 +225,19 @@ Tenancy::make("teams")
 the request's hidden context, so a job queued from the request runs for the same tenant. Outside
 a request, such as in a console command or a test, make one current with
 `polypanel::tenancy::set(Some(&tenant))`.
+
+In your own jobs, carry the `Tenant` with the job and run its work with `run_for_tenant`. It makes the
+tenant current, switches to its database in multi-database mode, and puts the previous tenant back
+at the end:
+
+```rust
+let tasks = tenancy
+    .run_for_tenant(&tenant, async { laravel::db::table("tasks").count().await })
+    .await??;
+```
+
+Queries you write yourself aren't filtered for you: in a single database, add the ownership column to
+them.
 
 In policies, `viewer.tenant()` is the same tenant:
 
