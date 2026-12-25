@@ -8,6 +8,8 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PolyPanel\Engine\Drivers\ArrayDriver;
+use PolyPanel\Engine\Drivers\CacheDriver;
 use PolyPanel\Engine\Drivers\DatabaseDriver;
 use PolyPanel\Engine\Drivers\SchemaDriver;
 use PolyPanel\Facades\PolyPanel;
@@ -104,6 +106,8 @@ class TenantIsolationTest extends TestCase
     public static function drivers(): array
     {
         return [
+            'array' => [ArrayDriver::class],
+            'cache' => [CacheDriver::class],
             'database' => [DatabaseDriver::class],
         ];
     }

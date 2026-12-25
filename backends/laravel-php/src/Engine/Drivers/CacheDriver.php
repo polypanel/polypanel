@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace PolyPanel\Engine\Drivers;
 
 use Illuminate\Support\Facades\Cache;
+use PolyPanel\Engine\Drivers\Concerns\ScopesSchemasToTenant;
 use PolyPanel\Engine\SchemaRecord;
 
 /**
- * Laravel Cache-backed schema driver with version history and safe null handling.
+ * Laravel Cache-backed schema driver with version history, per-tenant isolation, and safe
+ * null handling.
  */
 class CacheDriver implements SchemaDriver
 {
+    use ScopesSchemasToTenant;
+
     public function __construct(private readonly string $prefix = 'polypanel.schemas.') {}
 
     public function put(
@@ -45,66 +49,19 @@ class CacheDriver implements SchemaDriver
         return ['status' => 'created', 'record' => $record];
     }
 
-    public function get(string $key, ?int $version = null): ?SchemaRecord
+    private function versionsIn(string $scope, string $key): array
     {
-        $versions = Cache::get($this->cacheKey($key), []);
-        if (! is_array($versions) || $versions === []) {
-            return null;
-        }
-
-        $raw = $version !== null
-            ? ($versions[$version] ?? null)
-            : $versions[max(array_keys($versions))];
-
-        if (! is_array($raw)) {
-            return null;
-        }
-
-        return new SchemaRecord(
-            key: (string) $raw['schema_key'],
-            version: (int) $raw['schema_version'],
-            hash: (string) $raw['schema_hash'],
-            source: (string) $raw['source'],
-            status: (string) $raw['status'],
-            schema: is_array($raw['schema']) ? $raw['schema'] : [],
-        );
-    }
-
-    public function all(?string $source = null): array
-    {
-        $index = Cache::get($this->prefix.'__index', []);
-        if (! is_array($index)) {
+        $versions = Cache::get($this->cacheKey($scope, $key), []);
+        if (! is_array($versions)) {
             return [];
         }
 
         $records = [];
-        foreach ($index as $key) {
-            $latest = $this->get((string) $key);
-            if ($latest === null) {
-                continue;
-            }
-            if ($source !== null && $latest->source !== $source) {
-                continue;
-            }
-            $records[] = $latest;
-        }
-
-        return $records;
-    }
-
-    public function versions(string $key): array
-    {
-        $versions = Cache::get($this->cacheKey($key), []);
-        if (! is_array($versions) || $versions === []) {
-            return [];
-        }
-        krsort($versions);
-        $records = [];
-        foreach ($versions as $raw) {
+        foreach ($versions as $version => $raw) {
             if (! is_array($raw)) {
                 continue;
             }
-            $records[] = new SchemaRecord(
+            $records[(int) $version] = new SchemaRecord(
                 key: (string) $raw['schema_key'],
                 version: (int) $raw['schema_version'],
                 hash: (string) $raw['schema_hash'],
@@ -117,38 +74,41 @@ class CacheDriver implements SchemaDriver
         return $records;
     }
 
+    private function keysIn(string $scope): array
+    {
+        $index = Cache::get($this->cacheKey($scope, '__index'), []);
+
+        return is_array($index) ? array_map('strval', array_values($index)) : [];
+    }
+
     public function forget(string $key): void
     {
-        Cache::forget($this->cacheKey($key));
+        $scope = $this->tenantScope();
+        Cache::forget($this->cacheKey($scope, $key));
 
-        $index = Cache::get($this->prefix.'__index', []);
-        if (is_array($index)) {
-            $filtered = array_values(array_filter($index, static fn (mixed $item): bool => $item !== $key));
-            Cache::forever($this->prefix.'__index', $filtered);
-        }
+        $remaining = array_values(array_filter($this->keysIn($scope), static fn (string $item): bool => $item !== $key));
+        Cache::forever($this->cacheKey($scope, '__index'), $remaining);
     }
 
     private function persist(SchemaRecord $record): void
     {
-        $versions = Cache::get($this->cacheKey($record->key), []);
+        $scope = $this->tenantScope();
+        $versions = Cache::get($this->cacheKey($scope, $record->key), []);
         if (! is_array($versions)) {
             $versions = [];
         }
         $versions[$record->version] = $record->toArray();
-        Cache::forever($this->cacheKey($record->key), $versions);
+        Cache::forever($this->cacheKey($scope, $record->key), $versions);
 
-        $index = Cache::get($this->prefix.'__index', []);
-        if (! is_array($index)) {
-            $index = [];
-        }
+        $index = $this->keysIn($scope);
         if (! in_array($record->key, $index, true)) {
             $index[] = $record->key;
-            Cache::forever($this->prefix.'__index', $index);
+            Cache::forever($this->cacheKey($scope, '__index'), $index);
         }
     }
 
-    private function cacheKey(string $key): string
+    private function cacheKey(string $scope, string $key): string
     {
-        return $this->prefix.$key;
+        return $this->prefix.($scope !== '' ? "@{$scope}." : '').$key;
     }
 }
