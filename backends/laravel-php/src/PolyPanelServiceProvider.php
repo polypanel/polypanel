@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use PolyPanel\Console\CompileCommand;
 use PolyPanel\Console\DynamicTablesCommand;
+use PolyPanel\Console\EjectCommand;
 use PolyPanel\Console\InstallCommand;
 use PolyPanel\Console\MakeResourceCommand;
 use PolyPanel\Console\ReindexCommand;
@@ -87,6 +88,7 @@ class PolyPanelServiceProvider extends ServiceProvider
                 ReindexCommand::class,
                 CompileCommand::class,
                 SchemasCommand::class,
+                EjectCommand::class,
             ]);
         }
 
@@ -150,6 +152,16 @@ class PolyPanelServiceProvider extends ServiceProvider
                     Route::post('/logout', [\PolyPanel\Http\Controllers\AuthController::class, 'logout'])->name('logout');
                     Route::get('/profile', [\PolyPanel\Http\Controllers\AuthController::class, 'showProfile'])->name('profile');
                     Route::put('/profile', [\PolyPanel\Http\Controllers\AuthController::class, 'updateProfile'])->name('profile.update');
+                }
+
+                if ($panel->hasBuilder()) {
+                    Route::get('/builder', [\PolyPanel\Http\Controllers\BuilderController::class, 'index'])->name('builder.index');
+                    Route::post('/builder/modules', [\PolyPanel\Http\Controllers\BuilderController::class, 'store'])->name('builder.store');
+                    Route::get('/builder/modules/{schemaKey}', [\PolyPanel\Http\Controllers\BuilderController::class, 'show'])->name('builder.show');
+                    Route::post('/builder/modules/{schemaKey}/publish', [\PolyPanel\Http\Controllers\BuilderController::class, 'publish'])->name('builder.publish');
+                    Route::post('/builder/modules/{schemaKey}/rollback', [\PolyPanel\Http\Controllers\BuilderController::class, 'rollback'])->name('builder.rollback');
+                    Route::post('/builder/modules/{schemaKey}/preview', [\PolyPanel\Http\Controllers\BuilderController::class, 'preview'])->name('builder.preview');
+                    Route::delete('/builder/modules/{schemaKey}', [\PolyPanel\Http\Controllers\BuilderController::class, 'destroy'])->name('builder.destroy');
                 }
 
                 Route::get('/{resourceSlug}', [ResourceController::class, 'index'])->name('resources.index');

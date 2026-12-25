@@ -77,6 +77,17 @@ class ArrayDriver implements SchemaDriver
         return $records;
     }
 
+    public function versions(string $key): array
+    {
+        if (! isset($this->store[$key]) || $this->store[$key] === []) {
+            return [];
+        }
+        $list = $this->store[$key];
+        krsort($list);
+
+        return array_values($list);
+    }
+
     public function forget(string $key): void
     {
         unset($this->store[$key]);

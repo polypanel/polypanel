@@ -164,6 +164,8 @@ struct PanelInner {
     email_change_verification: bool,
     /// Whether published dynamic schemas in `SchemaEngine` are served alongside traditional resources.
     dynamic_modules: bool,
+    /// Whether the Visual Module Builder Studio UI and API (`/builder`) are enabled.
+    builder: bool,
     /// Optional custom `SchemaEngine` backing dynamic modules (defaults to `DatabaseDriver` + `SchemaLinter`).
     schema_engine: Option<Arc<crate::engine::SchemaEngine>>,
 }
@@ -265,6 +267,7 @@ impl Panel {
                 unsaved_changes_alerts: false,
                 email_change_verification: false,
                 dynamic_modules: false,
+                builder: false,
                 schema_engine: None,
             },
         }
@@ -398,6 +401,11 @@ impl Panel {
     /// served alongside traditional [`Resource`]s.
     pub fn has_dynamic_modules(&self) -> bool {
         self.inner.dynamic_modules
+    }
+
+    /// Whether the Visual Module Builder Studio and API (`/builder`) are enabled.
+    pub fn has_builder(&self) -> bool {
+        self.inner.builder
     }
 
     /// The [`SchemaEngine`](crate::engine::SchemaEngine) backing this panel's dynamic modules.
@@ -652,6 +660,21 @@ impl Panel {
                 ));
             }
         }
+        if self.has_builder() {
+            let is_ar = viewer.locale() == "ar";
+            entries.push((
+                Some(if is_ar { "الاستوديو" } else { "Studio" }.to_owned()),
+                999,
+                json!({
+                    "label": if is_ar { "منشئ الوحدات" } else { "Module Builder" },
+                    "icon": "wrench-screwdriver",
+                    "url": self.url(&["builder"]),
+                    "active": active == Some("__builder"),
+                    "external": false,
+                    "badge": Value::Null,
+                }),
+            ));
+        }
         for page in &self.inner.pages {
             if !page.show_in_navigation() || page.cluster().is_some() || !page.can_access(viewer) {
                 continue;
@@ -868,6 +891,17 @@ impl PanelBuilder {
     #[must_use]
     pub fn dynamic_modules(mut self, enabled: bool) -> Self {
         self.inner.dynamic_modules = enabled;
+        self
+    }
+
+    /// Enable the Visual Module Builder Studio UI and API (`/builder`).
+    /// Enabling the builder automatically enables `dynamic_modules(true)`.
+    #[must_use]
+    pub fn builder(mut self, enabled: bool) -> Self {
+        self.inner.builder = enabled;
+        if enabled {
+            self.inner.dynamic_modules = true;
+        }
         self
     }
 

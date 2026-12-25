@@ -20,4 +20,12 @@ export {
     lintSchema,
     type LintResult,
 } from './linter';
+export {
+    ALLOWED_EXPRESSION_OPS,
+    applyComputedFields,
+    availableTransitions,
+    evaluateExpression,
+    upcastRecord,
+    type ExpressionOp,
+} from './logic';
 export type * from './types';

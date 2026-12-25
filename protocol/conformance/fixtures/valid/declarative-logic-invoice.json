@@ -1,0 +1,154 @@
+{
+    "schema_version": 2,
+    "schema_key": "smart_invoices",
+    "resource": {
+        "slug": "smart-invoices",
+        "label": "Smart Invoice",
+        "pluralLabel": "Smart Invoices",
+        "icon": "receipt",
+        "navigationGroup": "Finance",
+        "primaryKey": "id",
+        "softDeletes": true
+    },
+    "form": {
+        "columns": 2,
+        "fields": [
+            {
+                "name": "invoice_no",
+                "kind": "text",
+                "label": "Invoice Number",
+                "required": true,
+                "indexed": true
+            },
+            {
+                "name": "supplier_id",
+                "kind": "select",
+                "label": "Supplier",
+                "required": false,
+                "indexed": true,
+                "relation": {
+                    "target": "dynamic",
+                    "schema_key": "supplier_evaluations",
+                    "title_field": "supplier_name"
+                }
+            },
+            {
+                "name": "quantity",
+                "kind": "number",
+                "label": "Quantity",
+                "required": true,
+                "min": 1
+            },
+            {
+                "name": "unit_price",
+                "kind": "number",
+                "label": "Unit Price",
+                "required": true,
+                "min": 0
+            },
+            {
+                "name": "total_amount",
+                "kind": "number",
+                "label": "Total Amount",
+                "required": false,
+                "readOnly": true,
+                "indexed": true,
+                "computed": {
+                    "op": "round",
+                    "precision": 2,
+                    "args": [
+                        {
+                            "op": "mul",
+                            "args": [
+                                { "op": "field", "name": "quantity" },
+                                { "op": "field", "name": "unit_price" }
+                            ]
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "status",
+                "kind": "select",
+                "label": "Status",
+                "required": true,
+                "indexed": true,
+                "default": "draft",
+                "options": [
+                    { "value": "draft", "label": "Draft" },
+                    { "value": "approved", "label": "Approved" },
+                    { "value": "paid", "label": "Paid" }
+                ]
+            }
+        ]
+    },
+    "table": {
+        "columns": [
+            {
+                "name": "invoice_no",
+                "label": "Invoice #",
+                "sortable": true,
+                "searchable": true,
+                "toggleable": false,
+                "format": { "type": "text" }
+            },
+            {
+                "name": "total_amount",
+                "label": "Total",
+                "sortable": true,
+                "searchable": false,
+                "toggleable": false,
+                "format": { "type": "money", "currency": "USD" }
+            },
+            {
+                "name": "status",
+                "label": "Status",
+                "sortable": true,
+                "searchable": false,
+                "toggleable": false,
+                "format": {
+                    "type": "badge",
+                    "colors": [
+                        ["draft", "gray"],
+                        ["approved", "info"],
+                        ["paid", "success"]
+                    ]
+                }
+            }
+        ],
+        "filters": [],
+        "searchable": true,
+        "perPageOptions": [10, 25, 50],
+        "bulkDelete": true,
+        "striped": true,
+        "exportable": true
+    },
+    "workflows": {
+        "field": "status",
+        "initial": "draft",
+        "transitions": [
+            {
+                "name": "approve",
+                "label": "Approve Invoice",
+                "from": ["draft"],
+                "to": "approved",
+                "color": "info",
+                "requiresConfirmation": true
+            },
+            {
+                "name": "mark_paid",
+                "label": "Mark Paid",
+                "from": ["approved"],
+                "to": "paid",
+                "color": "success"
+            }
+        ]
+    },
+    "upcast": [
+        {
+            "from_version": 1,
+            "rename": { "amount": "unit_price" },
+            "defaults": { "quantity": 1, "status": "draft" }
+        }
+    ]
+}

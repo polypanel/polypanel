@@ -423,6 +423,101 @@ export type Field = {
     /** Toggle buttons' icons and colors, by option value. */
     optionIcons?: Record<string, string>;
     optionColors?: Record<string, string>;
+    /** Whether a dynamic field is indexed in `dynamic_record_indexes`. */
+    indexed?: boolean;
+    /** Safe declarative Expression AST used to compute this field's value without `eval`. */
+    computed?: ExprNode;
+    /** Hybrid relation target (`dynamic ↔ dynamic` or `dynamic ↔ SQL table`). */
+    relation?: HybridRelation;
+};
+
+/** Declarative JSON Expression AST node evaluated identically in Core, PHP, and Rust. */
+export type ExprNode = {
+    op:
+        | 'literal'
+        | 'field'
+        | 'add'
+        | 'sub'
+        | 'mul'
+        | 'div'
+        | 'round'
+        | 'min'
+        | 'max'
+        | 'concat'
+        | 'eq'
+        | 'neq'
+        | 'gt'
+        | 'gte'
+        | 'lt'
+        | 'lte'
+        | 'and'
+        | 'or'
+        | 'not'
+        | 'if'
+        | 'coalesce';
+    value?: unknown;
+    name?: string;
+    args?: ExprNode[];
+    precision?: number;
+    separator?: string;
+    cond?: ExprNode;
+    then?: ExprNode;
+    else?: ExprNode;
+};
+
+/** Hybrid relation definition for dynamic module select fields. */
+export type HybridRelation =
+    | { target: 'dynamic'; schema_key: string; title_field: string }
+    | { target: 'table'; table: string; value_column?: string; title_column: string };
+
+/** One declarative state-machine transition enforced on the server and rendered as a record action. */
+export type WorkflowTransition = {
+    name: string;
+    label: string;
+    from: string[];
+    to: string;
+    color?: Color | string;
+    icon?: string | null;
+    requiresConfirmation?: boolean;
+    modalDescription?: string | null;
+};
+
+/** Declarative workflow state machine attached to a dynamic module. */
+export type WorkflowSchema = {
+    field: string;
+    initial?: string;
+    transitions: WorkflowTransition[];
+};
+
+/** Declarative schema-evolution rule automatically upcasting older records on read. */
+export type UpcastRule = {
+    from_version: number;
+    rename?: Record<string, string>;
+    copy?: Record<string, string>;
+    defaults?: Record<string, unknown>;
+};
+
+/** Canonical module schema managed by the Visual Module Builder and SchemaEngine. */
+export type DynamicModuleSchema = {
+    schema_version?: number;
+    schema_key?: string;
+    resource?: {
+        slug: string;
+        label: string;
+        pluralLabel: string;
+        icon?: string | null;
+        navigationGroup?: string | null;
+        primaryKey?: string;
+        recordTitleAttribute?: string | null;
+        softDeletes?: boolean;
+        simple?: boolean;
+    };
+    form?: FormSchema;
+    table?: Partial<TableSchema> & { columns: Column[] };
+    infolist?: FormSchema;
+    workflows?: WorkflowSchema;
+    upcast?: UpcastRule[];
+    indexes?: string[];
 };
 
 /** One of the tables a morph-to select picks a row of. */

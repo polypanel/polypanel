@@ -33,6 +33,7 @@ class DynamicRecordStore
         ?string $context = null,
         ?array $meta = null,
     ): array {
+        $payload = DeclarativeLogic::applyComputedFields($schema->schema, $payload);
         $now = now();
 
         $id = DB::transaction(function () use ($schema, $payload, $tenantId, $context, $meta, $now): int {
@@ -52,7 +53,7 @@ class DynamicRecordStore
             return $id;
         });
 
-        return $this->find($schema->key, $id) ?? ['id' => $id, ...$payload];
+        return $this->find($schema->key, $id, false, $schema) ?? ['id' => $id, ...$payload];
     }
 
     /**
@@ -71,6 +72,8 @@ class DynamicRecordStore
             return null;
         }
 
+        $payload = DeclarativeLogic::applyComputedFields($schema->schema, $payload);
+
         DB::transaction(function () use ($schema, $id, $payload): void {
             DB::table($this->recordsTable)
                 ->where('id', $id)
@@ -83,13 +86,13 @@ class DynamicRecordStore
             $this->syncIndexes((int) $id, $schema, $payload);
         });
 
-        return $this->find($schema->key, $id);
+        return $this->find($schema->key, $id, false, $schema);
     }
 
     /**
      * @return array<string, mixed>|null
      */
-    public function find(string $schemaKey, int|string $id, bool $withTrashed = false): ?array
+    public function find(string $schemaKey, int|string $id, bool $withTrashed = false, ?SchemaRecord $schema = null): ?array
     {
         $query = DB::table($this->recordsTable)
             ->where('schema_key', $schemaKey)
@@ -100,8 +103,16 @@ class DynamicRecordStore
         }
 
         $row = $query->first();
+        if ($row === null) {
+            return null;
+        }
 
-        return $row !== null ? $this->hydrateRow($row) : null;
+        $resolvedSchema = $schema ?? $this->engine->get($schemaKey);
+        $softDeletes = $resolvedSchema !== null
+            ? (bool) ($resolvedSchema->schema['resource']['softDeletes'] ?? true)
+            : true;
+
+        return $this->hydrateRow($row, $softDeletes, $resolvedSchema);
     }
 
     public function delete(string $schemaKey, int|string $id, bool $softDeletes = true): bool
@@ -261,7 +272,7 @@ class DynamicRecordStore
         $rows = $query
             ->forPage($page, $perPage)
             ->get()
-            ->map(fn (object $row): array => $this->hydrateRow($row, $softDeletes))
+            ->map(fn (object $row): array => $this->hydrateRow($row, $softDeletes, $schema))
             ->all();
 
         $from = $total > 0 ? (($page - 1) * $perPage) + 1 : null;
@@ -423,20 +434,104 @@ class DynamicRecordStore
     }
 
     /**
+     * Resolves select options for a Hybrid Relation (`dynamic ↔ dynamic` or `dynamic ↔ SQL table`).
+     *
+     * @param  array<string, mixed>  $relation
+     * @return array<int, array{value: string, label: string}>
+     */
+    public function resolveRelationOptions(array $relation, int $limit = 200): array
+    {
+        $target = (string) ($relation['target'] ?? '');
+
+        if ($target === 'dynamic') {
+            $targetKey = trim((string) ($relation['schema_key'] ?? ''));
+            $titleField = trim((string) ($relation['title_field'] ?? ''));
+            if ($targetKey === '' || $titleField === '') {
+                return [];
+            }
+
+            $rows = DB::table($this->recordsTable)
+                ->where('schema_key', $targetKey)
+                ->whereNull('deleted_at')
+                ->orderByDesc('id')
+                ->limit($limit)
+                ->get();
+
+            $options = [];
+            foreach ($rows as $row) {
+                $payload = is_string($row->payload) ? json_decode($row->payload, true) : $row->payload;
+                $label = is_array($payload) && isset($payload[$titleField]) && $payload[$titleField] !== ''
+                    ? (string) $payload[$titleField]
+                    : "#{$row->id}";
+                $options[] = [
+                    'value' => (string) $row->id,
+                    'label' => $label,
+                ];
+            }
+
+            return $options;
+        }
+
+        if ($target === 'table') {
+            $table = (string) ($relation['table'] ?? '');
+            $titleCol = (string) ($relation['title_column'] ?? '');
+            $valueCol = (string) ($relation['value_column'] ?? 'id');
+            $ident = '/^[a-zA-Z_][a-zA-Z0-9_]*$/';
+            if (preg_match($ident, $table) !== 1 || preg_match($ident, $titleCol) !== 1 || preg_match($ident, $valueCol) !== 1) {
+                return [];
+            }
+
+            $rows = DB::table($table)
+                ->select([$valueCol, $titleCol])
+                ->limit($limit)
+                ->get();
+
+            $options = [];
+            foreach ($rows as $row) {
+                $val = $row->{$valueCol} ?? null;
+                if ($val === null) {
+                    continue;
+                }
+                $options[] = [
+                    'value' => (string) $val,
+                    'label' => (string) ($row->{$titleCol} ?? "#{$val}"),
+                ];
+            }
+
+            return $options;
+        }
+
+        return [];
+    }
+
+    /**
      * @return array<string, mixed>
      */
-    private function hydrateRow(object $row, bool $softDeletes = true): array
+    private function hydrateRow(object $row, bool $softDeletes = true, ?SchemaRecord $schema = null): array
     {
         $payload = is_string($row->payload) ? json_decode($row->payload, true) : $row->payload;
         $data = is_array($payload) ? $payload : [];
+        $storedVersion = (int) $row->schema_version;
+
+        if ($schema !== null) {
+            if ($storedVersion < $schema->version) {
+                $data = DeclarativeLogic::upcastPayload($schema->schema, $data, $storedVersion);
+            }
+            $data = DeclarativeLogic::applyComputedFields($schema->schema, $data);
+        }
+
         $isTrashed = $softDeletes && $row->deleted_at !== null;
+        $hiddenActions = $schema !== null
+            ? DeclarativeLogic::hiddenWorkflowActions($schema->schema, $data)
+            : [];
 
         return array_merge($data, [
             'id' => (int) $row->id,
-            '_schema_version' => (int) $row->schema_version,
+            '_schema_version' => $storedVersion,
             'created_at' => $row->created_at,
             'updated_at' => $row->updated_at,
             'deleted_at' => $row->deleted_at,
+            '_hiddenActions' => $hiddenActions,
             '_can' => [
                 'trashed' => $isTrashed,
                 'view' => true,

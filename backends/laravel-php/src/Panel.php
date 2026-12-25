@@ -41,6 +41,8 @@ class Panel
 
     private bool $dynamicModules = false;
 
+    private bool $builder = false;
+
     private bool $authenticated = false;
 
     private bool $login = false;
@@ -179,6 +181,21 @@ class Panel
     public function hasDynamicModules(): bool
     {
         return $this->dynamicModules;
+    }
+
+    public function builder(bool $enabled = true): static
+    {
+        $this->builder = $enabled;
+        if ($enabled) {
+            $this->dynamicModules = true;
+        }
+
+        return $this;
+    }
+
+    public function hasBuilder(): bool
+    {
+        return $this->builder;
     }
 
     public function authenticated(bool $required = true): static
@@ -448,6 +465,18 @@ class Panel
                     'badge' => null,
                 ];
             }
+        }
+
+        if ($this->builder) {
+            $navigation[] = [
+                'label' => $locale === 'ar' ? 'منشئ الوحدات' : 'Module Builder',
+                'icon' => 'wrench-screwdriver',
+                'group' => $locale === 'ar' ? 'الاستوديو' : 'Studio',
+                'url' => $this->url('builder'),
+                'active' => $activeResource === '__builder',
+                'external' => false,
+                'badge' => null,
+            ];
         }
 
         $account = null;

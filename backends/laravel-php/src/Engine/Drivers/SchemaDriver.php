@@ -40,6 +40,13 @@ interface SchemaDriver
     public function all(?string $source = null): array;
 
     /**
+     * Lists all stored versions of a single schema key ordered newest-first.
+     *
+     * @return array<int, SchemaRecord>
+     */
+    public function versions(string $key): array;
+
+    /**
      * Removes all versions of a schema.
      */
     public function forget(string $key): void;

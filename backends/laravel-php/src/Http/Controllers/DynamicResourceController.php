@@ -8,6 +8,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use PolyPanel\Engine\Dynamic\DeclarativeLogic;
 use PolyPanel\Engine\Dynamic\DynamicModuleResolver;
 use PolyPanel\Engine\Dynamic\DynamicRecordStore;
 use PolyPanel\Engine\Dynamic\SchemaValidatorNormalizer;
@@ -78,7 +79,7 @@ class DynamicResourceController
         return Inertia::render('PolyPanel/CreateRecord', [
             'panel' => $panel->toProps($request, $slug),
             'resource' => $this->resourceProps($panel, $schema),
-            'form' => $schema->schema['form'] ?? ['columns' => 1, 'fields' => []],
+            'form' => $this->hydrateFormRelations($schema->schema['form'] ?? ['columns' => 1, 'fields' => []]),
             'record' => $this->normalizer->defaults($schema->schema),
         ]);
     }
@@ -97,7 +98,7 @@ class DynamicResourceController
     public function show(Request $request, Panel $panel, SchemaRecord $schema, string $recordId): Response
     {
         $slug = DynamicModuleResolver::slugFor($schema);
-        $record = $this->store->find($schema->key, $recordId, withTrashed: true);
+        $record = $this->store->find($schema->key, $recordId, withTrashed: true, schema: $schema);
         if ($record === null) {
             abort(404);
         }
@@ -113,15 +114,15 @@ class DynamicResourceController
             'record' => $record,
             'recordTitle' => $this->recordTitle($schema, $record),
             'recordUrl' => $panel->url($slug, (string) $record['id']),
-            'actions' => [],
-            'hiddenActions' => [],
+            'actions' => DeclarativeLogic::workflowActionSchemas($schema->schema),
+            'hiddenActions' => $record['_hiddenActions'] ?? [],
         ]);
     }
 
     public function edit(Request $request, Panel $panel, SchemaRecord $schema, string $recordId): Response
     {
         $slug = DynamicModuleResolver::slugFor($schema);
-        $record = $this->store->find($schema->key, $recordId, withTrashed: false);
+        $record = $this->store->find($schema->key, $recordId, withTrashed: false, schema: $schema);
         if ($record === null) {
             abort(404);
         }
@@ -135,7 +136,7 @@ class DynamicResourceController
         return Inertia::render('PolyPanel/EditRecord', [
             'panel' => $panel->toProps($request, $slug),
             'resource' => $this->resourceProps($panel, $schema),
-            'form' => $schema->schema['form'] ?? ['columns' => 1, 'fields' => []],
+            'form' => $this->hydrateFormRelations($schema->schema['form'] ?? ['columns' => 1, 'fields' => []]),
             'record' => $record,
             'recordTitle' => $this->recordTitle($schema, $record),
             'recordUrl' => $panel->url($slug, (string) $record['id']),
@@ -145,7 +146,7 @@ class DynamicResourceController
     public function update(Request $request, Panel $panel, SchemaRecord $schema, string $recordId): RedirectResponse
     {
         $slug = DynamicModuleResolver::slugFor($schema);
-        $existing = $this->store->find($schema->key, $recordId, withTrashed: false);
+        $existing = $this->store->find($schema->key, $recordId, withTrashed: false, schema: $schema);
         if ($existing === null) {
             abort(404);
         }
@@ -207,6 +208,70 @@ class DynamicResourceController
         $this->flash($request, 'success', "{$this->label($schema)} permanently deleted.");
 
         return redirect()->to($panel->url($slug));
+    }
+
+    public function runAction(Request $request, Panel $panel, SchemaRecord $schema, string $scope, string $actionName): RedirectResponse
+    {
+        $slug = DynamicModuleResolver::slugFor($schema);
+        if ($scope !== 'record') {
+            abort(404);
+        }
+
+        $recordId = $request->input('_record');
+        if ($recordId === null || $recordId === '') {
+            abort(422, 'Missing _record key.');
+        }
+
+        $record = $this->store->find($schema->key, (string) $recordId, withTrashed: false, schema: $schema);
+        if ($record === null) {
+            abort(404);
+        }
+
+        // Strip runtime metadata before persisting transition payload.
+        $cleanPayload = array_filter(
+            $record,
+            static fn (string $k): bool => ! in_array($k, ['id', '_schema_version', 'created_at', 'updated_at', 'deleted_at', '_can', '_hiddenActions'], true),
+            ARRAY_FILTER_USE_KEY,
+        );
+
+        $result = DeclarativeLogic::applyTransition($schema->schema, $cleanPayload, $actionName);
+        if (! $result['ok']) {
+            abort(422, $result['error'] ?? 'Illegal workflow transition.');
+        }
+
+        $this->store->update($schema, (string) $recordId, $result['payload'] ?? $cleanPayload);
+        $this->flash($request, 'success', ($result['label'] ?? $actionName).' completed.');
+
+        return redirect()->to($panel->url($slug));
+    }
+
+    /**
+     * @param  array<string, mixed>  $form
+     * @return array<string, mixed>
+     */
+    private function hydrateFormRelations(array $form): array
+    {
+        $hydrate = function (array $fields) use (&$hydrate): array {
+            $out = [];
+            foreach ($fields as $field) {
+                if (! is_array($field)) {
+                    continue;
+                }
+                if (isset($field['schema']) && is_array($field['schema'])) {
+                    $field['schema'] = $hydrate($field['schema']);
+                }
+                if (isset($field['relation']) && is_array($field['relation'])) {
+                    $field['options'] = $this->store->resolveRelationOptions($field['relation']);
+                }
+                $out[] = $field;
+            }
+
+            return $out;
+        };
+
+        $form['fields'] = $hydrate(is_array($form['fields'] ?? null) ? $form['fields'] : []);
+
+        return $form;
     }
 
     /**
@@ -273,7 +338,7 @@ class DynamicResourceController
             'striped' => (bool) ($table['striped'] ?? false),
             'exportable' => false,
             'reorderColumn' => null,
-            'actions' => [],
+            'actions' => DeclarativeLogic::workflowActionSchemas($schema->schema),
             'bulkActions' => [],
             'headerActions' => [],
         ];

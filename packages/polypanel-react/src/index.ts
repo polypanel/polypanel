@@ -9,6 +9,7 @@ export { default as Dashboard } from './pages/Dashboard';
 export { default as EditRecord } from './pages/EditRecord';
 export { default as ListRecords } from './pages/ListRecords';
 export { default as ManageRelatedRecords } from './pages/ManageRelatedRecords';
+export { default as ModuleBuilder, type BuilderModuleSummary, type BuilderRelationTable } from './pages/ModuleBuilder';
 export { Layout } from './components/Layout';
 export { fetchJson, xsrfToken } from './components/endpoint';
 export { RenderHook } from './components/RenderHook';
@@ -18,7 +19,15 @@ export { Chart } from './components/Chart';
 export { NotificationBell } from './components/notifications';
 export { formatBinding, useKeys, useLayer } from './components/keys';
 export { Emphasis, isRtlLocale, localeDirection, translate, useLanguage, useT, type Translate } from './components/i18n';
-export { assertValidSchema, lintSchema, type LintResult } from '@polypanel/core';
+export {
+    applyComputedFields,
+    assertValidSchema,
+    availableTransitions,
+    evaluateExpression,
+    lintSchema,
+    upcastRecord,
+    type LintResult,
+} from '@polypanel/core';
 export {
     definePlugin,
     registerColumn,

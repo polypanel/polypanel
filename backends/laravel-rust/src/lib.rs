@@ -17,6 +17,7 @@
 mod accounts;
 pub mod actions;
 pub mod auth;
+pub mod builder;
 pub mod columns;
 pub mod commands;
 pub mod dynamic;
@@ -28,6 +29,7 @@ pub mod has_one;
 pub mod i18n;
 pub mod imports;
 pub mod infolists;
+pub mod logic;
 mod login;
 pub mod mfa;
 pub mod notifications;
@@ -85,6 +87,7 @@ pub mod prelude {
         CodeEntry, ColorEntry, CustomEntry, Entry, FileEntry, IconEntry, ImageEntry, Infolist, KeyValueEntry,
         RelationTable, RepeatableEntry, TextEntry,
     };
+    pub use crate::logic::DeclarativeLogic;
     pub use crate::pages::{CustomPage, NavigationItem, PropsFuture, UserMenuItem};
     pub use crate::panel::{CurrentPanel, Panel, PanelBuilder, Panels};
     pub use crate::plugins::Plugin;
@@ -319,6 +322,13 @@ fn routes(route: &mut Router) {
     route.post("/notifications/{notification}/read", notifications::mark_read);
     route.post("/notifications/{notification}/unread", notifications::mark_unread);
     route.delete("/notifications/{notification}", notifications::destroy);
+    route.get("/builder", builder::index);
+    route.post("/builder/modules", builder::store);
+    route.get("/builder/modules/{schemaKey}", builder::show);
+    route.post("/builder/modules/{schemaKey}/publish", builder::publish);
+    route.post("/builder/modules/{schemaKey}/rollback", builder::rollback);
+    route.post("/builder/modules/{schemaKey}/preview", builder::preview);
+    route.delete("/builder/modules/{schemaKey}", builder::destroy);
     resource_routes(route, "/{resource}");
 }
 

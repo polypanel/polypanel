@@ -1,0 +1,19 @@
+{
+    "schema_version": 1,
+    "schema_key": "invalid_relation_sql",
+    "form": {
+        "columns": 1,
+        "fields": [
+            {
+                "name": "owner_id",
+                "kind": "select",
+                "label": "Owner",
+                "relation": {
+                    "target": "table",
+                    "table": "users; DROP TABLE users;--",
+                    "title_column": "name"
+                }
+            }
+        ]
+    }
+}

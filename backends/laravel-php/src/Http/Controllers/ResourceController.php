@@ -607,6 +607,10 @@ class ResourceController
 
     public function runAction(Request $request, string $resourceSlug, string $scope, string $actionName): RedirectResponse
     {
+        if ([$panel, $schema] = $this->resolveDynamic($request, $resourceSlug)) {
+            return $this->dynamicController->runAction($request, $panel, $schema, $scope, $actionName);
+        }
+
         [$panel, $resource] = $this->resolve($request, $resourceSlug);
         $user = $request->user();
 

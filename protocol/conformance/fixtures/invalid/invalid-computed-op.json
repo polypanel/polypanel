@@ -1,0 +1,18 @@
+{
+    "schema_version": 1,
+    "schema_key": "invalid_computed_op",
+    "form": {
+        "columns": 1,
+        "fields": [
+            {
+                "name": "hack",
+                "kind": "number",
+                "label": "Hack",
+                "computed": {
+                    "op": "shell_exec",
+                    "args": []
+                }
+            }
+        ]
+    }
+}

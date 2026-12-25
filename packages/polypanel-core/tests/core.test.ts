@@ -6,8 +6,11 @@ import { describe, expect, it } from 'vitest';
 import {
     ALLOWED_COLUMN_FORMATS,
     ALLOWED_FIELD_KINDS,
+    applyComputedFields,
     ariaKeys,
     assertValidSchema,
+    availableTransitions,
+    evaluateExpression,
     formatBinding,
     formatBindingForPlatform,
     isRtlLocale,
@@ -18,6 +21,7 @@ import {
     parseBinding,
     shows,
     translate,
+    upcastRecord,
     valueFields,
     withDependentsCleared,
     withOptionsFor,
@@ -201,5 +205,83 @@ describe('@polypanel/core protocol conformance', () => {
             expect(result.errors.length).toBeGreaterThan(0);
             expect(() => assertValidSchema(file, parsed)).toThrow();
         }
+    });
+});
+
+describe('@polypanel/core declarative logic (AST, workflows, upcast)', () => {
+    it('evaluates arithmetic, division-by-zero safety, concat, and conditional expressions', () => {
+        const data = { qty: 3, unit_price: 49.5, tax: 0.14, first: 'Poly', last: 'Panel' };
+        expect(
+            evaluateExpression(
+                {
+                    op: 'round',
+                    precision: 2,
+                    args: [
+                        {
+                            op: 'mul',
+                            args: [
+                                { op: 'mul', args: [{ op: 'field', name: 'qty' }, { op: 'field', name: 'unit_price' }] },
+                                { op: 'add', args: [{ op: 'literal', value: 1 }, { op: 'field', name: 'tax' }] },
+                            ],
+                        },
+                    ],
+                },
+                data,
+            ),
+        ).toBe(169.29);
+
+        expect(evaluateExpression({ op: 'div', args: [{ op: 'literal', value: 10 }, { op: 'literal', value: 0 }] }, data)).toBe(0);
+        expect(
+            evaluateExpression(
+                {
+                    op: 'concat',
+                    separator: ' ',
+                    args: [{ op: 'field', name: 'first' }, { op: 'field', name: 'last' }],
+                },
+                data,
+            ),
+        ).toBe('Poly Panel');
+        expect(
+            evaluateExpression(
+                {
+                    op: 'if',
+                    cond: { op: 'gte', args: [{ op: 'field', name: 'qty' }, { op: 'literal', value: 3 }] },
+                    then: { op: 'literal', value: 'bulk' },
+                    else: { op: 'literal', value: 'single' },
+                },
+                data,
+            ),
+        ).toBe('bulk');
+    });
+
+    it('applies computed fields, resolves workflow transitions, and upcasts older records', () => {
+        const fields: Field[] = [
+            makeField({ name: 'qty', kind: 'number' }),
+            makeField({ name: 'unit_price', kind: 'number' }),
+            makeField({
+                name: 'total',
+                kind: 'number',
+                computed: { op: 'mul', args: [{ op: 'field', name: 'qty' }, { op: 'field', name: 'unit_price' }] },
+            }),
+        ];
+
+        const computed = applyComputedFields(fields, { qty: 4, unit_price: 25 });
+        expect(computed.total).toBe(100);
+
+        const workflow = {
+            field: 'status',
+            initial: 'draft',
+            transitions: [
+                { name: 'approve', label: 'Approve', from: ['draft'], to: 'approved' },
+                { name: 'archive', label: 'Archive', from: ['approved'], to: 'archived' },
+            ],
+        };
+        expect(availableTransitions(workflow, { status: 'draft' }).map((t) => t.name)).toEqual(['approve']);
+        expect(availableTransitions(workflow, { status: 'approved' }).map((t) => t.name)).toEqual(['archive']);
+
+        const upcasted = upcastRecord({ amount: 500 }, 1, [
+            { from_version: 1, rename: { amount: 'unit_price' }, defaults: { qty: 2, status: 'draft' } },
+        ]);
+        expect(upcasted).toEqual({ unit_price: 500, qty: 2, status: 'draft' });
     });
 });

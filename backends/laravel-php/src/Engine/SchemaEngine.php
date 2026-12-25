@@ -115,6 +115,49 @@ class SchemaEngine
     }
 
     /**
+     * @return array<int, SchemaRecord>
+     */
+    public function versions(string $key): array
+    {
+        return $this->driver->versions($key);
+    }
+
+    /**
+     * Publish the latest (or specified) version of `$key`, running all filters and linting.
+     *
+     * @return array{status: 'created'|'updated'|'unchanged'|'skipped', record: SchemaRecord}|null
+     */
+    public function publish(string $key, ?int $version = null): ?array
+    {
+        $record = $this->driver->get($key, $version);
+        if ($record === null) {
+            return null;
+        }
+
+        return $this->registerSchema($key, $record->schema, source: $record->source, status: 'published');
+    }
+
+    /**
+     * Roll back `$key` to `$targetVersion` by creating a new published snapshot matching that version.
+     *
+     * @return array{status: 'created'|'updated'|'unchanged'|'skipped', record: SchemaRecord}|null
+     */
+    public function rollback(string $key, int $targetVersion): ?array
+    {
+        $target = $this->driver->get($key, $targetVersion);
+        if ($target === null) {
+            return null;
+        }
+
+        return $this->registerSchema($key, $target->schema, source: $target->source, status: 'published');
+    }
+
+    public function forget(string $key): void
+    {
+        $this->driver->forget($key);
+    }
+
+    /**
      * @return array<int, SchemaScanner>
      */
     private function sortedScanners(): array

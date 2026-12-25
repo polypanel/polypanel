@@ -92,6 +92,31 @@ class CacheDriver implements SchemaDriver
         return $records;
     }
 
+    public function versions(string $key): array
+    {
+        $versions = Cache::get($this->cacheKey($key), []);
+        if (! is_array($versions) || $versions === []) {
+            return [];
+        }
+        krsort($versions);
+        $records = [];
+        foreach ($versions as $raw) {
+            if (! is_array($raw)) {
+                continue;
+            }
+            $records[] = new SchemaRecord(
+                key: (string) $raw['schema_key'],
+                version: (int) $raw['schema_version'],
+                hash: (string) $raw['schema_hash'],
+                source: (string) $raw['source'],
+                status: (string) $raw['status'],
+                schema: is_array($raw['schema']) ? $raw['schema'] : [],
+            );
+        }
+
+        return $records;
+    }
+
     public function forget(string $key): void
     {
         Cache::forget($this->cacheKey($key));

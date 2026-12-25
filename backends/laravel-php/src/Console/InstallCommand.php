@@ -22,6 +22,7 @@ class InstallCommand extends Command
         'CreateRecord',
         'EditRecord',
         'ViewRecord',
+        'ModuleBuilder',
     ];
 
     public function handle(): int

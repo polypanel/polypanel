@@ -1179,6 +1179,9 @@ pub async fn run_action(
     Params((slug, scope, name)): Params<(String, String, String)>,
     request: Request,
 ) -> laravel::Result<Response> {
+    if let Some(schema) = find_dynamic(&panel, &slug).await? {
+        return crate::dynamic::handle_run_action(&panel, &schema, &scope, &name, &request).await;
+    }
     let resource = find(&panel, &slug)?;
     let viewer = panel.viewer(&request).await?;
     let locale = viewer.locale().to_owned();

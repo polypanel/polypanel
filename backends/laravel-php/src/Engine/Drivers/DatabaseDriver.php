@@ -114,6 +114,21 @@ class DatabaseDriver implements SchemaDriver
         return array_values($latestByKey);
     }
 
+    public function versions(string $key): array
+    {
+        $rows = $this->query()
+            ->where('schema_key', $key)
+            ->orderByDesc('schema_version')
+            ->get();
+
+        $records = [];
+        foreach ($rows as $row) {
+            $records[] = $this->hydrate($row);
+        }
+
+        return $records;
+    }
+
     public function forget(string $key): void
     {
         $this->query()->where('schema_key', $key)->delete();

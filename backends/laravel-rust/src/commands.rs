@@ -14,13 +14,14 @@ use laravel::str::Str;
 use laravel::{Error, ErrorContext as _, Result};
 
 /// The pages PolyPanel renders, which `polypanel:install` re-exports from `@polypanel/react`.
-const PAGES: [&str; 13] = [
+const PAGES: [&str; 14] = [
     "Dashboard",
     "ListRecords",
     "CreateRecord",
     "EditRecord",
     "ViewRecord",
     "ManageRelatedRecords",
+    "ModuleBuilder",
     "Login",
     "MfaChallenge",
     "Register",
@@ -48,7 +49,8 @@ pub fn register(commands: &mut Commands) {
         .add::<DynamicTables>()
         .add::<ReindexDynamic>()
         .add::<CompileSchemas>()
-        .add::<ListSchemas>();
+        .add::<ListSchemas>()
+        .add::<Eject>();
 }
 
 /// Write PolyPanel's Inertia pages and an admin panel module.
@@ -387,6 +389,332 @@ impl CompileSchemas {
         );
         Ok(())
     }
+}
+
+/// Eject a dynamic module from `polypanel_schemas` into a native Rust migration and PolyPanel `Resource`.
+#[derive(clap::Parser)]
+#[command(name = "polypanel:eject")]
+struct Eject {
+    /// Stored `schema_key` to eject into native Rust code.
+    schema_key: String,
+    /// Optional struct prefix (for example `SupplierEvaluation`).
+    #[arg(long)]
+    name: Option<String>,
+    /// Optional SQL table name (defaults to snake_case of `schema_key`).
+    #[arg(long)]
+    table: Option<String>,
+    /// Overwrite generated files if they already exist.
+    #[arg(long)]
+    force: bool,
+    /// Copy existing rows from `dynamic_records` into the target SQL table (after running `migrate`).
+    #[arg(long)]
+    migrate_data: bool,
+}
+
+#[laravel::console::command]
+impl Eject {
+    async fn handle(self, console: &mut Console) -> Result<()> {
+        let driver = std::sync::Arc::new(crate::engine::DatabaseDriver::default());
+        let engine = crate::engine::SchemaEngine::new(driver);
+        let Some(record) = engine.get(&self.schema_key, None).await? else {
+            return Err(Error::msg(format!(
+                "schema `{}` was not found in `polypanel_schemas`",
+                self.schema_key
+            )));
+        };
+
+        let table = self.table.unwrap_or_else(|| record.key.replace(['-', '.'], "_"));
+        let model = match self.name {
+            Some(n) => identifier(&n)?,
+            None => identifier(&crate::singular(&table))?,
+        };
+        let resource_name = format!("{model}Resource");
+
+        let migration_code = eject_migration_stub(&record, &table);
+        let resource_code = eject_resource_stub(&record, &resource_name, &table);
+
+        let base = laravel::config().app.base_path.clone();
+        migration(
+            console,
+            &table,
+            &migration_code,
+            "Run `migrate` to create the ejected SQL table.",
+        )?;
+
+        let resource_path = format!("src/admin/{table}.rs");
+        if write(&base, &resource_path, &resource_code, self.force, console)? {
+            register_in_panel(&base, &table, &resource_name, "resource", console)?;
+        }
+
+        if self.migrate_data {
+            let copied = migrate_dynamic_data_to_table(&record, &table).await?;
+            console.note(
+                "PolyPanel eject data migration",
+                format!("Migrated {copied} record(s) from `dynamic_records` into `{table}`."),
+            );
+        }
+
+        Ok(())
+    }
+}
+
+/// Generate a native `laravel::db` migration from a dynamic [`SchemaRecord`](crate::engine::SchemaRecord).
+pub fn eject_migration_stub(record: &crate::engine::SchemaRecord, table: &str) -> String {
+    use serde_json::Value;
+
+    let soft_deletes = record
+        .schema
+        .get("resource")
+        .and_then(|r| r.get("softDeletes"))
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+
+    let mut lines = Vec::new();
+    for field in crate::dynamic::SchemaValidatorNormalizer::flatten_form_fields(&record.schema) {
+        let Some(obj) = field.as_object() else {
+            continue;
+        };
+        let name = obj.get("name").and_then(Value::as_str).unwrap_or("").trim();
+        if name.is_empty() || matches!(name, "id" | "created_at" | "updated_at" | "deleted_at") {
+            continue;
+        }
+        let kind = obj.get("kind").and_then(Value::as_str).unwrap_or("text");
+        let required = obj.get("required").and_then(Value::as_bool).unwrap_or(false);
+        let indexed = obj.get("indexed").and_then(Value::as_bool).unwrap_or(false);
+
+        let mut def = match kind {
+            "textarea" | "rich_editor" | "markdown_editor" | "code_editor" | "tags_input" | "key_value"
+            | "checkbox_list" | "repeater" | "builder" => format!("table.text(\"{name}\")"),
+            "number" | "slider" => format!("table.double(\"{name}\")"),
+            "toggle" | "checkbox" => format!("table.boolean(\"{name}\").default(false)"),
+            "date" => format!("table.string(\"{name}\")"),
+            "date_time" => format!("table.timestamp(\"{name}\")"),
+            _ => format!("table.string(\"{name}\")"),
+        };
+        if !required && !matches!(kind, "toggle" | "checkbox") {
+            def.push_str(".nullable()");
+        }
+        if indexed {
+            def.push_str(".index()");
+        }
+        lines.push(format!("            {def};"));
+    }
+    if soft_deletes {
+        lines.push("            table.timestamp(\"deleted_at\").nullable();".to_owned());
+    }
+    let body = lines.join("\n");
+
+    format!(
+        r#"use laravel::db::AnyTransaction;
+
+pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {{
+    tx.schema()
+        .create("{table}", |table| {{
+            table.id();
+{body}
+            table.timestamps();
+        }})
+        .await
+}}
+
+pub async fn rollback(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {{
+    tx.schema().drop_if_exists("{table}").await
+}}
+"#
+    )
+}
+
+/// Generate a native Rust `Resource` implementation from a dynamic [`SchemaRecord`](crate::engine::SchemaRecord).
+pub fn eject_resource_stub(record: &crate::engine::SchemaRecord, resource_name: &str, table: &str) -> String {
+    use serde_json::Value;
+
+    let mut form_lines = Vec::new();
+    for field in crate::dynamic::SchemaValidatorNormalizer::flatten_form_fields(&record.schema) {
+        let Some(obj) = field.as_object() else {
+            continue;
+        };
+        let name = obj.get("name").and_then(Value::as_str).unwrap_or("").trim();
+        if name.is_empty() || matches!(name, "id" | "created_at" | "updated_at" | "deleted_at") {
+            continue;
+        }
+        let kind = obj.get("kind").and_then(Value::as_str).unwrap_or("text");
+        let required = obj.get("required").and_then(Value::as_bool).unwrap_or(false);
+
+        let mut expr = match kind {
+            "email" => format!("TextInput::make(\"{name}\").email()"),
+            "password" => format!("TextInput::make(\"{name}\").password()"),
+            "number" | "slider" => format!("TextInput::make(\"{name}\").numeric()"),
+            "textarea" => format!("Textarea::make(\"{name}\")"),
+            "select" => format!("Select::make(\"{name}\")"),
+            "toggle" => format!("Toggle::make(\"{name}\")"),
+            "checkbox" => format!("Checkbox::make(\"{name}\")"),
+            "date" => format!("DatePicker::make(\"{name}\")"),
+            "date_time" => format!("DateTimePicker::make(\"{name}\")"),
+            "rich_editor" => format!("RichEditor::make(\"{name}\")"),
+            "markdown_editor" => format!("MarkdownEditor::make(\"{name}\")"),
+            "tags_input" => format!("TagsInput::make(\"{name}\")"),
+            "color_picker" => format!("ColorPicker::make(\"{name}\")"),
+            "file_upload" => format!("FileUpload::make(\"{name}\")"),
+            _ => format!("TextInput::make(\"{name}\")"),
+        };
+        if required {
+            expr.push_str(".required()");
+        }
+        form_lines.push(format!("            {expr},"));
+    }
+
+    let mut col_lines = Vec::new();
+    if let Some(cols) = record
+        .schema
+        .get("table")
+        .and_then(|t| t.get("columns"))
+        .and_then(Value::as_array)
+    {
+        for col_val in cols {
+            let Some(obj) = col_val.as_object() else {
+                continue;
+            };
+            let name = obj.get("name").and_then(Value::as_str).unwrap_or("").trim();
+            if name.is_empty() {
+                continue;
+            }
+            let fmt = obj
+                .get("format")
+                .and_then(|f| f.get("type"))
+                .and_then(Value::as_str)
+                .unwrap_or("text");
+            let mut expr = match fmt {
+                "boolean" => format!("IconColumn::make(\"{name}\").boolean()"),
+                "image" => format!("ImageColumn::make(\"{name}\")"),
+                "badge" => format!("TextColumn::make(\"{name}\").badge()"),
+                "money" => {
+                    let cur = obj
+                        .get("format")
+                        .and_then(|f| f.get("currency"))
+                        .and_then(Value::as_str)
+                        .unwrap_or("USD");
+                    format!("TextColumn::make(\"{name}\").money(\"{cur}\")")
+                }
+                "date" => format!("TextColumn::make(\"{name}\").date()"),
+                "date_time" => format!("TextColumn::make(\"{name}\").date_time()"),
+                _ => format!("TextColumn::make(\"{name}\")"),
+            };
+            if obj.get("sortable").and_then(Value::as_bool).unwrap_or(false) {
+                expr.push_str(".sortable()");
+            }
+            if obj.get("searchable").and_then(Value::as_bool).unwrap_or(false) {
+                expr.push_str(".searchable()");
+            }
+            col_lines.push(format!("            {expr},"));
+        }
+    }
+
+    let form_body = form_lines.join("\n");
+    let col_body = col_lines.join("\n");
+    format!(
+        r#"use polypanel::prelude::*;
+
+pub struct {resource_name};
+
+impl Resource for {resource_name} {{
+    fn model_table(&self) -> &str {{
+        "{table}"
+    }}
+
+    fn form(&self, form: Form) -> Form {{
+        form.columns(2).schema([
+{form_body}
+        ])
+    }}
+
+    fn table(&self, table: Table) -> Table {{
+        table.columns([
+{col_body}
+        ])
+    }}
+}}
+"#
+    )
+}
+
+async fn migrate_dynamic_data_to_table(record: &crate::engine::SchemaRecord, table: &str) -> Result<usize> {
+    use laravel::db::{Values, col};
+    use serde_json::{Map, Value};
+
+    let field_names: Vec<String> = crate::dynamic::SchemaValidatorNormalizer::flatten_form_fields(&record.schema)
+        .into_iter()
+        .filter_map(|f| {
+            let name = f.get("name").and_then(Value::as_str)?.trim();
+            (!name.is_empty()).then(|| name.to_owned())
+        })
+        .collect();
+
+    let rows = laravel::db::table(crate::dynamic::RECORDS_TABLE)
+        .filter(col("schema_key").eq(record.key.as_str()))
+        .order_by(col("id"))
+        .get::<crate::record::Record>()
+        .await?;
+
+    let table_owned = table.to_owned();
+    let schema = record.schema.clone();
+    let target_version = record.version;
+    let soft_deletes = schema
+        .get("resource")
+        .and_then(|r| r.get("softDeletes"))
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+
+    let copied = laravel::db::transaction(async move |_tx| {
+        let mut count = 0usize;
+        for row in &rows {
+            let mut data = match row.0.get("payload") {
+                Some(Value::String(raw)) => serde_json::from_str::<Map<String, Value>>(raw).unwrap_or_default(),
+                Some(Value::Object(map)) => map.clone(),
+                _ => Map::new(),
+            };
+            let stored_ver = row.0.get("schema_version").and_then(Value::as_u64).unwrap_or(1) as u32;
+            if stored_ver < target_version {
+                crate::logic::DeclarativeLogic::upcast_payload(&schema, &mut data, stored_ver);
+            }
+            crate::logic::DeclarativeLogic::apply_computed_fields(&schema, &mut data);
+
+            let mut values = Values::new();
+            for name in &field_names {
+                if let Some(val) = data.get(name) {
+                    values = match val {
+                        Value::Null => values.set(name.as_str(), Option::<String>::None),
+                        Value::Bool(b) => values.set(name.as_str(), *b),
+                        Value::Number(n) => {
+                            if let Some(i) = n.as_i64() {
+                                values.set(name.as_str(), i)
+                            } else if let Some(f) = n.as_f64() {
+                                values.set(name.as_str(), f)
+                            } else {
+                                values.set(name.as_str(), n.to_string())
+                            }
+                        }
+                        Value::String(s) => values.set(name.as_str(), s.as_str()),
+                        other => values.set(name.as_str(), other.to_string()),
+                    };
+                }
+            }
+            if let Some(ca) = row.0.get("created_at").and_then(Value::as_str) {
+                values = values.set("created_at", ca);
+            }
+            if let Some(ua) = row.0.get("updated_at").and_then(Value::as_str) {
+                values = values.set("updated_at", ua);
+            }
+            if soft_deletes && let Some(da) = row.0.get("deleted_at").and_then(Value::as_str) {
+                values = values.set("deleted_at", da);
+            }
+            laravel::db::table(table_owned.as_str()).insert(values).await?;
+            count += 1;
+        }
+        Ok(count)
+    })
+    .await?;
+
+    Ok(copied)
 }
 
 /// List all compiled schemas stored in `polypanel_schemas`.
@@ -989,5 +1317,47 @@ mod tests {
         let again = registered(&updated, "orders", "OrderResource", "resource").unwrap();
         assert!(again.starts_with("mod orders;\nmod products;\n\nuse"));
         assert!(registered("fn main() {}", "orders", "OrderResource", "resource").is_none());
+    }
+
+    #[test]
+    fn eject_stubs_generate_migration_and_resource() {
+        let record = crate::engine::SchemaRecord {
+            key: "smart_invoices".to_owned(),
+            version: 2,
+            hash: "abc".to_owned(),
+            source: "builder".to_owned(),
+            status: "published".to_owned(),
+            schema: serde_json::json!({
+                "resource": { "slug": "smart-invoices", "softDeletes": true },
+                "form": {
+                    "columns": 2,
+                    "fields": [
+                        { "name": "invoice_no", "kind": "text", "required": true, "indexed": true },
+                        { "name": "total_amount", "kind": "number", "required": false },
+                        { "name": "is_paid", "kind": "toggle", "required": false }
+                    ]
+                },
+                "table": {
+                    "columns": [
+                        { "name": "invoice_no", "sortable": true, "searchable": true, "format": { "type": "text" } },
+                        { "name": "total_amount", "sortable": true, "format": { "type": "money", "currency": "USD" } },
+                        { "name": "is_paid", "format": { "type": "boolean" } }
+                    ]
+                }
+            }),
+        };
+
+        let mig = eject_migration_stub(&record, "smart_invoices");
+        assert!(mig.contains(".create(\"smart_invoices\""));
+        assert!(mig.contains("table.string(\"invoice_no\").index();"));
+        assert!(mig.contains("table.double(\"total_amount\").nullable();"));
+        assert!(mig.contains("table.boolean(\"is_paid\").default(false);"));
+        assert!(mig.contains("table.timestamp(\"deleted_at\").nullable();"));
+
+        let res = eject_resource_stub(&record, "SmartInvoiceResource", "smart_invoices");
+        assert!(res.contains("pub struct SmartInvoiceResource;"));
+        assert!(res.contains("TextInput::make(\"invoice_no\").required(),"));
+        assert!(res.contains("TextColumn::make(\"total_amount\").money(\"USD\").sortable(),"));
+        assert!(res.contains("IconColumn::make(\"is_paid\").boolean(),"));
     }
 }

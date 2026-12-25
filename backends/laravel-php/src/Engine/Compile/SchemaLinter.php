@@ -39,14 +39,22 @@ class SchemaLinter implements SchemaFilter
         '/\bnew\s+Function\s*\(/i',
     ];
 
+    private const ALLOWED_EXPRESSION_OPS = [
+        'literal', 'field', 'add', 'sub', 'mul', 'div', 'round', 'min', 'max',
+        'concat', 'eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'and', 'or', 'not', 'if', 'coalesce',
+    ];
+
+    private const SQL_IDENTIFIER_PATTERN = '/^[a-zA-Z_][a-zA-Z0-9_]*$/';
+
     public function apply(string $key, array $schema): array
     {
         $errors = [];
 
         $this->scanForUnsafeStrings($schema, '$', $errors);
 
-        if (isset($schema['form']) && is_array($schema['form']) && isset($schema['form']['fields']) && is_array($schema['form']['fields'])) {
-            $leafNames = [];
+        $leafNames = [];
+        $hasFormFields = isset($schema['form']) && is_array($schema['form']) && isset($schema['form']['fields']) && is_array($schema['form']['fields']);
+        if ($hasFormFields) {
             $conditions = [];
             $this->lintFields($schema['form']['fields'], 'form.fields', $leafNames, $conditions, $errors);
 
@@ -73,6 +81,14 @@ class SchemaLinter implements SchemaFilter
                     $errors[] = "table.columns[{$index}].format.type has unsupported format [".(string) $formatType.'].';
                 }
             }
+        }
+
+        if (array_key_exists('workflows', $schema) && $schema['workflows'] !== null) {
+            $this->lintWorkflows($schema['workflows'], $hasFormFields, $leafNames, $errors);
+        }
+
+        if (array_key_exists('upcast', $schema) && $schema['upcast'] !== null) {
+            $this->lintUpcast($schema['upcast'], $errors);
         }
 
         if ($errors !== []) {
@@ -129,6 +145,164 @@ class SchemaLinter implements SchemaFilter
                 } else {
                     $conditions[] = [$path, $target];
                 }
+            }
+
+            if (array_key_exists('computed', $field) && $field['computed'] !== null) {
+                $this->lintExpression($field['computed'], "{$path}.computed", $errors);
+            }
+
+            if (array_key_exists('relation', $field) && $field['relation'] !== null) {
+                $this->lintRelation($field['relation'], "{$path}.relation", $errors);
+            }
+        }
+    }
+
+    /**
+     * @param  array<int, string>  $errors
+     */
+    private function lintExpression(mixed $node, string $path, array &$errors, int $depth = 0): void
+    {
+        if ($depth > 32) {
+            $errors[] = "{$path} exceeds maximum expression depth of 32.";
+
+            return;
+        }
+        if (! is_array($node)) {
+            $errors[] = "{$path} must be an expression object.";
+
+            return;
+        }
+        $op = is_string($node['op'] ?? null) ? $node['op'] : '';
+        if (! in_array($op, self::ALLOWED_EXPRESSION_OPS, true)) {
+            $errors[] = "{$path}.op has unsupported expression operator [{$op}].";
+
+            return;
+        }
+        if ($op === 'field') {
+            $name = is_string($node['name'] ?? null) ? trim($node['name']) : '';
+            if ($name === '') {
+                $errors[] = "{$path}.name must be a non-empty string.";
+            }
+        }
+        if (isset($node['args']) && is_array($node['args'])) {
+            foreach ($node['args'] as $idx => $child) {
+                $this->lintExpression($child, "{$path}.args[{$idx}]", $errors, $depth + 1);
+            }
+        }
+        if ($op === 'if') {
+            if (array_key_exists('cond', $node)) {
+                $this->lintExpression($node['cond'], "{$path}.cond", $errors, $depth + 1);
+            }
+            if (array_key_exists('then', $node)) {
+                $this->lintExpression($node['then'], "{$path}.then", $errors, $depth + 1);
+            }
+            if (array_key_exists('else', $node)) {
+                $this->lintExpression($node['else'], "{$path}.else", $errors, $depth + 1);
+            }
+        }
+    }
+
+    /**
+     * @param  array<int, string>  $errors
+     */
+    private function lintRelation(mixed $relation, string $path, array &$errors): void
+    {
+        if (! is_array($relation)) {
+            $errors[] = "{$path} must be an object.";
+
+            return;
+        }
+        $target = is_string($relation['target'] ?? null) ? $relation['target'] : '';
+        if ($target === 'dynamic') {
+            $schemaKey = is_string($relation['schema_key'] ?? null) ? trim($relation['schema_key']) : '';
+            $titleField = is_string($relation['title_field'] ?? null) ? trim($relation['title_field']) : '';
+            if ($schemaKey === '') {
+                $errors[] = "{$path}.schema_key must be a non-empty string.";
+            }
+            if ($titleField === '') {
+                $errors[] = "{$path}.title_field must be a non-empty string.";
+            }
+        } elseif ($target === 'table') {
+            $table = is_string($relation['table'] ?? null) ? $relation['table'] : '';
+            $titleColumn = is_string($relation['title_column'] ?? null) ? $relation['title_column'] : '';
+            $valueColumn = is_string($relation['value_column'] ?? null) ? $relation['value_column'] : 'id';
+            if (preg_match(self::SQL_IDENTIFIER_PATTERN, $table) !== 1) {
+                $errors[] = "{$path}.table must be a valid SQL identifier.";
+            }
+            if (preg_match(self::SQL_IDENTIFIER_PATTERN, $titleColumn) !== 1) {
+                $errors[] = "{$path}.title_column must be a valid SQL identifier.";
+            }
+            if (preg_match(self::SQL_IDENTIFIER_PATTERN, $valueColumn) !== 1) {
+                $errors[] = "{$path}.value_column must be a valid SQL identifier.";
+            }
+        } else {
+            $errors[] = "{$path}.target must be either [dynamic] or [table].";
+        }
+    }
+
+    /**
+     * @param  array<string, true>  $leafNames
+     * @param  array<int, string>  $errors
+     */
+    private function lintWorkflows(mixed $workflow, bool $hasFormFields, array $leafNames, array &$errors): void
+    {
+        if (! is_array($workflow)) {
+            $errors[] = 'workflows must be an object.';
+
+            return;
+        }
+        $wfField = is_string($workflow['field'] ?? null) ? trim($workflow['field']) : '';
+        if ($wfField === '') {
+            $errors[] = 'workflows.field must be a non-empty string.';
+        } elseif ($hasFormFields && ! isset($leafNames[$wfField])) {
+            $errors[] = "workflows.field references unknown field [{$wfField}].";
+        }
+        $transitions = $workflow['transitions'] ?? null;
+        if (! is_array($transitions) || $transitions === []) {
+            $errors[] = 'workflows.transitions must be a non-empty array.';
+
+            return;
+        }
+        foreach ($transitions as $idx => $tr) {
+            if (! is_array($tr)) {
+                $errors[] = "workflows.transitions[{$idx}] must be an object.";
+
+                continue;
+            }
+            if (! is_string($tr['name'] ?? null) || trim($tr['name']) === '') {
+                $errors[] = "workflows.transitions[{$idx}].name must be a non-empty string.";
+            }
+            if (! is_string($tr['to'] ?? null) || trim($tr['to']) === '') {
+                $errors[] = "workflows.transitions[{$idx}].to must be a non-empty string.";
+            }
+            $from = $tr['from'] ?? null;
+            if (! is_array($from) || $from === []) {
+                $errors[] = "workflows.transitions[{$idx}].from must be a non-empty string array.";
+            } else {
+                foreach ($from as $state) {
+                    if (! is_string($state) || trim($state) === '') {
+                        $errors[] = "workflows.transitions[{$idx}].from must contain non-empty strings.";
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * @param  array<int, string>  $errors
+     */
+    private function lintUpcast(mixed $upcast, array &$errors): void
+    {
+        if (! is_array($upcast)) {
+            $errors[] = 'upcast must be an array.';
+
+            return;
+        }
+        foreach ($upcast as $idx => $rule) {
+            $ver = is_array($rule) ? ($rule['from_version'] ?? null) : null;
+            if (! is_int($ver) || $ver < 1) {
+                $errors[] = "upcast[{$idx}].from_version must be an integer >= 1.";
             }
         }
     }

@@ -122,6 +122,9 @@ pub trait SchemaDriver: Send + Sync {
     /// List the latest version of every stored schema, optionally filtered by `source`.
     fn all<'a>(&'a self, source: Option<&'a str>) -> EngineFuture<'a, Vec<SchemaRecord>>;
 
+    /// List all stored versions of a single schema key ordered newest-first.
+    fn versions<'a>(&'a self, key: &'a str) -> EngineFuture<'a, Vec<SchemaRecord>>;
+
     /// Remove all versions of a schema.
     fn forget<'a>(&'a self, key: &'a str) -> EngineFuture<'a, ()>;
 }
@@ -254,6 +257,18 @@ impl SchemaDriver for MemoryDriver {
                 .collect();
             records.sort_by(|a, b| a.key.cmp(&b.key));
             Ok(records)
+        })
+    }
+
+    fn versions<'a>(&'a self, key: &'a str) -> EngineFuture<'a, Vec<SchemaRecord>> {
+        Box::pin(async move {
+            let store = self
+                .store
+                .read()
+                .map_err(|_| Error::msg("schema store lock poisoned"))?;
+            let mut list = store.get(key).cloned().unwrap_or_default();
+            list.reverse();
+            Ok(list)
         })
     }
 
@@ -459,6 +474,17 @@ impl SchemaDriver for DatabaseDriver {
         })
     }
 
+    fn versions<'a>(&'a self, key: &'a str) -> EngineFuture<'a, Vec<SchemaRecord>> {
+        Box::pin(async move {
+            let rows = laravel::db::table(self.table.as_str())
+                .filter(col("schema_key").eq(key))
+                .order_by(col("schema_version").desc())
+                .get::<crate::record::Record>()
+                .await?;
+            rows.iter().map(Self::hydrate).collect()
+        })
+    }
+
     fn forget<'a>(&'a self, key: &'a str) -> EngineFuture<'a, ()> {
         Box::pin(async move {
             laravel::db::table(self.table.as_str())
@@ -654,12 +680,17 @@ impl SchemaLinter {
         let mut errors = Vec::new();
         Self::scan_unsafe(schema, "$", &mut errors);
 
+        let mut leaf_names = std::collections::HashSet::new();
+        let has_form_fields = schema
+            .get("form")
+            .and_then(|f| f.get("fields"))
+            .and_then(Value::as_array)
+            .is_some();
         if let Some(fields) = schema
             .get("form")
             .and_then(|f| f.get("fields"))
             .and_then(Value::as_array)
         {
-            let mut leaf_names = std::collections::HashSet::new();
             let mut conditions = Vec::new();
             Self::lint_fields(fields, "form.fields", &mut leaf_names, &mut conditions, &mut errors);
 
@@ -695,6 +726,14 @@ impl SchemaLinter {
                     ));
                 }
             }
+        }
+
+        if let Some(workflows) = schema.get("workflows").filter(|v| !v.is_null()) {
+            Self::lint_workflows(workflows, has_form_fields, &leaf_names, &mut errors);
+        }
+
+        if let Some(upcast) = schema.get("upcast").filter(|v| !v.is_null()) {
+            Self::lint_upcast(upcast, &mut errors);
         }
 
         if !errors.is_empty() {
@@ -744,8 +783,172 @@ impl SchemaLinter {
                 if target.trim().is_empty() {
                     errors.push(format!("{path}.visibleWhen.field must be non-empty"));
                 } else {
-                    conditions.push((path, target.to_owned()));
+                    conditions.push((path.clone(), target.to_owned()));
                 }
+            }
+            if let Some(computed) = obj.get("computed").filter(|v| !v.is_null()) {
+                Self::lint_expression(computed, &format!("{path}.computed"), errors, 0);
+            }
+            if let Some(relation) = obj.get("relation").filter(|v| !v.is_null()) {
+                Self::lint_relation(relation, &format!("{path}.relation"), errors);
+            }
+        }
+    }
+
+    fn is_valid_sql_ident(s: &str) -> bool {
+        let mut chars = s.chars();
+        let Some(first) = chars.next() else {
+            return false;
+        };
+        (first.is_ascii_alphabetic() || first == '_') && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+    }
+
+    fn lint_expression(node: &Value, path: &str, errors: &mut Vec<String>, depth: usize) {
+        if depth > 32 {
+            errors.push(format!("{path} exceeds maximum expression depth of 32"));
+            return;
+        }
+        let Some(obj) = node.as_object() else {
+            errors.push(format!("{path} must be an expression object"));
+            return;
+        };
+        let op = obj.get("op").and_then(Value::as_str).unwrap_or("");
+        if !crate::logic::ALLOWED_EXPRESSION_OPS.contains(&op) {
+            errors.push(format!("{path}.op has unsupported expression operator `{op}`"));
+            return;
+        }
+        if op == "field" && obj.get("name").and_then(Value::as_str).unwrap_or("").trim().is_empty() {
+            errors.push(format!("{path}.name must be a non-empty string"));
+        }
+        if let Some(args) = obj.get("args").and_then(Value::as_array) {
+            for (idx, child) in args.iter().enumerate() {
+                Self::lint_expression(child, &format!("{path}.args[{idx}]"), errors, depth + 1);
+            }
+        }
+        if op == "if" {
+            if let Some(cond) = obj.get("cond") {
+                Self::lint_expression(cond, &format!("{path}.cond"), errors, depth + 1);
+            }
+            if let Some(then_node) = obj.get("then") {
+                Self::lint_expression(then_node, &format!("{path}.then"), errors, depth + 1);
+            }
+            if let Some(else_node) = obj.get("else") {
+                Self::lint_expression(else_node, &format!("{path}.else"), errors, depth + 1);
+            }
+        }
+    }
+
+    fn lint_relation(relation: &Value, path: &str, errors: &mut Vec<String>) {
+        let Some(obj) = relation.as_object() else {
+            errors.push(format!("{path} must be an object"));
+            return;
+        };
+        match obj.get("target").and_then(Value::as_str).unwrap_or("") {
+            "dynamic" => {
+                if obj
+                    .get("schema_key")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim()
+                    .is_empty()
+                {
+                    errors.push(format!("{path}.schema_key must be a non-empty string"));
+                }
+                if obj
+                    .get("title_field")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim()
+                    .is_empty()
+                {
+                    errors.push(format!("{path}.title_field must be a non-empty string"));
+                }
+            }
+            "table" => {
+                let table = obj.get("table").and_then(Value::as_str).unwrap_or("");
+                let title_col = obj.get("title_column").and_then(Value::as_str).unwrap_or("");
+                let val_col = obj.get("value_column").and_then(Value::as_str).unwrap_or("id");
+                if !Self::is_valid_sql_ident(table) {
+                    errors.push(format!("{path}.table must be a valid SQL identifier"));
+                }
+                if !Self::is_valid_sql_ident(title_col) {
+                    errors.push(format!("{path}.title_column must be a valid SQL identifier"));
+                }
+                if !Self::is_valid_sql_ident(val_col) {
+                    errors.push(format!("{path}.value_column must be a valid SQL identifier"));
+                }
+            }
+            _ => {
+                errors.push(format!("{path}.target must be either `dynamic` or `table`"));
+            }
+        }
+    }
+
+    fn lint_workflows(
+        workflow: &Value,
+        has_form_fields: bool,
+        leaf_names: &std::collections::HashSet<String>,
+        errors: &mut Vec<String>,
+    ) {
+        let Some(obj) = workflow.as_object() else {
+            errors.push("workflows must be an object".to_owned());
+            return;
+        };
+        let wf_field = obj.get("field").and_then(Value::as_str).unwrap_or("").trim();
+        if wf_field.is_empty() {
+            errors.push("workflows.field must be a non-empty string".to_owned());
+        } else if has_form_fields && !leaf_names.contains(wf_field) {
+            errors.push(format!("workflows.field references unknown field `{wf_field}`"));
+        }
+        let Some(transitions) = obj.get("transitions").and_then(Value::as_array) else {
+            errors.push("workflows.transitions must be a non-empty array".to_owned());
+            return;
+        };
+        if transitions.is_empty() {
+            errors.push("workflows.transitions must be a non-empty array".to_owned());
+            return;
+        }
+        for (idx, tr) in transitions.iter().enumerate() {
+            let Some(tr_obj) = tr.as_object() else {
+                errors.push(format!("workflows.transitions[{idx}] must be an object"));
+                continue;
+            };
+            if tr_obj
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim()
+                .is_empty()
+            {
+                errors.push(format!("workflows.transitions[{idx}].name must be a non-empty string"));
+            }
+            if tr_obj.get("to").and_then(Value::as_str).unwrap_or("").trim().is_empty() {
+                errors.push(format!("workflows.transitions[{idx}].to must be a non-empty string"));
+            }
+            let valid_from = tr_obj.get("from").and_then(Value::as_array).is_some_and(|arr| {
+                !arr.is_empty() && arr.iter().all(|s| s.as_str().is_some_and(|v| !v.trim().is_empty()))
+            });
+            if !valid_from {
+                errors.push(format!(
+                    "workflows.transitions[{idx}].from must be a non-empty string array"
+                ));
+            }
+        }
+    }
+
+    fn lint_upcast(upcast: &Value, errors: &mut Vec<String>) {
+        let Some(rules) = upcast.as_array() else {
+            errors.push("upcast must be an array".to_owned());
+            return;
+        };
+        for (idx, rule) in rules.iter().enumerate() {
+            let valid = rule
+                .as_object()
+                .and_then(|o| o.get("from_version"))
+                .and_then(Value::as_i64)
+                .is_some_and(|v| v >= 1);
+            if !valid {
+                errors.push(format!("upcast[{idx}].from_version must be an integer >= 1"));
             }
         }
     }
@@ -857,6 +1060,34 @@ impl SchemaEngine {
 
     pub async fn all(&self, source: Option<&str>) -> Result<Vec<SchemaRecord>> {
         self.driver.all(source).await
+    }
+
+    pub async fn versions(&self, key: &str) -> Result<Vec<SchemaRecord>> {
+        self.driver.versions(key).await
+    }
+
+    pub async fn publish(&self, key: &str, version: Option<u32>) -> Result<Option<PutOutcome>> {
+        let Some(record) = self.driver.get(key, version).await? else {
+            return Ok(None);
+        };
+        let outcome = self
+            .register_schema(key, record.schema, &record.source, "published")
+            .await?;
+        Ok(Some(outcome))
+    }
+
+    pub async fn rollback(&self, key: &str, target_version: u32) -> Result<Option<PutOutcome>> {
+        let Some(target) = self.driver.get(key, Some(target_version)).await? else {
+            return Ok(None);
+        };
+        let outcome = self
+            .register_schema(key, target.schema, &target.source, "published")
+            .await?;
+        Ok(Some(outcome))
+    }
+
+    pub async fn forget(&self, key: &str) -> Result<()> {
+        self.driver.forget(key).await
     }
 }
 
