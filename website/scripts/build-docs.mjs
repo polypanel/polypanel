@@ -19,6 +19,7 @@ function slugify(text) {
         .toLowerCase()
         .replace(/<[^>]+>/g, '')
         .replace(/[`*_~]/g, '')
+        .replace(/&#39;|'/g, '')
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-+|-+$/g, '');
 }
