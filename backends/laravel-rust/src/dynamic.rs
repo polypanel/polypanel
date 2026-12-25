@@ -1102,7 +1102,10 @@ impl DynamicRecordStore {
             return Ok(None);
         };
 
-        let current_payload = Self::decode_row_payload(&existing_row);
+        // Both payloads may predate field renames and defaults of later schema versions.
+        let mut current_payload = Self::decode_row_payload(&existing_row);
+        DeclarativeLogic::upcast_payload(&schema.schema, &mut snapshot, stored_version(&rev_row));
+        DeclarativeLogic::upcast_payload(&schema.schema, &mut current_payload, stored_version(&existing_row));
         let row_tenant = Self::row_tenant_id(&existing_row, tenant_id.as_deref());
         FieldRbac::merge_protected_values(&schema.schema, &mut snapshot, Some(&current_payload), roles);
         DeclarativeLogic::apply_computed_fields(&schema.schema, &mut snapshot);
@@ -1675,6 +1678,15 @@ fn searchable_columns(schema: &Value) -> Vec<String> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// The schema version a record or revision row was written with.
+fn stored_version(row: &Record) -> u32 {
+    row.0
+        .get("schema_version")
+        .and_then(Value::as_i64)
+        .and_then(|version| u32::try_from(version).ok())
+        .unwrap_or(1)
 }
 
 fn sortable_columns(schema: &Value) -> Vec<String> {
