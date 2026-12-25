@@ -7,6 +7,8 @@ namespace PolyPanel\Http\Controllers;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use PolyPanel\Forms\FieldAccess;
+use PolyPanel\Forms\Form;
 use PolyPanel\Panel;
 
 /**
@@ -31,7 +33,11 @@ class GlobalSearchController
                 continue;
             }
 
-            $attributes = $resource->globallySearchableAttributes();
+            $access = new FieldAccess($resource->form(Form::make()), $panel->rolesFor($user));
+            $attributes = array_values(array_filter(
+                $resource->globallySearchableAttributes(),
+                static fn (string $attribute): bool => ! $access->hides($attribute),
+            ));
             if ($attributes === []) {
                 continue;
             }
@@ -68,7 +74,7 @@ class GlobalSearchController
                     continue;
                 }
                 $key = (string) $record->getKey();
-                $title = $resource->recordTitle($record) ?? "{$resource->label()} #{$key}";
+                $title = ($access->hides($resource->recordTitleAttribute()) ? null : $resource->recordTitle($record)) ?? "{$resource->label()} #{$key}";
                 $items[] = [
                     'title' => $title,
                     'details' => $resource->globalSearchDetails($record),

@@ -13,6 +13,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use PolyPanel\Forms\FieldAccess;
 use PolyPanel\Forms\Form;
 use PolyPanel\Panel;
 use PolyPanel\RelationManagers\RelationManager;
@@ -38,7 +39,8 @@ class RelationManagerController
         $isPivot = $relation instanceof BelongsToMany;
         $relatedModel = $relation->getRelated();
         $relatedTable = $relatedModel->getTable();
-        $table = $manager->table(Table::make());
+        $access = $this->fieldAccess($panel, $manager, $user);
+        $table = $access->table($manager->table(Table::make()));
 
         $query = $this->relatedQuery($relation);
 
@@ -85,7 +87,7 @@ class RelationManagerController
 
         $rows = [];
         foreach ($paginator->items() as $related) {
-            $row = $related->toArray();
+            $row = $access->redact($related->toArray());
             $row['_can'] = [
                 'edit' => $manager->allowsEdit($user, $owner, $related),
                 'delete' => ! $isPivot && $manager->allowsDelete($user, $owner, $related),
@@ -127,9 +129,10 @@ class RelationManagerController
 
         $relation = $manager->resolveRelation($owner);
         $relatedModel = $relation->getRelated();
-        $form = $manager->form(Form::make());
+        $access = $this->fieldAccess($panel, $manager, $user);
+        $form = $access->form;
         $rules = $form->validationRules($request->all(), $relatedModel->getTable(), $relatedModel->getKeyName(), null, false);
-        $validated = $request->validate($rules);
+        $validated = $request->validate($rules) + $access->protectedDefaults();
 
         DB::transaction(static function () use ($relation, $relatedModel, $validated): void {
             $class = $relatedModel::class;
@@ -163,7 +166,7 @@ class RelationManagerController
             abort(404);
         }
 
-        return response()->json(['record' => $related->toArray()]);
+        return response()->json(['record' => $this->fieldAccess($panel, $manager, $user)->redact($related->toArray())]);
     }
 
     public function update(Request $request, string $resourceSlug, string $recordId, string $relationName, string $relatedId): RedirectResponse
@@ -182,7 +185,7 @@ class RelationManagerController
             abort(403);
         }
 
-        $form = $manager->form(Form::make());
+        $form = $this->fieldAccess($panel, $manager, $user)->form;
         $rules = $form->validationRules($request->all(), $relatedModel->getTable(), $relatedModel->getKeyName(), $related->getKey(), true);
         $validated = $request->validate($rules);
 
@@ -230,6 +233,9 @@ class RelationManagerController
         $relatedModel = $relation->getRelated();
         $keyName = $relatedModel->getKeyName();
         $titleAttr = $manager->getRecordTitleAttribute();
+        if ($this->fieldAccess($panel, $manager, $user)->hides($titleAttr)) {
+            $titleAttr = $keyName;
+        }
         $attachedIds = $relation->pluck($relatedModel->getQualifiedKeyName())->all();
 
         $query = app(TenantContext::class)->scope($relatedModel->newQuery(), $relatedModel->getTable());
@@ -308,6 +314,14 @@ class RelationManagerController
     private function relatedQuery(Relation $relation): Builder
     {
         return app(TenantContext::class)->scope($relation->getQuery(), $relation->getRelated()->getTable());
+    }
+
+    /**
+     * What `$user` may see and change of the relation manager's form fields.
+     */
+    private function fieldAccess(Panel $panel, RelationManager $manager, mixed $user): FieldAccess
+    {
+        return new FieldAccess($manager->form(Form::make()), $panel->rolesFor($user));
     }
 
     /**

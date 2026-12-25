@@ -58,6 +58,14 @@ final class FieldRbac
     }
 
     /**
+     * @param  array<string, mixed>  $node
+     */
+    public static function isLayout(array $node): bool
+    {
+        return in_array($node['kind'] ?? '', self::LAYOUT_KINDS, true);
+    }
+
+    /**
      * Filter a form schema (`['columns' => ..., 'fields' => [...]]`) for `$roles`:
      * - Fields the viewer cannot view are stripped.
      * - Fields the viewer can view but cannot edit are marked `readOnly: true`.
