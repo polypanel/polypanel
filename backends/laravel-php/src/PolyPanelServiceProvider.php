@@ -106,14 +106,32 @@ class PolyPanelServiceProvider extends ServiceProvider
 
         Route::middleware($panel->getMiddleware())
             ->prefix($prefix)
-            ->group(static function () use ($panelId): void {
+            ->group(static function () use ($panel, $panelId): void {
                 Route::post('/locale', [LocaleController::class, 'update'])
                     ->defaults('panelId', $panelId)
                     ->name("polypanel.{$panelId}.locale");
+
+                if ($panel->hasLogin()) {
+                    Route::get('/login', [\PolyPanel\Http\Controllers\AuthController::class, 'showLogin'])
+                        ->defaults('panelId', $panelId)
+                        ->name("polypanel.{$panelId}.login");
+                    Route::post('/login', [\PolyPanel\Http\Controllers\AuthController::class, 'login'])
+                        ->defaults('panelId', $panelId)
+                        ->name("polypanel.{$panelId}.login.store");
+
+                    if ($panel->hasRegistration()) {
+                        Route::get('/register', [\PolyPanel\Http\Controllers\AuthController::class, 'showRegister'])
+                            ->defaults('panelId', $panelId)
+                            ->name("polypanel.{$panelId}.register");
+                        Route::post('/register', [\PolyPanel\Http\Controllers\AuthController::class, 'register'])
+                            ->defaults('panelId', $panelId)
+                            ->name("polypanel.{$panelId}.register.store");
+                    }
+                }
             });
 
         $middleware = $panel->getMiddleware();
-        if ($panel->requiresAuthentication()) {
+        if ($panel->requiresAuthentication() && ! $panel->hasLogin()) {
             $middleware = array_merge($middleware, $panel->getAuthMiddleware());
         }
         $middleware[] = EnsurePanelAccess::class.':'.$panelId;
@@ -121,19 +139,41 @@ class PolyPanelServiceProvider extends ServiceProvider
         Route::middleware($middleware)
             ->prefix($prefix)
             ->name("polypanel.{$panelId}.")
-            ->group(static function (): void {
+            ->group(static function () use ($panel): void {
                 Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+                Route::get('/search', [\PolyPanel\Http\Controllers\GlobalSearchController::class, 'index'])->name('search');
                 Route::get('/widgets/{widget}', [DashboardController::class, 'widget'])
                     ->whereNumber('widget')
                     ->name('widget');
 
+                if ($panel->hasLogin()) {
+                    Route::post('/logout', [\PolyPanel\Http\Controllers\AuthController::class, 'logout'])->name('logout');
+                    Route::get('/profile', [\PolyPanel\Http\Controllers\AuthController::class, 'showProfile'])->name('profile');
+                    Route::put('/profile', [\PolyPanel\Http\Controllers\AuthController::class, 'updateProfile'])->name('profile.update');
+                }
+
                 Route::get('/{resourceSlug}', [ResourceController::class, 'index'])->name('resources.index');
                 Route::post('/{resourceSlug}', [ResourceController::class, 'store'])->name('resources.store');
                 Route::get('/{resourceSlug}/create', [ResourceController::class, 'create'])->name('resources.create');
+                Route::get('/{resourceSlug}/export', [ResourceController::class, 'export'])->name('resources.export');
+                Route::post('/{resourceSlug}/upload', [ResourceController::class, 'upload'])->name('resources.upload');
+                Route::get('/{resourceSlug}/options/{fieldName}', [ResourceController::class, 'options'])->name('resources.options');
+                Route::post('/{resourceSlug}/options/{fieldName}', [ResourceController::class, 'createOption'])->name('resources.create-option');
+                Route::post('/{resourceSlug}/actions/{scope}/{actionName}', [ResourceController::class, 'runAction'])->name('resources.action');
                 Route::post('/{resourceSlug}/bulk-delete', [ResourceController::class, 'bulkDestroy'])->name('resources.bulk-delete');
                 Route::post('/{resourceSlug}/{recordId}/restore', [ResourceController::class, 'restore'])->name('resources.restore');
                 Route::delete('/{resourceSlug}/{recordId}/force', [ResourceController::class, 'forceDestroy'])->name('resources.force-delete');
                 Route::patch('/{resourceSlug}/{recordId}/columns/{columnName}', [ResourceController::class, 'updateColumn'])->name('resources.update-column');
+
+                Route::get('/{resourceSlug}/{recordId}/relations/{relationName}', [\PolyPanel\Http\Controllers\RelationManagerController::class, 'index'])->name('relations.index');
+                Route::post('/{resourceSlug}/{recordId}/relations/{relationName}', [\PolyPanel\Http\Controllers\RelationManagerController::class, 'store'])->name('relations.store');
+                Route::get('/{resourceSlug}/{recordId}/relations/{relationName}/attachable', [\PolyPanel\Http\Controllers\RelationManagerController::class, 'attachable'])->name('relations.attachable');
+                Route::post('/{resourceSlug}/{recordId}/relations/{relationName}/attach', [\PolyPanel\Http\Controllers\RelationManagerController::class, 'attach'])->name('relations.attach');
+                Route::post('/{resourceSlug}/{recordId}/relations/{relationName}/detach', [\PolyPanel\Http\Controllers\RelationManagerController::class, 'detach'])->name('relations.detach');
+                Route::get('/{resourceSlug}/{recordId}/relations/{relationName}/{relatedId}', [\PolyPanel\Http\Controllers\RelationManagerController::class, 'show'])->name('relations.show');
+                Route::put('/{resourceSlug}/{recordId}/relations/{relationName}/{relatedId}', [\PolyPanel\Http\Controllers\RelationManagerController::class, 'update'])->name('relations.update');
+                Route::delete('/{resourceSlug}/{recordId}/relations/{relationName}/{relatedId}', [\PolyPanel\Http\Controllers\RelationManagerController::class, 'destroy'])->name('relations.destroy');
+
                 Route::get('/{resourceSlug}/{recordId}/edit', [ResourceController::class, 'edit'])->name('resources.edit');
                 Route::get('/{resourceSlug}/{recordId}', [ResourceController::class, 'show'])->name('resources.show');
                 Route::put('/{resourceSlug}/{recordId}', [ResourceController::class, 'update'])->name('resources.update');

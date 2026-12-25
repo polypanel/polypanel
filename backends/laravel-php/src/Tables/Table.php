@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace PolyPanel\Tables;
 
+use PolyPanel\Actions\Action;
+use PolyPanel\Actions\ActionGroup;
+
 /**
  * Table schema definition: columns, filters, sorting, pagination, and actions.
  */
@@ -15,6 +18,17 @@ class Table
     /** @var array<int, Filter> */
     private array $filters = [];
 
+    /** @var array<int, Action> */
+    private array $actions = [];
+
+    /** @var array<int, Action> */
+    private array $bulkActions = [];
+
+    /** @var array<int, Action> */
+    private array $headerActions = [];
+
+    private int $nextGroupId = 1;
+
     private ?string $defaultSortColumn = null;
 
     private string $defaultSortDirection = 'asc';
@@ -25,6 +39,8 @@ class Table
     private bool $bulkDelete = true;
 
     private bool $striped = false;
+
+    private bool $exportable = false;
 
     public static function make(): static
     {
@@ -78,6 +94,78 @@ class Table
         return $this->filters;
     }
 
+    /**
+     * @param  array<int, Action|ActionGroup>  $actions
+     */
+    public function actions(array $actions): static
+    {
+        $this->actions = $this->flattenActions($actions);
+
+        return $this;
+    }
+
+    /**
+     * @return array<int, Action>
+     */
+    public function getActions(): array
+    {
+        return $this->actions;
+    }
+
+    /**
+     * @param  array<int, Action|ActionGroup>  $actions
+     */
+    public function bulkActions(array $actions): static
+    {
+        $this->bulkActions = $this->flattenActions($actions);
+
+        return $this;
+    }
+
+    /**
+     * @return array<int, Action>
+     */
+    public function getBulkActions(): array
+    {
+        return $this->bulkActions;
+    }
+
+    /**
+     * @param  array<int, Action|ActionGroup>  $actions
+     */
+    public function headerActions(array $actions): static
+    {
+        $this->headerActions = $this->flattenActions($actions);
+
+        return $this;
+    }
+
+    /**
+     * @return array<int, Action>
+     */
+    public function getHeaderActions(): array
+    {
+        return $this->headerActions;
+    }
+
+    public function findAction(string $scope, string $name): ?Action
+    {
+        $list = match ($scope) {
+            'record' => $this->actions,
+            'bulk' => $this->bulkActions,
+            'header' => $this->headerActions,
+            default => [],
+        };
+
+        foreach ($list as $action) {
+            if ($action->getName() === $name) {
+                return $action;
+            }
+        }
+
+        return null;
+    }
+
     public function defaultSort(string $column, bool $descending = false): static
     {
         $this->defaultSortColumn = $column;
@@ -126,6 +214,18 @@ class Table
         $this->striped = $striped;
 
         return $this;
+    }
+
+    public function exportable(bool $exportable = true): static
+    {
+        $this->exportable = $exportable;
+
+        return $this;
+    }
+
+    public function isExportable(): bool
+    {
+        return $this->exportable;
     }
 
     /**
@@ -188,11 +288,31 @@ class Table
             'perPageOptions' => $this->perPageOptions,
             'bulkDelete' => $this->bulkDelete,
             'striped' => $this->striped,
-            'exportable' => false,
+            'exportable' => $this->exportable,
             'reorderColumn' => null,
-            'actions' => [],
-            'bulkActions' => [],
-            'headerActions' => [],
+            'actions' => array_map(static fn (Action $action): array => $action->toArray(), $this->actions),
+            'bulkActions' => array_map(static fn (Action $action): array => $action->toArray(), $this->bulkActions),
+            'headerActions' => array_map(static fn (Action $action): array => $action->toArray(), $this->headerActions),
         ];
+    }
+
+    /**
+     * @param  array<int, Action|ActionGroup>  $items
+     * @return array<int, Action>
+     */
+    private function flattenActions(array $items): array
+    {
+        $out = [];
+        foreach ($items as $item) {
+            if ($item instanceof ActionGroup) {
+                foreach ($item->expand($this->nextGroupId++) as $grouped) {
+                    $out[] = $grouped;
+                }
+            } else {
+                $out[] = $item;
+            }
+        }
+
+        return $out;
     }
 }

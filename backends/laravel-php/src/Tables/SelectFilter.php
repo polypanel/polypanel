@@ -5,14 +5,22 @@ declare(strict_types=1);
 namespace PolyPanel\Tables;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 /**
- * Dropdown select filter for single or multiple option values.
+ * Dropdown select filter for static options or Eloquent/table relationships.
  */
 class SelectFilter extends Filter
 {
     /** @var array<int, array{value: string, label: string}> */
     private array $options = [];
+
+    private ?string $relationshipTable = null;
+
+    private string $relationshipTitleColumn = 'name';
+
+    private string $relationshipKeyColumn = 'id';
 
     private ?string $placeholder = null;
 
@@ -32,6 +40,17 @@ class SelectFilter extends Filter
         foreach ($options as $value => $label) {
             $this->options[] = ['value' => (string) $value, 'label' => (string) $label];
         }
+
+        return $this;
+    }
+
+    public function relationship(string $tableOrModel, string $titleColumn = 'name', string $keyColumn = 'id'): static
+    {
+        $this->relationshipTable = is_subclass_of($tableOrModel, Model::class)
+            ? (new $tableOrModel())->getTable()
+            : $tableOrModel;
+        $this->relationshipTitleColumn = $titleColumn;
+        $this->relationshipKeyColumn = $keyColumn;
 
         return $this;
     }
@@ -67,7 +86,7 @@ class SelectFilter extends Filter
     public function indicator(string $value): ?string
     {
         $labels = [];
-        foreach ($this->options as $opt) {
+        foreach ($this->resolvedOptions() as $opt) {
             $labels[$opt['value']] = $opt['label'];
         }
 
@@ -92,7 +111,7 @@ class SelectFilter extends Filter
             'column' => $this->column,
             'label' => $this->label,
             'type' => 'select',
-            'options' => $this->options,
+            'options' => $this->resolvedOptions(),
         ];
 
         if ($this->placeholder !== null) {
@@ -103,5 +122,31 @@ class SelectFilter extends Filter
         }
 
         return $data;
+    }
+
+    /**
+     * @return array<int, array{value: string, label: string}>
+     */
+    private function resolvedOptions(): array
+    {
+        if ($this->relationshipTable === null) {
+            return $this->options;
+        }
+
+        $rows = DB::table($this->relationshipTable)
+            ->select([$this->relationshipKeyColumn, $this->relationshipTitleColumn])
+            ->orderBy($this->relationshipTitleColumn)
+            ->limit(200)
+            ->get();
+
+        $out = [];
+        foreach ($rows as $row) {
+            $out[] = [
+                'value' => (string) $row->{$this->relationshipKeyColumn},
+                'label' => (string) $row->{$this->relationshipTitleColumn},
+            ];
+        }
+
+        return $out;
     }
 }

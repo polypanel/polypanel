@@ -39,6 +39,32 @@ class Infolist
     }
 
     /**
+     * @return array<int, Field>
+     */
+    public function flattenEntries(): array
+    {
+        return self::flatten($this->fields);
+    }
+
+    /**
+     * @param  array<int, Field>  $fields
+     * @return array<int, Field>
+     */
+    private static function flatten(array $fields): array
+    {
+        $flat = [];
+        foreach ($fields as $field) {
+            if ($field->isLayout()) {
+                $flat = array_merge($flat, self::flatten($field->getChildFields()));
+            } else {
+                $flat[] = $field;
+            }
+        }
+
+        return $flat;
+    }
+
+    /**
      * @return array{columns: int, fields: array<int, array<string, mixed>>}
      */
     public function toSchema(): array

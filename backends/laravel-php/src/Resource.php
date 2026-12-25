@@ -113,6 +113,63 @@ abstract class Resource
     }
 
     /**
+     * Relation managers rendered below the edit and view pages.
+     *
+     * @return array<int, \PolyPanel\RelationManagers\RelationManager|class-string<\PolyPanel\RelationManagers\RelationManager>>
+     */
+    public function relations(): array
+    {
+        return [];
+    }
+
+    /**
+     * @return array<int, \PolyPanel\RelationManagers\RelationManager>
+     */
+    public function resolveRelationManagers(): array
+    {
+        $resolved = [];
+        foreach ($this->relations() as $manager) {
+            $resolved[] = is_string($manager) ? new $manager() : $manager;
+        }
+
+        return $resolved;
+    }
+
+    public function findRelationManager(string $name): ?\PolyPanel\RelationManagers\RelationManager
+    {
+        foreach ($this->resolveRelationManagers() as $manager) {
+            if ($manager->getName() === $name || $manager->getRelationship() === $name) {
+                return $manager;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Columns searched by the top-bar Global Search (`Ctrl+K` / `/`).
+     * Defaults to `recordTitleAttribute()` when defined.
+     *
+     * @return array<int, string>
+     */
+    public function globallySearchableAttributes(): array
+    {
+        $title = $this->recordTitleAttribute();
+
+        return $title !== null ? [$title] : [];
+    }
+
+    /**
+     * Extra key/value details displayed under each global search result.
+     *
+     * @return array<string, string>
+     */
+    public function globalSearchDetails(Model $record): array
+    {
+        return [];
+    }
+
+    /**
      * @return Builder<Model>
      */
     public function query(): Builder

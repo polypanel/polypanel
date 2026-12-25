@@ -43,6 +43,10 @@ class Panel
 
     private bool $authenticated = false;
 
+    private bool $login = false;
+
+    private bool $registration = false;
+
     /** @var array<int, string> */
     private array $middleware = ['web'];
 
@@ -187,6 +191,33 @@ class Panel
     public function requiresAuthentication(): bool
     {
         return $this->authenticated;
+    }
+
+    public function login(bool $enabled = true): static
+    {
+        $this->login = $enabled;
+        if ($enabled) {
+            $this->authenticated = true;
+        }
+
+        return $this;
+    }
+
+    public function hasLogin(): bool
+    {
+        return $this->login;
+    }
+
+    public function registration(bool $enabled = true): static
+    {
+        $this->registration = $enabled;
+
+        return $this;
+    }
+
+    public function hasRegistration(): bool
+    {
+        return $this->registration;
     }
 
     /**
@@ -430,6 +461,14 @@ class Panel
             ];
         }
 
+        $hasSearch = false;
+        foreach ($this->resources as $resource) {
+            if ($resource->canViewAny($user) && $resource->globallySearchableAttributes() !== []) {
+                $hasSearch = true;
+                break;
+            }
+        }
+
         $props = [
             'id' => $this->id,
             'brandName' => $this->brandName,
@@ -443,10 +482,51 @@ class Panel
             'dashboardActive' => $activeResource === null && '/'.trim($request->path(), '/') === $this->path,
             'navigation' => $navigation,
             'subNavigation' => null,
-            'searchUrl' => null,
+            'searchUrl' => $hasSearch ? $this->url('search') : null,
             'account' => $account,
             'notifications' => null,
             'tenant' => null,
+            'language' => [
+                'locale' => $locale,
+                'direction' => $direction,
+                'locales' => array_map(
+                    static fn (string $code): array => [
+                        'code' => $code,
+                        'label' => self::LOCALE_LABELS[$code] ?? strtoupper($code),
+                    ],
+                    $this->locales
+                ),
+                'localeUrl' => $this->url('locale'),
+                'translations' => $this->translations[$locale] ?? [],
+            ],
+        ];
+
+        if ($this->brandLogo !== null || $this->darkBrandLogo !== null || $this->favicon !== null) {
+            $props['brand'] = [
+                'logo' => $this->brandLogo,
+                'darkLogo' => $this->darkBrandLogo,
+                'logoHeight' => $this->brandLogoHeight,
+                'favicon' => $this->favicon,
+            ];
+        }
+
+        return $props;
+    }
+
+    /**
+     * Serializes minimal panel branding and language props for guest auth pages (`Login`, `Register`).
+     *
+     * @return array<string, mixed>
+     */
+    public function toGuestProps(Request $request): array
+    {
+        $locale = $this->resolveLocale($request);
+        $direction = in_array($locale, self::RTL_LOCALES, true) ? 'rtl' : 'ltr';
+
+        $props = [
+            'id' => $this->id,
+            'brandName' => $this->brandName,
+            'primaryColor' => $this->primaryColor,
             'language' => [
                 'locale' => $locale,
                 'direction' => $direction,
