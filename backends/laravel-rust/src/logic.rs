@@ -569,6 +569,19 @@ impl FieldRbac {
         record
     }
 
+    /// `schema` with only the table columns and filters `roles` may view, so a query can't search,
+    /// sort, or filter by a hidden field.
+    pub fn schema_for_read(schema: &crate::engine::SchemaRecord, roles: &[String]) -> crate::engine::SchemaRecord {
+        let mut cloned = schema.clone();
+        if let Some(table) = schema.schema.get("table").filter(|table| table.is_object()) {
+            let filtered = Self::filter_table(table.clone(), &schema.schema, roles);
+            if let Some(obj) = cloned.schema.as_object_mut() {
+                obj.insert("table".to_owned(), filtered);
+            }
+        }
+        cloned
+    }
+
     pub fn schema_for_write(schema: &crate::engine::SchemaRecord, roles: &[String]) -> crate::engine::SchemaRecord {
         let mut cloned = schema.clone();
         if let Some(fields) = cloned
@@ -607,12 +620,31 @@ impl FieldRbac {
     }
 
     pub fn redact_revisions(raw_schema: &Value, revisions: Vec<Value>, roles: &[String]) -> Vec<Value> {
-        let hidden: std::collections::HashSet<String> = Self::leaf_permission_map(raw_schema)
-            .into_iter()
-            .filter_map(|(name, field)| (!Self::can_view(&field, roles)).then_some(name))
+        let leaf_map = Self::leaf_permission_map(raw_schema);
+        let mut hidden: std::collections::HashSet<String> = leaf_map
+            .iter()
+            .filter(|(_, field)| !Self::can_view(field, roles))
+            .map(|(name, _)| name.clone())
             .collect();
         if hidden.is_empty() {
             return revisions;
+        }
+
+        // Older revisions hold hidden fields under the names they had before they were renamed.
+        let mut rules: Vec<&Value> = raw_schema
+            .get("upcast")
+            .and_then(Value::as_array)
+            .map(|rules| rules.iter().collect())
+            .unwrap_or_default();
+        rules.sort_by_key(|rule| std::cmp::Reverse(rule.get("from_version").and_then(Value::as_u64).unwrap_or(0)));
+        for rule in rules {
+            for kind in ["copy", "rename"] {
+                for (old, new) in rule.get(kind).and_then(Value::as_object).into_iter().flatten() {
+                    if new.as_str().is_some_and(|new| hidden.contains(new)) && !leaf_map.contains_key(old) {
+                        hidden.insert(old.clone());
+                    }
+                }
+            }
         }
 
         revisions
