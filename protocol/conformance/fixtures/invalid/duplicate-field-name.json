@@ -1,0 +1,25 @@
+{
+    "schema_version": 1,
+    "schema_key": "invalid_duplicate_field_name",
+    "form": {
+        "columns": 2,
+        "fields": [
+            {
+                "name": "sku",
+                "kind": "text",
+                "label": "SKU"
+            },
+            {
+                "kind": "section",
+                "label": "Inventory",
+                "schema": [
+                    {
+                        "name": "sku",
+                        "kind": "text",
+                        "label": "Duplicate SKU"
+                    }
+                ]
+            }
+        ]
+    }
+}

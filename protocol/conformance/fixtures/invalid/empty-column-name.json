@@ -1,0 +1,13 @@
+{
+    "schema_version": 1,
+    "schema_key": "invalid_empty_column_name",
+    "table": {
+        "columns": [
+            {
+                "name": "",
+                "label": "Nameless Column",
+                "format": { "type": "text" }
+            }
+        ]
+    }
+}

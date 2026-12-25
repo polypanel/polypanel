@@ -1,0 +1,173 @@
+{
+    "schema_version": 1,
+    "schema_key": "arabic_rtl_catalog",
+    "resource": {
+        "slug": "catalog-items",
+        "label": "منتج",
+        "pluralLabel": "المنتجات",
+        "icon": "shopping-bag",
+        "navigationGroup": "المتجر",
+        "primaryKey": "id",
+        "softDeletes": true
+    },
+    "form": {
+        "columns": 2,
+        "fields": [
+            {
+                "kind": "tabs",
+                "label": "تفاصيل المنتج",
+                "schema": [
+                    {
+                        "kind": "tab",
+                        "label": "المعلومات الأساسية",
+                        "schema": [
+                            {
+                                "kind": "section",
+                                "label": "البيانات العامة",
+                                "columns": 2,
+                                "schema": [
+                                    {
+                                        "name": "title",
+                                        "kind": "text",
+                                        "label": "اسم المنتج",
+                                        "required": true,
+                                        "indexed": true
+                                    },
+                                    {
+                                        "name": "sku",
+                                        "kind": "text",
+                                        "label": "رمز المنتج",
+                                        "required": true,
+                                        "indexed": true
+                                    },
+                                    {
+                                        "name": "price",
+                                        "kind": "number",
+                                        "label": "السعر",
+                                        "required": true,
+                                        "min": 0
+                                    },
+                                    {
+                                        "name": "is_featured",
+                                        "kind": "toggle",
+                                        "label": "منتج مميز",
+                                        "required": false
+                                    },
+                                    {
+                                        "name": "featured_badge",
+                                        "kind": "text",
+                                        "label": "نص الشارة",
+                                        "required": false,
+                                        "visibleWhen": {
+                                            "field": "is_featured",
+                                            "values": [true],
+                                            "filled": false,
+                                            "negate": false
+                                        }
+                                    }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "kind": "tab",
+                        "label": "الوسائط والخصائص",
+                        "schema": [
+                            {
+                                "name": "cover_image",
+                                "kind": "file_upload",
+                                "label": "صورة الغلاف",
+                                "required": false,
+                                "upload": {
+                                    "multiple": false,
+                                    "image": true,
+                                    "accept": ["image/png", "image/jpeg"],
+                                    "maxSize": 4096
+                                }
+                            },
+                            {
+                                "name": "tags",
+                                "kind": "tags_input",
+                                "label": "الوسوم",
+                                "required": false
+                            },
+                            {
+                                "name": "description",
+                                "kind": "rich_editor",
+                                "label": "الوصف",
+                                "required": false
+                            },
+                            {
+                                "name": "variants",
+                                "kind": "repeater",
+                                "label": "الخيارات",
+                                "required": false,
+                                "schema": [
+                                    {
+                                        "name": "color",
+                                        "kind": "color_picker",
+                                        "label": "اللون",
+                                        "required": true
+                                    },
+                                    {
+                                        "name": "stock",
+                                        "kind": "number",
+                                        "label": "المخزون",
+                                        "required": true,
+                                        "min": 0
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        ]
+    },
+    "table": {
+        "columns": [
+            {
+                "name": "cover_image",
+                "label": "الصورة",
+                "sortable": false,
+                "searchable": false,
+                "toggleable": true,
+                "format": { "type": "image", "circular": true, "size": 40 }
+            },
+            {
+                "name": "title",
+                "label": "اسم المنتج",
+                "sortable": true,
+                "searchable": true,
+                "toggleable": false,
+                "format": { "type": "text" }
+            },
+            {
+                "name": "price",
+                "label": "السعر",
+                "sortable": true,
+                "searchable": false,
+                "toggleable": false,
+                "alignment": "end",
+                "format": { "type": "money", "currency": "EGP" }
+            },
+            {
+                "name": "is_featured",
+                "label": "مميز",
+                "sortable": true,
+                "searchable": false,
+                "toggleable": true,
+                "format": { "type": "boolean" }
+            }
+        ],
+        "filters": [],
+        "searchable": true,
+        "perPageOptions": [10, 25, 50],
+        "bulkDelete": true,
+        "striped": false,
+        "exportable": true,
+        "actions": [],
+        "bulkActions": [],
+        "headerActions": []
+    }
+}

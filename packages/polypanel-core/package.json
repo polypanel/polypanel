@@ -1,0 +1,33 @@
+{
+    "name": "@polypanel/core",
+    "version": "0.1.0",
+    "type": "module",
+    "description": "Framework-agnostic Canonical JSON Protocol types, condition engine, schema linter, i18n, and shortcut helpers for PolyPanel.",
+    "keywords": [
+        "polypanel",
+        "admin",
+        "panel",
+        "protocol",
+        "schema",
+        "rtl"
+    ],
+    "license": "MIT",
+    "homepage": "https://github.com/polypanel/polypanel",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/polypanel/polypanel.git",
+        "directory": "packages/polypanel-core"
+    },
+    "bugs": "https://github.com/polypanel/polypanel/issues",
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "files": [
+        "src",
+        "README.md",
+        "LICENSE.md"
+    ],
+    "publishConfig": {
+        "access": "public"
+    }
+}

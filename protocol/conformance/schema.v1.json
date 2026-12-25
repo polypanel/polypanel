@@ -1,0 +1,292 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://polypanel.dev/protocol/schema.v1.json",
+    "title": "PolyPanel Canonical Module Schema v1",
+    "description": "Formal JSON Schema for PolyPanel v1 declarative resource/module schemas shared by Rust, PHP, and Frontend renderers.",
+    "type": "object",
+    "properties": {
+        "schema_version": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1
+        },
+        "schema_key": {
+            "type": "string",
+            "minLength": 1
+        },
+        "resource": {
+            "type": "object",
+            "properties": {
+                "slug": { "type": "string", "minLength": 1 },
+                "label": { "type": "string", "minLength": 1 },
+                "pluralLabel": { "type": "string", "minLength": 1 },
+                "icon": { "type": ["string", "null"] },
+                "navigationGroup": { "type": ["string", "null"] },
+                "primaryKey": { "type": "string", "minLength": 1 },
+                "softDeletes": { "type": "boolean" },
+                "canView": { "type": "boolean" },
+                "canCreate": { "type": "boolean" },
+                "canEdit": { "type": "boolean" },
+                "canDelete": { "type": "boolean" },
+                "canReorder": { "type": "boolean" },
+                "canRestore": { "type": "boolean" },
+                "canForceDelete": { "type": "boolean" },
+                "simple": { "type": "boolean" }
+            },
+            "required": ["slug", "label", "pluralLabel"]
+        },
+        "form": {
+            "$ref": "#/$defs/formSchema"
+        },
+        "table": {
+            "$ref": "#/$defs/tableSchema"
+        },
+        "infolist": {
+            "type": "object",
+            "properties": {
+                "columns": { "type": "integer", "minimum": 1, "maximum": 12 },
+                "fields": {
+                    "type": "array",
+                    "items": { "$ref": "#/$defs/field" }
+                }
+            }
+        },
+        "indexes": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 }
+        }
+    },
+    "$defs": {
+        "fieldKind": {
+            "type": "string",
+            "enum": [
+                "text",
+                "email",
+                "password",
+                "number",
+                "textarea",
+                "select",
+                "toggle",
+                "checkbox",
+                "radio",
+                "checkbox_list",
+                "date",
+                "date_time",
+                "time",
+                "tags_input",
+                "key_value",
+                "color_picker",
+                "markdown_editor",
+                "rich_editor",
+                "repeater",
+                "builder",
+                "file_upload",
+                "slider",
+                "toggle_buttons",
+                "code_editor",
+                "one_time_code",
+                "morph_to_select",
+                "hidden",
+                "placeholder",
+                "entry",
+                "custom",
+                "callout",
+                "text_block",
+                "html",
+                "image",
+                "empty_state",
+                "relation_table",
+                "section",
+                "grid",
+                "flex",
+                "fieldset",
+                "tabs",
+                "tab",
+                "wizard",
+                "step"
+            ]
+        },
+        "columnFormatType": {
+            "type": "string",
+            "enum": [
+                "text",
+                "boolean",
+                "badge",
+                "date",
+                "date_time",
+                "money",
+                "number",
+                "image",
+                "custom",
+                "toggle",
+                "checkbox",
+                "color",
+                "select",
+                "text_input"
+            ]
+        },
+        "selectOption": {
+            "type": "object",
+            "properties": {
+                "value": { "type": "string" },
+                "label": { "type": "string" },
+                "parent": { "type": "string" }
+            },
+            "required": ["value", "label"]
+        },
+        "condition": {
+            "type": "object",
+            "properties": {
+                "field": { "type": "string", "minLength": 1 },
+                "values": { "type": "array" },
+                "filled": { "type": "boolean" },
+                "negate": { "type": "boolean" }
+            },
+            "required": ["field"]
+        },
+        "blockSchema": {
+            "type": "object",
+            "properties": {
+                "name": { "type": "string", "minLength": 1 },
+                "label": { "type": "string" },
+                "icon": { "type": ["string", "null"] },
+                "columns": { "type": "integer", "minimum": 1, "maximum": 12 },
+                "schema": {
+                    "type": "array",
+                    "items": { "$ref": "#/$defs/field" }
+                }
+            },
+            "required": ["name", "label", "schema"]
+        },
+        "field": {
+            "type": "object",
+            "properties": {
+                "name": { "type": "string" },
+                "kind": { "$ref": "#/$defs/fieldKind" },
+                "label": { "type": "string" },
+                "required": { "type": "boolean" },
+                "placeholder": { "type": "string" },
+                "helperText": { "type": "string" },
+                "description": { "type": "string" },
+                "options": {
+                    "type": "array",
+                    "items": { "$ref": "#/$defs/selectOption" }
+                },
+                "numericOptions": { "type": "boolean" },
+                "minLength": { "type": "integer", "minimum": 0 },
+                "maxLength": { "type": "integer", "minimum": 0 },
+                "min": { "type": "number" },
+                "max": { "type": "number" },
+                "step": { "type": "number" },
+                "rows": { "type": "integer", "minimum": 1 },
+                "columnSpan": { "type": "integer", "minimum": 1, "maximum": 12 },
+                "columns": { "type": "integer", "minimum": 1, "maximum": 12 },
+                "disabled": { "type": "boolean" },
+                "readOnly": { "type": "boolean" },
+                "collapsible": { "type": "boolean" },
+                "collapsed": { "type": "boolean" },
+                "inline": { "type": "boolean" },
+                "indexed": { "type": "boolean" },
+                "searchable": { "type": "boolean" },
+                "multiple": { "type": "boolean" },
+                "remote": { "type": "boolean" },
+                "dependsOn": { "type": "string" },
+                "visibleWhen": { "$ref": "#/$defs/condition" },
+                "default": {},
+                "upload": {
+                    "type": "object",
+                    "properties": {
+                        "multiple": { "type": "boolean" },
+                        "image": { "type": "boolean" },
+                        "accept": { "type": "array", "items": { "type": "string" } },
+                        "maxSize": { "type": "integer", "minimum": 1 }
+                    }
+                },
+                "schema": {
+                    "type": "array",
+                    "items": { "$ref": "#/$defs/field" }
+                },
+                "blocks": {
+                    "type": "array",
+                    "items": { "$ref": "#/$defs/blockSchema" }
+                }
+            },
+            "required": ["kind"]
+        },
+        "formSchema": {
+            "type": "object",
+            "properties": {
+                "columns": { "type": "integer", "minimum": 1, "maximum": 12 },
+                "fields": {
+                    "type": "array",
+                    "items": { "$ref": "#/$defs/field" }
+                }
+            },
+            "required": ["fields"]
+        },
+        "columnFormat": {
+            "type": "object",
+            "properties": {
+                "type": { "$ref": "#/$defs/columnFormatType" },
+                "currency": { "type": "string" },
+                "decimals": { "type": "integer", "minimum": 0 },
+                "circular": { "type": "boolean" },
+                "size": { "type": "integer", "minimum": 1 },
+                "component": { "type": "string" },
+                "input_type": { "type": "string" },
+                "colors": {
+                    "type": "array",
+                    "items": {
+                        "type": "array",
+                        "prefixItems": [{ "type": "string" }, { "type": "string" }],
+                        "minItems": 2,
+                        "maxItems": 2
+                    }
+                },
+                "options": {
+                    "type": "array",
+                    "items": { "$ref": "#/$defs/selectOption" }
+                }
+            },
+            "required": ["type"]
+        },
+        "column": {
+            "type": "object",
+            "properties": {
+                "name": { "type": "string", "minLength": 1 },
+                "label": { "type": "string" },
+                "sortable": { "type": "boolean" },
+                "searchable": { "type": "boolean" },
+                "toggleable": { "type": "boolean" },
+                "format": { "$ref": "#/$defs/columnFormat" },
+                "alignment": { "type": "string", "enum": ["start", "center", "end"] },
+                "limit": { "type": "integer", "minimum": 1 },
+                "description": { "type": "string" },
+                "since": { "type": "boolean" }
+            },
+            "required": ["name", "format"]
+        },
+        "tableSchema": {
+            "type": "object",
+            "properties": {
+                "columns": {
+                    "type": "array",
+                    "items": { "$ref": "#/$defs/column" }
+                },
+                "filters": { "type": "array" },
+                "searchable": { "type": "boolean" },
+                "perPageOptions": {
+                    "type": "array",
+                    "items": { "type": "integer", "minimum": 1 }
+                },
+                "bulkDelete": { "type": "boolean" },
+                "striped": { "type": "boolean" },
+                "exportable": { "type": "boolean" },
+                "actions": { "type": "array" },
+                "bulkActions": { "type": "array" },
+                "headerActions": { "type": "array" }
+            },
+            "required": ["columns"]
+        }
+    }
+}

@@ -1,0 +1,14 @@
+{
+    "schema_version": 1,
+    "schema_key": "invalid_unknown_field_kind",
+    "form": {
+        "columns": 1,
+        "fields": [
+            {
+                "name": "magic",
+                "kind": "nonexistent_widget",
+                "label": "Magic"
+            }
+        ]
+    }
+}

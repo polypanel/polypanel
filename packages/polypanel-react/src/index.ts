@@ -17,7 +17,8 @@ export { ThemeMenu, useTheme, applyTheme, type ThemeMode } from './components/Th
 export { Chart } from './components/Chart';
 export { NotificationBell } from './components/notifications';
 export { formatBinding, useKeys, useLayer } from './components/keys';
-export { Emphasis, translate, useLanguage, useT, type Translate } from './components/i18n';
+export { Emphasis, isRtlLocale, localeDirection, translate, useLanguage, useT, type Translate } from './components/i18n';
+export { assertValidSchema, lintSchema, type LintResult } from '@polypanel/core';
 export {
     definePlugin,
     registerColumn,

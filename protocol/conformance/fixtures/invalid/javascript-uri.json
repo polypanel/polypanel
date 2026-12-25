@@ -1,0 +1,15 @@
+{
+    "schema_version": 1,
+    "schema_key": "invalid_javascript_uri",
+    "form": {
+        "columns": 1,
+        "fields": [
+            {
+                "name": "website",
+                "kind": "text",
+                "label": "Website",
+                "helperText": "javascript:alert(1)"
+            }
+        ]
+    }
+}

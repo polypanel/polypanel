@@ -32,6 +32,9 @@
     "sideEffects": [
         "*.css"
     ],
+    "dependencies": {
+        "@polypanel/core": "0.1.0"
+    },
     "peerDependencies": {
         "@inertiajs/react": "^3.8.0",
         "react": "^19.0.0",

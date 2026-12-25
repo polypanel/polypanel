@@ -1,0 +1,14 @@
+{
+    "schema_version": 1,
+    "schema_key": "invalid_xss_script_tag",
+    "form": {
+        "columns": 1,
+        "fields": [
+            {
+                "name": "title",
+                "kind": "text",
+                "label": "Title <script>alert(1)</script>"
+            }
+        ]
+    }
+}

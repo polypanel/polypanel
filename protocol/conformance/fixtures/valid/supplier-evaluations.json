@@ -1,0 +1,127 @@
+{
+    "schema_version": 1,
+    "schema_key": "supplier_evaluations",
+    "resource": {
+        "slug": "supplier-evaluations",
+        "label": "Supplier Evaluation",
+        "pluralLabel": "Supplier Evaluations",
+        "icon": "clipboard-check",
+        "navigationGroup": "Procurement",
+        "primaryKey": "id",
+        "softDeletes": true,
+        "canView": true,
+        "canCreate": true,
+        "canEdit": true,
+        "canDelete": true
+    },
+    "form": {
+        "columns": 2,
+        "fields": [
+            {
+                "name": "supplier_name",
+                "kind": "text",
+                "label": "Supplier Name",
+                "required": true,
+                "indexed": true,
+                "maxLength": 150
+            },
+            {
+                "name": "status",
+                "kind": "select",
+                "label": "Status",
+                "required": true,
+                "indexed": true,
+                "default": "draft",
+                "options": [
+                    { "value": "draft", "label": "Draft" },
+                    { "value": "approved", "label": "Approved" },
+                    { "value": "rejected", "label": "Rejected" }
+                ]
+            },
+            {
+                "name": "rating",
+                "kind": "number",
+                "label": "Rating",
+                "required": true,
+                "indexed": true,
+                "min": 1,
+                "max": 5
+            },
+            {
+                "name": "approved_at",
+                "kind": "date",
+                "label": "Approved Date",
+                "required": false,
+                "visibleWhen": {
+                    "field": "status",
+                    "values": ["approved"],
+                    "filled": false,
+                    "negate": false
+                }
+            },
+            {
+                "name": "notes",
+                "kind": "textarea",
+                "label": "Evaluation Notes",
+                "required": false,
+                "columnSpan": 2
+            }
+        ]
+    },
+    "table": {
+        "columns": [
+            {
+                "name": "supplier_name",
+                "label": "Supplier",
+                "sortable": true,
+                "searchable": true,
+                "toggleable": false,
+                "format": { "type": "text" }
+            },
+            {
+                "name": "status",
+                "label": "Status",
+                "sortable": true,
+                "searchable": false,
+                "toggleable": false,
+                "format": {
+                    "type": "badge",
+                    "colors": [
+                        ["draft", "gray"],
+                        ["approved", "success"],
+                        ["rejected", "danger"]
+                    ]
+                }
+            },
+            {
+                "name": "rating",
+                "label": "Rating",
+                "sortable": true,
+                "searchable": false,
+                "toggleable": true,
+                "format": { "type": "number", "decimals": 0 }
+            }
+        ],
+        "filters": [
+            {
+                "name": "status",
+                "column": "status",
+                "label": "Status",
+                "type": "select",
+                "options": [
+                    { "value": "draft", "label": "Draft" },
+                    { "value": "approved", "label": "Approved" },
+                    { "value": "rejected", "label": "Rejected" }
+                ]
+            }
+        ],
+        "searchable": true,
+        "perPageOptions": [10, 25, 50],
+        "bulkDelete": true,
+        "striped": true,
+        "exportable": true,
+        "actions": [],
+        "bulkActions": [],
+        "headerActions": []
+    }
+}

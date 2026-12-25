@@ -1,0 +1,20 @@
+{
+    "schema_version": 1,
+    "schema_key": "invalid_broken_visible_when",
+    "form": {
+        "columns": 1,
+        "fields": [
+            {
+                "name": "reason",
+                "kind": "textarea",
+                "label": "Reason",
+                "visibleWhen": {
+                    "field": "missing_toggle",
+                    "values": [true],
+                    "filled": false,
+                    "negate": false
+                }
+            }
+        ]
+    }
+}

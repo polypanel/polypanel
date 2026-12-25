@@ -3,7 +3,7 @@ node_modules/
 .DS_Store
 *.log
 
-# Demo app
+# Demo apps
 /demo/.env
 /demo/.env.backup
 /demo/.env.production
@@ -13,6 +13,15 @@ node_modules/
 /demo/storage/framework/sessions/
 /demo/storage/app/*.sqlite*
 /demo/.cargo/config.local.toml
+/demos/laravel-rust/.env
+/demos/laravel-rust/.env.backup
+/demos/laravel-rust/.env.production
+/demos/laravel-rust/public/build
+/demos/laravel-rust/public/hot
+/demos/laravel-rust/bootstrap/ssr
+/demos/laravel-rust/storage/framework/sessions/
+/demos/laravel-rust/storage/app/*.sqlite*
+/demos/laravel-rust/.cargo/config.local.toml
 /.idea
 /.vscode
 /.zed

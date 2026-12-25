@@ -1,0 +1,13 @@
+{
+    "schema_version": 1,
+    "schema_key": "invalid_column_format",
+    "table": {
+        "columns": [
+            {
+                "name": "status",
+                "label": "Status",
+                "format": { "type": "bogus_format" }
+            }
+        ]
+    }
+}

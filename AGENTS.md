@@ -15,7 +15,9 @@ Before making architectural decisions or adding features, read:
 | `backends/laravel-rust/` | Tier-1 Rust crate (`polypanel`) for Laravel for Rust |
 | `backends/laravel-php/` | Tier-1 PHP package (`polypanel/laravel`) for Laravel 11/12/13 |
 | `backends/laravel-go/` | Planned Go backend (deferred until core conformance & Builder milestones) |
+| `packages/polypanel-core/` | Framework-agnostic protocol types, condition engine, schema linter, i18n, and shortcut helpers (`@polypanel/core`) |
 | `packages/polypanel-react/` | Shared Inertia + React 19 + Tailwind renderer (`@polypanel/react`) |
+| `protocol/conformance/` | Formal JSON Schema (`v1`) and cross-language valid/invalid fixtures verified by Rust, PHP, and Vitest |
 | `demos/laravel-rust/` | Full Laravel for Rust demo app and Rust HTTP/integration test suite |
 | `demos/laravel-php/` | Laravel PHP demo app |
 | `docs/` | Guides (`docs/*.md`, `docs/php/*.md`, `docs/protocol.md`, `docs/engine.md`) |
@@ -51,8 +53,9 @@ composer --working-dir=backends/laravel-php test
 backends/laravel-php/vendor/bin/phpunit -c backends/laravel-php/phpunit.xml
 ```
 
-### Frontend (`packages/polypanel-react` & `demos/laravel-rust`)
+### Frontend (`packages/polypanel-core`, `packages/polypanel-react` & `demos/laravel-rust`)
 ```bash
+npm test
 npm run types:check --workspace demos/laravel-rust
 npm run build --workspace demos/laravel-rust
 ```

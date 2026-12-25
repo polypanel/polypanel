@@ -1,0 +1,14 @@
+{
+    "schema_version": 1,
+    "schema_key": "invalid_empty_field_name",
+    "form": {
+        "columns": 1,
+        "fields": [
+            {
+                "name": "   ",
+                "kind": "text",
+                "label": "Blank Name"
+            }
+        ]
+    }
+}

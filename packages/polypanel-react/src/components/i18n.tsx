@@ -1,30 +1,18 @@
 import { usePage } from '@inertiajs/react';
+import { DEFAULT_LANGUAGE, isRtlLocale, localeDirection, translate, type Language, type Translate } from '@polypanel/core';
 import { Fragment, useEffect } from 'react';
 
-import type { Language } from '../types';
-
-export type Translate = (text: string, params?: Record<string, string | number>) => string;
-
-const english: Language = { locale: 'en', direction: 'ltr', locales: [], localeUrl: '', translations: {} };
-
-/** `text` from `translations`, with `:name` placeholders filled from `params`. */
-export function translate(translations: Record<string, string>, text: string, params: Record<string, string | number> = {}): string {
-    let result = translations[text] ?? text;
-    for (const name of Object.keys(params).sort((a, b) => b.length - a.length)) {
-        result = result.split(`:${name}`).join(String(params[name]));
-    }
-    return result;
-}
+export { isRtlLocale, localeDirection, translate, type Translate };
 
 /** The panel's language, as the current page's `panel.language` prop gives it. */
 export function useLanguage(): Language {
     const page = usePage<{ panel?: { language?: Language } }>();
-    return page.props.panel?.language ?? english;
+    return page.props.panel?.language ?? DEFAULT_LANGUAGE;
 }
 
 /**
  * The translator for the panel's language: `t('Delete selected (:count)', { count: 3 })`.
- * Text without a translation is shown as written, so labels from Rust can go through it too.
+ * Text without a translation is shown as written, so labels from the backend can go through it too.
  */
 export function useT(): Translate {
     const { translations } = useLanguage();

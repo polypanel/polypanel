@@ -3,5 +3,8 @@
     "workspaces": [
         "packages/*",
         "demos/laravel-rust"
-    ]
+    ],
+    "scripts": {
+        "test": "vitest run"
+    }
 }

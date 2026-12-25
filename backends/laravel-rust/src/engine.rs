@@ -632,6 +632,23 @@ impl SchemaLinter {
 
     const LAYOUT_KINDS: &[&str] = &["section", "grid", "flex", "fieldset", "tabs", "tab", "wizard", "step"];
 
+    const ALLOWED_COLUMN_FORMATS: &[&str] = &[
+        "text",
+        "boolean",
+        "badge",
+        "date",
+        "date_time",
+        "money",
+        "number",
+        "image",
+        "custom",
+        "toggle",
+        "checkbox",
+        "color",
+        "select",
+        "text_input",
+    ];
+
     /// Validate a canonical JSON schema against PolyPanel's declarative invariants.
     pub fn lint(key: &str, schema: &Value) -> Result<()> {
         let mut errors = Vec::new();
@@ -649,6 +666,33 @@ impl SchemaLinter {
             for (path, target) in conditions {
                 if !leaf_names.contains(&target) {
                     errors.push(format!("{path}.visibleWhen.field references unknown field `{target}`"));
+                }
+            }
+        }
+
+        if let Some(columns) = schema
+            .get("table")
+            .and_then(|t| t.get("columns"))
+            .and_then(Value::as_array)
+        {
+            for (idx, column) in columns.iter().enumerate() {
+                let Some(obj) = column.as_object() else {
+                    errors.push(format!("table.columns[{idx}] must be an object"));
+                    continue;
+                };
+                let name = obj.get("name").and_then(Value::as_str).unwrap_or("").trim();
+                if name.is_empty() {
+                    errors.push(format!("table.columns[{idx}].name must be a non-empty string"));
+                }
+                let format_type = obj
+                    .get("format")
+                    .and_then(|f| f.get("type"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                if !Self::ALLOWED_COLUMN_FORMATS.contains(&format_type) {
+                    errors.push(format!(
+                        "table.columns[{idx}].format.type has unsupported format `{format_type}`"
+                    ));
                 }
             }
         }

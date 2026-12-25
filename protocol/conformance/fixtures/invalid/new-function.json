@@ -1,0 +1,15 @@
+{
+    "schema_version": 1,
+    "schema_key": "invalid_new_function",
+    "form": {
+        "columns": 1,
+        "fields": [
+            {
+                "name": "handler",
+                "kind": "text",
+                "label": "Handler",
+                "placeholder": "new Function('return 1')"
+            }
+        ]
+    }
+}
