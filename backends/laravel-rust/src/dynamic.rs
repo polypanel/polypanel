@@ -1435,11 +1435,14 @@ impl DynamicRecordStore {
             if !valid_ident(table) || !valid_ident(title_col) || !valid_ident(value_col) {
                 return Ok(Vec::new());
             }
-            let rows = laravel::db::table(table)
-                .select([value_col, title_col])
-                .limit(limit)
-                .get::<Record>()
-                .await?;
+            let mut query = laravel::db::table(table).select([value_col, title_col]);
+            if let Some(tenant) = crate::tenancy::current()
+                && tenant.owns_rows_of(table).await?
+            {
+                let (column, key) = tenant.ownership();
+                query = query.filter(col(column).eq(key));
+            }
+            let rows = query.limit(limit).get::<Record>().await?;
             let mut options = Vec::with_capacity(rows.len());
             for row in &rows {
                 let Some(val) = row.0.get(value_col).filter(|v| !v.is_null()) else {

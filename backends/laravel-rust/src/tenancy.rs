@@ -472,6 +472,9 @@ pub struct Tenant {
     ownership: String,
     /// The tables scoped to the tenant.
     scoped: Vec<String>,
+    /// The tables of resources that every tenant shares.
+    #[serde(default)]
+    shared: Vec<String>,
 }
 
 impl Tenant {
@@ -499,6 +502,22 @@ impl Tenant {
     /// In Multi-Database mode, the entire database belongs exclusively to this tenant.
     pub(crate) fn scopes(&self, table: &str) -> bool {
         self.is_single_database() && self.scoped.iter().any(|scoped| scoped == table)
+    }
+
+    /// Whether rows of `table` belong to this tenant, for a table that may have no resource: it
+    /// has the ownership column, and no resource shares it with every tenant.
+    pub(crate) async fn owns_rows_of(&self, table: &str) -> laravel::Result<bool> {
+        if self.scopes(table) {
+            return Ok(true);
+        }
+        if !self.is_single_database() || self.shared.iter().any(|shared| shared == table) {
+            return Ok(false);
+        }
+        let columns = laravel::db::default_connection()?
+            .schema()
+            .columns(table.to_owned())
+            .await?;
+        Ok(columns.iter().any(|column| column.name == self.ownership))
     }
 
     /// The column that holds the tenant's key, and the key.
@@ -573,6 +592,12 @@ async fn find(panel: &Panel, tenancy: &Tenancy, slug: &str, user: &Value) -> lar
             .resources()
             .iter()
             .filter(|resource| resource.scoped_to_tenant())
+            .map(|resource| resource.model_table().to_owned())
+            .collect(),
+        shared: panel
+            .resources()
+            .iter()
+            .filter(|resource| !resource.scoped_to_tenant())
             .map(|resource| resource.model_table().to_owned())
             .collect(),
     }))
