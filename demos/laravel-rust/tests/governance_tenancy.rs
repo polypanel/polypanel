@@ -669,3 +669,304 @@ async fn field_level_rbac_and_immutable_revisions_with_rbac_safe_restore(app: Ap
     assert_eq!(final_list.len(), 5);
     assert_eq!(final_list[0]["action"], json!("reverted"));
 }
+
+/// A user in the demo's Cairo and Dubai teams, with the ids of both teams.
+async fn member_of_both_teams() -> (User, i64, i64) {
+    let user = create!(User::factory() { email: "admin.karim@example.com" })
+        .await
+        .unwrap();
+    let mut ids = Vec::new();
+    for slug in ["cairo", "dubai"] {
+        let team = laravel::db::table("teams")
+            .filter(col("slug").eq(slug))
+            .first::<Record>()
+            .await
+            .unwrap()
+            .unwrap();
+        let id = team.0["id"].as_i64().unwrap();
+        laravel::db::table("team_user")
+            .insert(Values::new().set("team_id", id).set("user_id", user.id))
+            .await
+            .unwrap();
+        ids.push(id);
+    }
+    (user, ids[0], ids[1])
+}
+
+fn database_engine() -> SchemaEngine {
+    SchemaEngine::new(std::sync::Arc::new(DatabaseDriver::default()))
+}
+
+#[laravel::test(app = governance_app)]
+async fn tenants_read_code_schemas_until_they_save_their_own(app: Application) {
+    create_landlord_extra_tables().await;
+    let (user, _, _) = member_of_both_teams().await;
+
+    // `polypanel:compile` runs outside a tenant.
+    database_engine()
+        .register_schema("single.payrolls", payroll_schema("single"), "code", "published")
+        .await
+        .unwrap();
+    for team in ["cairo", "dubai"] {
+        app.get(format!("/single/{team}/payrolls"))
+            .acting_as(&user)
+            .await
+            .assert_ok();
+    }
+
+    // No tenant can delete the schema they share.
+    app.delete("/single/cairo/builder/modules/single.payrolls")
+        .acting_as(&user)
+        .header("Accept", "application/json")
+        .await
+        .assert_status(409);
+
+    let mut own = payroll_schema("single");
+    own["resource"]["pluralLabel"] = json!("Cairo Payrolls");
+    app.post("/single/cairo/builder/modules")
+        .acting_as(&user)
+        .header("Accept", "application/json")
+        .json(json!({ "schema_key": "single.payrolls", "status": "published", "schema": own }))
+        .await
+        .assert_status(200);
+    for (team, label) in [("cairo", "Cairo Payrolls"), ("dubai", "Payrolls")] {
+        app.get(format!("/single/{team}/payrolls"))
+            .acting_as(&user)
+            .await
+            .assert_ok()
+            .assert_inertia()
+            .equals("resource.pluralLabel", label);
+    }
+
+    app.delete("/single/cairo/builder/modules/single.payrolls")
+        .acting_as(&user)
+        .header("Accept", "application/json")
+        .await
+        .assert_ok();
+    app.get("/single/cairo/payrolls")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("resource.pluralLabel", "Payrolls");
+}
+
+#[laravel::test(app = governance_app)]
+async fn dynamic_table_relations_only_offer_the_tenants_rows(app: Application) {
+    create_landlord_extra_tables().await;
+    let (user, cairo, dubai) = member_of_both_teams().await;
+
+    // `branch_offices` has no resource: its ownership column makes its rows the tenant's.
+    laravel::db::default_connection()
+        .unwrap()
+        .schema()
+        .create("branch_offices", |table| {
+            table.id();
+            table.big_integer("team_id").nullable();
+            table.string("title");
+        })
+        .await
+        .unwrap();
+    for table in ["branch_projects", "branch_offices"] {
+        for (team, title) in [(cairo, "Cairo row"), (dubai, "Dubai secret")] {
+            laravel::db::table(table)
+                .insert(Values::new().set("team_id", team).set("title", title))
+                .await
+                .unwrap();
+        }
+    }
+
+    let mut schema = payroll_schema("single");
+    for table in ["branch_projects", "branch_offices", "teams"] {
+        let title = if table == "teams" { "name" } else { "title" };
+        schema["form"]["fields"].as_array_mut().unwrap().push(json!({
+            "name": format!("{table}_id"),
+            "kind": "select",
+            "label": table,
+            "relation": { "target": "table", "table": table, "title_column": title }
+        }));
+    }
+    database_engine()
+        .register_schema("single.payrolls", schema, "code", "published")
+        .await
+        .unwrap();
+
+    let page = app.get("/single/cairo/payrolls/create").acting_as(&user).await;
+    let inertia = page.assert_ok().assert_inertia();
+    let fields = inertia.prop("form.fields").unwrap().as_array().unwrap().clone();
+    let labels = |name: &str| -> Vec<String> {
+        let field = fields.iter().find(|field| field["name"] == name).unwrap();
+        let options = field["options"].as_array().unwrap();
+        options
+            .iter()
+            .map(|option| option["label"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(labels("branch_projects_id"), ["Cairo row"]);
+    assert_eq!(labels("branch_offices_id"), ["Cairo row"]);
+    // Tables without the ownership column are shared.
+    assert!(labels("teams_id").len() >= 2);
+}
+
+#[laravel::test(app = governance_app)]
+async fn hidden_fields_cannot_be_inferred_by_sorting_filtering_or_searching(app: Application) {
+    let admin = create!(User::factory() { email: "admin.sara@example.com" })
+        .await
+        .unwrap();
+    let staff = create!(User::factory() { email: "staff.ali@example.com" })
+        .await
+        .unwrap();
+
+    let mut schema = payroll_schema("gov");
+    schema["table"] = json!({
+        "searchable": true,
+        "columns": [
+            { "name": "employee_name", "label": "Employee", "sortable": true, "format": { "type": "text" } },
+            {
+                "name": "salary", "label": "Salary", "searchable": true, "sortable": true,
+                "format": { "type": "number", "decimals": 0 }
+            }
+        ],
+        "filters": [{ "name": "pay", "column": "salary", "label": "Salary", "type": "select", "options": [] }]
+    });
+    database_engine()
+        .register_schema("gov.payrolls", schema, "builder", "published")
+        .await
+        .unwrap();
+    for (name, salary) in [("Mid", 5000), ("High", 9000), ("Low", 1000)] {
+        app.post("/gov/payrolls")
+            .acting_as(&admin)
+            .json(json!({ "employee_name": name, "department": "Ops", "salary": salary }))
+            .await
+            .assert_redirect_to("/gov/payrolls");
+    }
+
+    let newest_first = vec!["Low", "High", "Mid"];
+    for (user, query, expected) in [
+        (&admin, "sort=salary&direction=asc", vec!["Low", "Mid", "High"]),
+        (&staff, "sort=salary&direction=desc", newest_first.clone()),
+        (&admin, "filters[pay]=9000", vec!["High"]),
+        (&staff, "filters[pay]=9000", newest_first.clone()),
+        (&admin, "search=9000", vec!["High"]),
+    ] {
+        let page = app.get(format!("/gov/payrolls?{query}")).acting_as(user).await;
+        let inertia = page.assert_ok().assert_inertia();
+        let rows = inertia.prop("records.data").unwrap().as_array().unwrap().clone();
+        let names: Vec<&str> = rows.iter().map(|row| row["employee_name"].as_str().unwrap()).collect();
+        assert_eq!(names, expected, "{query}");
+    }
+
+    // A search that only a hidden column could match tells staff nothing about it.
+    let search = async |term: &str| {
+        let page = app.get(format!("/gov/payrolls?search={term}")).acting_as(&staff).await;
+        page.assert_ok().assert_inertia().prop("records.total").cloned()
+    };
+    assert_eq!(search("9000").await, search("no-such-salary").await);
+}
+
+#[laravel::test(app = governance_app)]
+async fn restoring_an_old_revision_upcasts_it_to_the_current_schema(app: Application) {
+    let admin = create!(User::factory() { email: "admin.sara@example.com" })
+        .await
+        .unwrap();
+    let hr = create!(User::factory() { email: "hr.mona@example.com" }).await.unwrap();
+    let staff = create!(User::factory() { email: "staff.ali@example.com" })
+        .await
+        .unwrap();
+
+    let mut schema = payroll_schema("gov");
+    let publish = async |schema: &Value, status: u16| {
+        app.post("/gov/builder/modules")
+            .acting_as(&admin)
+            .header("Accept", "application/json")
+            .json(json!({ "schema_key": "gov.payrolls", "status": "published", "schema": schema }))
+            .await
+            .assert_status(status);
+    };
+    publish(&schema, 201).await;
+    app.post("/gov/payrolls")
+        .acting_as(&admin)
+        .json(json!({ "employee_name": "Hossam", "department": "Engineering", "salary": 10000 }))
+        .await
+        .assert_redirect_to("/gov/payrolls");
+
+    // Version 2 renames `department` to `team` and `salary` to `base_pay`.
+    schema["form"]["fields"][1]["name"] = json!("team");
+    schema["form"]["fields"][2]["name"] = json!("base_pay");
+    schema["table"]["columns"] = json!([
+        { "name": "employee_name", "label": "Employee", "format": { "type": "text" } }
+    ]);
+    schema["upcast"] = json!([
+        { "from_version": 1, "rename": { "department": "team", "salary": "base_pay" } }
+    ]);
+    publish(&schema, 200).await;
+
+    let revisions = async |user: &User| -> Value {
+        app.get("/gov/payrolls/1/revisions")
+            .acting_as(user)
+            .header("Accept", "application/json")
+            .await
+            .assert_ok()
+            .json()
+    };
+    let revision = revisions(&admin).await["revisions"][0]["id"].as_i64().unwrap();
+    // Staff can't read the salary under its former name.
+    let hidden = &revisions(&staff).await["revisions"][0];
+    assert_eq!(hidden["after_payload"]["department"], json!("Engineering"));
+    assert!(hidden["after_payload"].get("salary").is_none());
+
+    // `base_pay` is protected from HR, and the stored record is still in the version 1 shape.
+    let restored: Value = app
+        .post(format!("/gov/payrolls/1/revisions/{revision}/restore"))
+        .acting_as(&hr)
+        .header("Accept", "application/json")
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(restored["record"]["team"], json!("Engineering"));
+    assert_eq!(restored["record"]["base_pay"], json!(10000));
+}
+
+fn tenant(id: u32) -> polypanel::tenancy::Tenant {
+    serde_json::from_value(json!({
+        "id": id, "slug": "t", "name": "T", "record": {}, "ownership": "team_id", "scoped": [],
+    }))
+    .unwrap()
+}
+
+#[laravel::test(app = governance_app)]
+async fn the_memory_driver_isolates_tenants_and_shares_code_schemas(_app: Application) {
+    let driver = MemoryDriver::new();
+    let put = async |schema: Value, source: &str| {
+        driver
+            .put("p.items", schema, source, "published", true)
+            .await
+            .unwrap()
+            .record
+            .version
+    };
+    let read = async || driver.get("p.items", None).await.unwrap().map(|record| record.schema);
+
+    put(json!("code"), "code").await;
+    driver
+        .put("p.landlord", json!({}), "builder", "published", true)
+        .await
+        .unwrap();
+
+    polypanel::tenancy::set(Some(&tenant(1)));
+    assert_eq!(read().await, Some(json!("code")));
+    assert!(driver.get("p.landlord", None).await.unwrap().is_none());
+    assert_eq!(put(json!("one"), "builder").await, 2);
+    assert_eq!(driver.versions("p.items").await.unwrap().len(), 2);
+    assert_eq!(driver.all(None).await.unwrap().len(), 1);
+
+    polypanel::tenancy::set(Some(&tenant(2)));
+    assert_eq!(read().await, Some(json!("code")));
+
+    polypanel::tenancy::set(Some(&tenant(1)));
+    driver.forget("p.items").await.unwrap();
+    assert_eq!(read().await, Some(json!("code")));
+
+    polypanel::tenancy::set(None);
+    assert_eq!(read().await, Some(json!("code")));
+}
