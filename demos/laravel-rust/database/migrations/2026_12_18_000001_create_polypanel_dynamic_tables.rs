@@ -6,12 +6,13 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.id();
             table.string("schema_key").index();
             table.integer("schema_version").default(1);
+            table.string("tenant_id").nullable().index();
             table.string("schema_hash").index();
             table.string("source").default("code").index();
             table.string("status").default("published").index();
             table.text("schema_json");
             table.timestamps();
-            table.unique(["schema_key", "schema_version"]);
+            table.index(["schema_key", "tenant_id", "schema_version"]);
         })
         .await?;
 
@@ -38,6 +39,24 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.string("val_string").nullable().index();
             table.double("val_number").nullable().index();
             table.string("val_date").nullable().index();
+        })
+        .await?;
+
+    tx.schema()
+        .create("dynamic_record_revisions", |table| {
+            table.id();
+            table.big_integer("record_id").index();
+            table.string("schema_key").index();
+            table.integer("schema_version").default(1);
+            table.string("tenant_id").nullable().index();
+            table.string("action").index();
+            table.string("actor_id").nullable().index();
+            table.string("actor_name").nullable();
+            table.text("before_payload").nullable();
+            table.text("after_payload").nullable();
+            table.text("changed_fields");
+            table.timestamp("created_at").nullable();
+            table.index(["schema_key", "record_id"]);
         })
         .await
 }

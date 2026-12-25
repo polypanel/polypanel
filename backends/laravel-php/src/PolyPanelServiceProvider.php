@@ -37,6 +37,10 @@ class PolyPanelServiceProvider extends ServiceProvider
         $this->mergeConfigFrom(__DIR__.'/../config/polypanel.php', 'polypanel');
 
         $this->app->singleton(PanelRegistry::class, static fn (): PanelRegistry => new PanelRegistry());
+        $this->app->singleton(\PolyPanel\Tenancy\TenantContext::class, static fn (): \PolyPanel\Tenancy\TenantContext => new \PolyPanel\Tenancy\TenantContext());
+        $this->app->singleton(\PolyPanel\Tenancy\TenantDatabaseManager::class, static fn ($app): \PolyPanel\Tenancy\TenantDatabaseManager => new \PolyPanel\Tenancy\TenantDatabaseManager(
+            $app->make(\PolyPanel\Tenancy\TenantContext::class),
+        ));
 
         $this->app->singleton(SchemaDriver::class, static function (): SchemaDriver {
             $driver = (string) config('polypanel.engine.driver', 'cache');
@@ -138,58 +142,71 @@ class PolyPanelServiceProvider extends ServiceProvider
         }
         $middleware[] = EnsurePanelAccess::class.':'.$panelId;
 
+        $defineAppRoutes = static function () use ($panel): void {
+            Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+            Route::get('/search', [\PolyPanel\Http\Controllers\GlobalSearchController::class, 'index'])->name('search');
+            Route::get('/widgets/{widget}', [DashboardController::class, 'widget'])
+                ->whereNumber('widget')
+                ->name('widget');
+
+            if ($panel->hasBuilder()) {
+                Route::get('/builder', [\PolyPanel\Http\Controllers\BuilderController::class, 'index'])->name('builder.index');
+                Route::post('/builder/modules', [\PolyPanel\Http\Controllers\BuilderController::class, 'store'])->name('builder.store');
+                Route::get('/builder/modules/{schemaKey}', [\PolyPanel\Http\Controllers\BuilderController::class, 'show'])->name('builder.show');
+                Route::post('/builder/modules/{schemaKey}/publish', [\PolyPanel\Http\Controllers\BuilderController::class, 'publish'])->name('builder.publish');
+                Route::post('/builder/modules/{schemaKey}/rollback', [\PolyPanel\Http\Controllers\BuilderController::class, 'rollback'])->name('builder.rollback');
+                Route::post('/builder/modules/{schemaKey}/preview', [\PolyPanel\Http\Controllers\BuilderController::class, 'preview'])->name('builder.preview');
+                Route::delete('/builder/modules/{schemaKey}', [\PolyPanel\Http\Controllers\BuilderController::class, 'destroy'])->name('builder.destroy');
+            }
+
+            Route::get('/{resourceSlug}', [ResourceController::class, 'index'])->name('resources.index');
+            Route::post('/{resourceSlug}', [ResourceController::class, 'store'])->name('resources.store');
+            Route::get('/{resourceSlug}/create', [ResourceController::class, 'create'])->name('resources.create');
+            Route::get('/{resourceSlug}/export', [ResourceController::class, 'export'])->name('resources.export');
+            Route::post('/{resourceSlug}/upload', [ResourceController::class, 'upload'])->name('resources.upload');
+            Route::get('/{resourceSlug}/options/{fieldName}', [ResourceController::class, 'options'])->name('resources.options');
+            Route::post('/{resourceSlug}/options/{fieldName}', [ResourceController::class, 'createOption'])->name('resources.create-option');
+            Route::post('/{resourceSlug}/actions/{scope}/{actionName}', [ResourceController::class, 'runAction'])->name('resources.action');
+            Route::post('/{resourceSlug}/bulk-delete', [ResourceController::class, 'bulkDestroy'])->name('resources.bulk-delete');
+            Route::post('/{resourceSlug}/{recordId}/restore', [ResourceController::class, 'restore'])->name('resources.restore');
+            Route::delete('/{resourceSlug}/{recordId}/force', [ResourceController::class, 'forceDestroy'])->name('resources.force-delete');
+            Route::patch('/{resourceSlug}/{recordId}/columns/{columnName}', [ResourceController::class, 'updateColumn'])->name('resources.update-column');
+            Route::get('/{resourceSlug}/{recordId}/revisions', [ResourceController::class, 'revisions'])->name('resources.revisions');
+            Route::post('/{resourceSlug}/{recordId}/revisions/{revisionId}/restore', [ResourceController::class, 'restoreRevision'])->name('resources.revisions.restore');
+
+            Route::get('/{resourceSlug}/{recordId}/relations/{relationName}', [\PolyPanel\Http\Controllers\RelationManagerController::class, 'index'])->name('relations.index');
+            Route::post('/{resourceSlug}/{recordId}/relations/{relationName}', [\PolyPanel\Http\Controllers\RelationManagerController::class, 'store'])->name('relations.store');
+            Route::get('/{resourceSlug}/{recordId}/relations/{relationName}/attachable', [\PolyPanel\Http\Controllers\RelationManagerController::class, 'attachable'])->name('relations.attachable');
+            Route::post('/{resourceSlug}/{recordId}/relations/{relationName}/attach', [\PolyPanel\Http\Controllers\RelationManagerController::class, 'attach'])->name('relations.attach');
+            Route::post('/{resourceSlug}/{recordId}/relations/{relationName}/detach', [\PolyPanel\Http\Controllers\RelationManagerController::class, 'detach'])->name('relations.detach');
+            Route::get('/{resourceSlug}/{recordId}/relations/{relationName}/{relatedId}', [\PolyPanel\Http\Controllers\RelationManagerController::class, 'show'])->name('relations.show');
+            Route::put('/{resourceSlug}/{recordId}/relations/{relationName}/{relatedId}', [\PolyPanel\Http\Controllers\RelationManagerController::class, 'update'])->name('relations.update');
+            Route::delete('/{resourceSlug}/{recordId}/relations/{relationName}/{relatedId}', [\PolyPanel\Http\Controllers\RelationManagerController::class, 'destroy'])->name('relations.destroy');
+
+            Route::get('/{resourceSlug}/{recordId}/edit', [ResourceController::class, 'edit'])->name('resources.edit');
+            Route::get('/{resourceSlug}/{recordId}', [ResourceController::class, 'show'])->name('resources.show');
+            Route::put('/{resourceSlug}/{recordId}', [ResourceController::class, 'update'])->name('resources.update');
+            Route::delete('/{resourceSlug}/{recordId}', [ResourceController::class, 'destroy'])->name('resources.destroy');
+        };
+
         Route::middleware($middleware)
             ->prefix($prefix)
             ->name("polypanel.{$panelId}.")
-            ->group(static function () use ($panel): void {
-                Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
-                Route::get('/search', [\PolyPanel\Http\Controllers\GlobalSearchController::class, 'index'])->name('search');
-                Route::get('/widgets/{widget}', [DashboardController::class, 'widget'])
-                    ->whereNumber('widget')
-                    ->name('widget');
-
+            ->group(static function () use ($panel, $panelId, $defineAppRoutes): void {
                 if ($panel->hasLogin()) {
                     Route::post('/logout', [\PolyPanel\Http\Controllers\AuthController::class, 'logout'])->name('logout');
                     Route::get('/profile', [\PolyPanel\Http\Controllers\AuthController::class, 'showProfile'])->name('profile');
                     Route::put('/profile', [\PolyPanel\Http\Controllers\AuthController::class, 'updateProfile'])->name('profile.update');
                 }
 
-                if ($panel->hasBuilder()) {
-                    Route::get('/builder', [\PolyPanel\Http\Controllers\BuilderController::class, 'index'])->name('builder.index');
-                    Route::post('/builder/modules', [\PolyPanel\Http\Controllers\BuilderController::class, 'store'])->name('builder.store');
-                    Route::get('/builder/modules/{schemaKey}', [\PolyPanel\Http\Controllers\BuilderController::class, 'show'])->name('builder.show');
-                    Route::post('/builder/modules/{schemaKey}/publish', [\PolyPanel\Http\Controllers\BuilderController::class, 'publish'])->name('builder.publish');
-                    Route::post('/builder/modules/{schemaKey}/rollback', [\PolyPanel\Http\Controllers\BuilderController::class, 'rollback'])->name('builder.rollback');
-                    Route::post('/builder/modules/{schemaKey}/preview', [\PolyPanel\Http\Controllers\BuilderController::class, 'preview'])->name('builder.preview');
-                    Route::delete('/builder/modules/{schemaKey}', [\PolyPanel\Http\Controllers\BuilderController::class, 'destroy'])->name('builder.destroy');
+                if ($panel->getTenancy() !== null) {
+                    Route::get('/', [\PolyPanel\Http\Controllers\TenantController::class, 'choose'])->name('tenant.choose');
+                    Route::prefix('{tenant}')
+                        ->middleware([\PolyPanel\Http\Middleware\ResolveTenant::class.':'.$panelId])
+                        ->group($defineAppRoutes);
+                } else {
+                    $defineAppRoutes();
                 }
-
-                Route::get('/{resourceSlug}', [ResourceController::class, 'index'])->name('resources.index');
-                Route::post('/{resourceSlug}', [ResourceController::class, 'store'])->name('resources.store');
-                Route::get('/{resourceSlug}/create', [ResourceController::class, 'create'])->name('resources.create');
-                Route::get('/{resourceSlug}/export', [ResourceController::class, 'export'])->name('resources.export');
-                Route::post('/{resourceSlug}/upload', [ResourceController::class, 'upload'])->name('resources.upload');
-                Route::get('/{resourceSlug}/options/{fieldName}', [ResourceController::class, 'options'])->name('resources.options');
-                Route::post('/{resourceSlug}/options/{fieldName}', [ResourceController::class, 'createOption'])->name('resources.create-option');
-                Route::post('/{resourceSlug}/actions/{scope}/{actionName}', [ResourceController::class, 'runAction'])->name('resources.action');
-                Route::post('/{resourceSlug}/bulk-delete', [ResourceController::class, 'bulkDestroy'])->name('resources.bulk-delete');
-                Route::post('/{resourceSlug}/{recordId}/restore', [ResourceController::class, 'restore'])->name('resources.restore');
-                Route::delete('/{resourceSlug}/{recordId}/force', [ResourceController::class, 'forceDestroy'])->name('resources.force-delete');
-                Route::patch('/{resourceSlug}/{recordId}/columns/{columnName}', [ResourceController::class, 'updateColumn'])->name('resources.update-column');
-
-                Route::get('/{resourceSlug}/{recordId}/relations/{relationName}', [\PolyPanel\Http\Controllers\RelationManagerController::class, 'index'])->name('relations.index');
-                Route::post('/{resourceSlug}/{recordId}/relations/{relationName}', [\PolyPanel\Http\Controllers\RelationManagerController::class, 'store'])->name('relations.store');
-                Route::get('/{resourceSlug}/{recordId}/relations/{relationName}/attachable', [\PolyPanel\Http\Controllers\RelationManagerController::class, 'attachable'])->name('relations.attachable');
-                Route::post('/{resourceSlug}/{recordId}/relations/{relationName}/attach', [\PolyPanel\Http\Controllers\RelationManagerController::class, 'attach'])->name('relations.attach');
-                Route::post('/{resourceSlug}/{recordId}/relations/{relationName}/detach', [\PolyPanel\Http\Controllers\RelationManagerController::class, 'detach'])->name('relations.detach');
-                Route::get('/{resourceSlug}/{recordId}/relations/{relationName}/{relatedId}', [\PolyPanel\Http\Controllers\RelationManagerController::class, 'show'])->name('relations.show');
-                Route::put('/{resourceSlug}/{recordId}/relations/{relationName}/{relatedId}', [\PolyPanel\Http\Controllers\RelationManagerController::class, 'update'])->name('relations.update');
-                Route::delete('/{resourceSlug}/{recordId}/relations/{relationName}/{relatedId}', [\PolyPanel\Http\Controllers\RelationManagerController::class, 'destroy'])->name('relations.destroy');
-
-                Route::get('/{resourceSlug}/{recordId}/edit', [ResourceController::class, 'edit'])->name('resources.edit');
-                Route::get('/{resourceSlug}/{recordId}', [ResourceController::class, 'show'])->name('resources.show');
-                Route::put('/{resourceSlug}/{recordId}', [ResourceController::class, 'update'])->name('resources.update');
-                Route::delete('/{resourceSlug}/{recordId}', [ResourceController::class, 'destroy'])->name('resources.destroy');
             });
     }
 }

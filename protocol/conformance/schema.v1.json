@@ -158,6 +158,20 @@
             },
             "required": ["name", "label", "schema"]
         },
+        "fieldPermissions": {
+            "type": "object",
+            "properties": {
+                "view": {
+                    "type": "array",
+                    "items": { "type": "string", "minLength": 1 }
+                },
+                "edit": {
+                    "type": "array",
+                    "items": { "type": "string", "minLength": 1 }
+                }
+            },
+            "additionalProperties": false
+        },
         "field": {
             "type": "object",
             "properties": {
@@ -192,6 +206,7 @@
                 "remote": { "type": "boolean" },
                 "dependsOn": { "type": "string" },
                 "visibleWhen": { "$ref": "#/$defs/condition" },
+                "permissions": { "$ref": "#/$defs/fieldPermissions" },
                 "default": {},
                 "upload": {
                     "type": "object",

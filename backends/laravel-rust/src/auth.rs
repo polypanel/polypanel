@@ -57,6 +57,7 @@ pub struct Viewer {
     user: Option<Erased>,
     name: Option<String>,
     email: Option<String>,
+    pub(crate) roles: Vec<String>,
     pub(crate) locale: String,
 }
 
@@ -65,11 +66,36 @@ impl Viewer {
     pub(crate) fn of<U: Authenticatable + serde::Serialize + Send + Sync + 'static>(user: U) -> Self {
         let fields = serde_json::to_value(&user).unwrap_or_default();
         let text = |name: &str| fields.get(name).and_then(|value| value.as_str()).map(str::to_owned);
+        let mut roles = Vec::new();
+        if let Some(arr) = fields.get("roles").and_then(|v| v.as_array()) {
+            for item in arr {
+                if let Some(s) = item.as_str().map(str::trim).filter(|s| !s.is_empty()) {
+                    roles.push(s.to_owned());
+                } else if let Some(s) = item
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
+                    roles.push(s.to_owned());
+                }
+            }
+        }
+        if let Some(role) = fields
+            .get("role")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            && !roles.iter().any(|r| r == role)
+        {
+            roles.push(role.to_owned());
+        }
         Viewer {
             id: serde_json::to_value(user.auth_id()).ok(),
             user: Some(Arc::new(user) as Erased),
             name: text("name"),
             email: text("email"),
+            roles,
             locale: String::new(),
         }
     }
@@ -110,6 +136,11 @@ impl Viewer {
     /// The user's `email` field, shown in the panel's user menu.
     pub fn email(&self) -> Option<&str> {
         self.email.as_deref()
+    }
+
+    /// RBAC roles resolved for this viewer (used by Field-Level RBAC enforcement).
+    pub fn roles(&self) -> &[String] {
+        &self.roles
     }
 }
 

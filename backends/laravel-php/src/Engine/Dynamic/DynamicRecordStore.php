@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace PolyPanel\Engine\Dynamic;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use PolyPanel\Engine\SchemaEngine;
 use PolyPanel\Engine\SchemaRecord;
+use PolyPanel\Tenancy\TenantContext;
 
 /**
  * Unified CRUD and query store for dynamic modules persisted in `dynamic_records`,
- * accelerated by `dynamic_record_indexes` for fast search, filtering, and sorting.
+ * accelerated by `dynamic_record_indexes` for fast search, filtering, and sorting,
+ * with transactional immutable audit logging in `dynamic_record_revisions`.
  */
 class DynamicRecordStore
 {
@@ -19,11 +22,119 @@ class DynamicRecordStore
         private readonly SchemaValidatorNormalizer $normalizer,
         private readonly string $recordsTable = 'dynamic_records',
         private readonly string $indexesTable = 'dynamic_record_indexes',
+        private readonly string $revisionsTable = 'dynamic_record_revisions',
     ) {}
+
+    private function activeTenantId(?string $explicit = null): ?string
+    {
+        if ($explicit !== null) {
+            return $explicit;
+        }
+
+        if (! function_exists('app') || ! app()->bound(TenantContext::class)) {
+            return null;
+        }
+
+        $ctx = app(TenantContext::class);
+
+        return $ctx->isSingleDatabase() ? $ctx->idAsString() : null;
+    }
+
+    private function hasRevisionsTable(): bool
+    {
+        try {
+            return Schema::hasTable($this->revisionsTable);
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $before
+     * @param  array<string, mixed>|null  $after
+     * @return array<int, string>
+     */
+    private function computeChangedFields(?array $before, ?array $after): array
+    {
+        if ($before === null && $after !== null) {
+            $keys = array_keys($after);
+            sort($keys);
+
+            return array_values(array_map('strval', $keys));
+        }
+        if ($before !== null && $after === null) {
+            $keys = array_keys($before);
+            sort($keys);
+
+            return array_values(array_map('strval', $keys));
+        }
+        if ($before === null || $after === null) {
+            return [];
+        }
+
+        $allKeys = array_unique(array_merge(array_keys($before), array_keys($after)));
+        sort($allKeys);
+        $changed = [];
+        foreach ($allKeys as $key) {
+            $bExists = array_key_exists($key, $before);
+            $aExists = array_key_exists($key, $after);
+            if ($bExists !== $aExists || ($before[$key] ?? null) !== ($after[$key] ?? null)) {
+                $changed[] = (string) $key;
+            }
+        }
+
+        return $changed;
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $before
+     * @param  array<string, mixed>|null  $after
+     * @param  array{id?: string|null, name?: string|null}|null  $actor
+     */
+    private function writeRevision(
+        int $recordId,
+        string $schemaKey,
+        int $schemaVersion,
+        ?string $tenantId,
+        string $action,
+        ?array $before,
+        ?array $after,
+        ?array $actor = null,
+    ): void {
+        if (! $this->hasRevisionsTable()) {
+            return;
+        }
+
+        $changed = $this->computeChangedFields($before, $after);
+        DB::table($this->revisionsTable)->insert([
+            'record_id' => $recordId,
+            'schema_key' => $schemaKey,
+            'schema_version' => $schemaVersion,
+            'tenant_id' => $tenantId,
+            'action' => $action,
+            'actor_id' => isset($actor['id']) && $actor['id'] !== null ? (string) $actor['id'] : null,
+            'actor_name' => isset($actor['name']) && $actor['name'] !== null ? (string) $actor['name'] : null,
+            'before_payload' => $before !== null ? json_encode($before, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null,
+            'after_payload' => $after !== null ? json_encode($after, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null,
+            'changed_fields' => json_encode($changed, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'created_at' => now(),
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function decodeRowPayload(object $row): array
+    {
+        $decoded = is_string($row->payload) ? json_decode($row->payload, true) : $row->payload;
+
+        return is_array($decoded) ? $decoded : [];
+    }
 
     /**
      * @param  array<string, mixed>  $payload
      * @param  array<string, mixed>|null  $meta
+     * @param  array{id?: string|null, name?: string|null}|null  $actor
      * @return array<string, mixed>
      */
     public function create(
@@ -32,15 +143,17 @@ class DynamicRecordStore
         ?string $tenantId = null,
         ?string $context = null,
         ?array $meta = null,
+        ?array $actor = null,
     ): array {
         $payload = DeclarativeLogic::applyComputedFields($schema->schema, $payload);
         $now = now();
+        $resolvedTenantId = $this->activeTenantId($tenantId);
 
-        $id = DB::transaction(function () use ($schema, $payload, $tenantId, $context, $meta, $now): int {
+        $id = DB::transaction(function () use ($schema, $payload, $resolvedTenantId, $context, $meta, $now, $actor): int {
             $id = (int) DB::table($this->recordsTable)->insertGetId([
                 'schema_key' => $schema->key,
                 'schema_version' => $schema->version,
-                'tenant_id' => $tenantId,
+                'tenant_id' => $resolvedTenantId,
                 'context' => $context,
                 'payload' => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
                 'meta' => $meta !== null ? json_encode($meta, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null,
@@ -49,6 +162,16 @@ class DynamicRecordStore
             ]);
 
             $this->syncIndexes($id, $schema, $payload);
+            $this->writeRevision(
+                recordId: $id,
+                schemaKey: $schema->key,
+                schemaVersion: $schema->version,
+                tenantId: $resolvedTenantId,
+                action: 'created',
+                before: null,
+                after: $payload,
+                actor: $actor,
+            );
 
             return $id;
         });
@@ -58,32 +181,58 @@ class DynamicRecordStore
 
     /**
      * @param  array<string, mixed>  $payload
+     * @param  array{id?: string|null, name?: string|null}|null  $actor
      * @return array<string, mixed>|null
      */
-    public function update(SchemaRecord $schema, int|string $id, array $payload): ?array
-    {
-        $existing = DB::table($this->recordsTable)
+    public function update(
+        SchemaRecord $schema,
+        int|string $id,
+        array $payload,
+        ?array $actor = null,
+        string $action = 'updated',
+    ): ?array {
+        $tenantId = $this->activeTenantId();
+        $existingQuery = DB::table($this->recordsTable)
             ->where('schema_key', $schema->key)
             ->where('id', $id)
-            ->whereNull('deleted_at')
-            ->first();
+            ->whereNull('deleted_at');
+
+        if ($tenantId !== null) {
+            $existingQuery->where('tenant_id', $tenantId);
+        }
+
+        $existing = $existingQuery->first();
 
         if ($existing === null) {
             return null;
         }
 
+        $beforePayload = $this->decodeRowPayload($existing);
         $payload = DeclarativeLogic::applyComputedFields($schema->schema, $payload);
+        $rowTenantId = $existing->tenant_id !== null ? (string) $existing->tenant_id : $tenantId;
 
-        DB::transaction(function () use ($schema, $id, $payload): void {
-            DB::table($this->recordsTable)
-                ->where('id', $id)
-                ->update([
-                    'schema_version' => $schema->version,
-                    'payload' => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-                    'updated_at' => now(),
-                ]);
+        DB::transaction(function () use ($schema, $id, $payload, $tenantId, $rowTenantId, $beforePayload, $actor, $action): void {
+            $updateQuery = DB::table($this->recordsTable)->where('id', $id);
+            if ($tenantId !== null) {
+                $updateQuery->where('tenant_id', $tenantId);
+            }
+            $updateQuery->update([
+                'schema_version' => $schema->version,
+                'payload' => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                'updated_at' => now(),
+            ]);
 
             $this->syncIndexes((int) $id, $schema, $payload);
+            $this->writeRevision(
+                recordId: (int) $id,
+                schemaKey: $schema->key,
+                schemaVersion: $schema->version,
+                tenantId: $rowTenantId,
+                action: $action,
+                before: $beforePayload,
+                after: $payload,
+                actor: $actor,
+            );
         });
 
         return $this->find($schema->key, $id, false, $schema);
@@ -97,6 +246,10 @@ class DynamicRecordStore
         $query = DB::table($this->recordsTable)
             ->where('schema_key', $schemaKey)
             ->where('id', $id);
+
+        if (($tenantId = $this->activeTenantId()) !== null) {
+            $query->where('tenant_id', $tenantId);
+        }
 
         if (! $withTrashed) {
             $query->whereNull('deleted_at');
@@ -115,66 +268,280 @@ class DynamicRecordStore
         return $this->hydrateRow($row, $softDeletes, $resolvedSchema);
     }
 
-    public function delete(string $schemaKey, int|string $id, bool $softDeletes = true): bool
+    /**
+     * @param  array{id?: string|null, name?: string|null}|null  $actor
+     */
+    public function delete(string $schemaKey, int|string $id, bool $softDeletes = true, ?array $actor = null): bool
     {
-        $query = DB::table($this->recordsTable)
+        $tenantId = $this->activeTenantId();
+        $baseQuery = DB::table($this->recordsTable)
             ->where('schema_key', $schemaKey)
             ->where('id', $id);
 
-        if ($softDeletes) {
-            return $query->whereNull('deleted_at')->update(['deleted_at' => now()]) > 0;
+        if ($tenantId !== null) {
+            $baseQuery->where('tenant_id', $tenantId);
         }
 
-        return DB::transaction(function () use ($query, $id): bool {
-            DB::table($this->indexesTable)->where('record_id', $id)->delete();
+        if ($softDeletes) {
+            return DB::transaction(function () use ($baseQuery, $schemaKey, $id, $tenantId, $actor): bool {
+                $existing = (clone $baseQuery)->whereNull('deleted_at')->first();
+                if ($existing === null) {
+                    return false;
+                }
+                $updated = (clone $baseQuery)->whereNull('deleted_at')->update(['deleted_at' => now()]);
+                if ($updated > 0) {
+                    $before = $this->decodeRowPayload($existing);
+                    $this->writeRevision(
+                        recordId: (int) $id,
+                        schemaKey: $schemaKey,
+                        schemaVersion: (int) $existing->schema_version,
+                        tenantId: $existing->tenant_id !== null ? (string) $existing->tenant_id : $tenantId,
+                        action: 'deleted',
+                        before: $before,
+                        after: $before,
+                        actor: $actor,
+                    );
+                }
 
-            return $query->delete() > 0;
-        });
+                return $updated > 0;
+            });
+        }
+
+        return $this->forceDelete($schemaKey, $id, $actor);
     }
 
     /**
      * @param  array<int, int|string>  $ids
+     * @param  array{id?: string|null, name?: string|null}|null  $actor
      */
-    public function bulkDelete(string $schemaKey, array $ids, bool $softDeletes = true): int
+    public function bulkDelete(string $schemaKey, array $ids, bool $softDeletes = true, ?array $actor = null): int
     {
         if ($ids === []) {
             return 0;
         }
 
-        $query = DB::table($this->recordsTable)
-            ->where('schema_key', $schemaKey)
-            ->whereIn('id', $ids);
-
-        if ($softDeletes) {
-            return $query->whereNull('deleted_at')->update(['deleted_at' => now()]);
+        $count = 0;
+        foreach ($ids as $id) {
+            if ($this->delete($schemaKey, $id, $softDeletes, $actor)) {
+                $count++;
+            }
         }
 
-        return DB::transaction(function () use ($query, $ids): int {
-            DB::table($this->indexesTable)->whereIn('record_id', $ids)->delete();
-
-            return $query->delete();
-        });
+        return $count;
     }
 
-    public function restore(string $schemaKey, int|string $id): bool
+    /**
+     * @param  array{id?: string|null, name?: string|null}|null  $actor
+     */
+    public function restore(string $schemaKey, int|string $id, ?array $actor = null): bool
     {
-        return DB::table($this->recordsTable)
-            ->where('schema_key', $schemaKey)
-            ->where('id', $id)
-            ->whereNotNull('deleted_at')
-            ->update(['deleted_at' => null, 'updated_at' => now()]) > 0;
-    }
+        $tenantId = $this->activeTenantId();
 
-    public function forceDelete(string $schemaKey, int|string $id): bool
-    {
-        return DB::transaction(function () use ($schemaKey, $id): bool {
-            DB::table($this->indexesTable)->where('record_id', $id)->delete();
-
-            return DB::table($this->recordsTable)
+        return DB::transaction(function () use ($schemaKey, $id, $tenantId, $actor): bool {
+            $query = DB::table($this->recordsTable)
                 ->where('schema_key', $schemaKey)
                 ->where('id', $id)
-                ->delete() > 0;
+                ->whereNotNull('deleted_at');
+
+            if ($tenantId !== null) {
+                $query->where('tenant_id', $tenantId);
+            }
+
+            $existing = (clone $query)->first();
+            if ($existing === null) {
+                return false;
+            }
+
+            $updated = $query->update(['deleted_at' => null, 'updated_at' => now()]);
+            if ($updated > 0) {
+                $payload = $this->decodeRowPayload($existing);
+                $this->writeRevision(
+                    recordId: (int) $id,
+                    schemaKey: $schemaKey,
+                    schemaVersion: (int) $existing->schema_version,
+                    tenantId: $existing->tenant_id !== null ? (string) $existing->tenant_id : $tenantId,
+                    action: 'restored',
+                    before: $payload,
+                    after: $payload,
+                    actor: $actor,
+                );
+            }
+
+            return $updated > 0;
         });
+    }
+
+    /**
+     * @param  array{id?: string|null, name?: string|null}|null  $actor
+     */
+    public function forceDelete(string $schemaKey, int|string $id, ?array $actor = null): bool
+    {
+        $tenantId = $this->activeTenantId();
+
+        return DB::transaction(function () use ($schemaKey, $id, $tenantId, $actor): bool {
+            $query = DB::table($this->recordsTable)
+                ->where('schema_key', $schemaKey)
+                ->where('id', $id);
+
+            if ($tenantId !== null) {
+                $query->where('tenant_id', $tenantId);
+            }
+
+            $existing = (clone $query)->first();
+            if ($existing === null) {
+                return false;
+            }
+
+            $deleted = $query->delete();
+            if ($deleted > 0) {
+                DB::table($this->indexesTable)->where('record_id', $id)->delete();
+                $this->writeRevision(
+                    recordId: (int) $id,
+                    schemaKey: $schemaKey,
+                    schemaVersion: (int) $existing->schema_version,
+                    tenantId: $existing->tenant_id !== null ? (string) $existing->tenant_id : $tenantId,
+                    action: 'force_deleted',
+                    before: $this->decodeRowPayload($existing),
+                    after: null,
+                    actor: $actor,
+                );
+            }
+
+            return $deleted > 0;
+        });
+    }
+
+    /**
+     * Return immutable revision history for a dynamic record, newest first.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function revisions(string $schemaKey, int|string $recordId): array
+    {
+        if (! $this->hasRevisionsTable()) {
+            return [];
+        }
+
+        $query = DB::table($this->revisionsTable)
+            ->where('schema_key', $schemaKey)
+            ->where('record_id', (int) $recordId);
+
+        if (($tenantId = $this->activeTenantId()) !== null) {
+            $query->where('tenant_id', $tenantId);
+        }
+
+        $rows = $query->orderByDesc('id')->get();
+        $out = [];
+        foreach ($rows as $row) {
+            $before = is_string($row->before_payload) ? json_decode($row->before_payload, true) : $row->before_payload;
+            $after = is_string($row->after_payload) ? json_decode($row->after_payload, true) : $row->after_payload;
+            $changed = is_string($row->changed_fields) ? json_decode($row->changed_fields, true) : $row->changed_fields;
+
+            $out[] = [
+                'id' => (int) $row->id,
+                'record_id' => (int) $row->record_id,
+                'schema_key' => (string) $row->schema_key,
+                'schema_version' => (int) $row->schema_version,
+                'tenant_id' => $row->tenant_id !== null ? (string) $row->tenant_id : null,
+                'action' => (string) $row->action,
+                'actor_id' => $row->actor_id !== null ? (string) $row->actor_id : null,
+                'actor_name' => $row->actor_name !== null ? (string) $row->actor_name : null,
+                'before_payload' => is_array($before) ? $before : null,
+                'after_payload' => is_array($after) ? $after : null,
+                'changed_fields' => is_array($changed) ? array_values($changed) : [],
+                'created_at' => (string) $row->created_at,
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Revert a dynamic record to a historical revision snapshot inside a transaction,
+     * preserving fields that `$roles` are not permitted to edit and appending a `reverted` revision.
+     *
+     * @param  array<int, string>  $roles
+     * @param  array{id?: string|null, name?: string|null}|null  $actor
+     * @return array<string, mixed>|null
+     */
+    public function restoreRevision(
+        SchemaRecord $schema,
+        int|string $recordId,
+        int|string $revisionId,
+        array $roles = [],
+        ?array $actor = null,
+    ): ?array {
+        if (! $this->hasRevisionsTable()) {
+            return null;
+        }
+
+        $tenantId = $this->activeTenantId();
+        $revQuery = DB::table($this->revisionsTable)
+            ->where('schema_key', $schema->key)
+            ->where('record_id', (int) $recordId)
+            ->where('id', (int) $revisionId);
+
+        if ($tenantId !== null) {
+            $revQuery->where('tenant_id', $tenantId);
+        }
+
+        $revRow = $revQuery->first();
+        if ($revRow === null) {
+            return null;
+        }
+
+        $snapshot = is_string($revRow->after_payload) ? json_decode($revRow->after_payload, true) : $revRow->after_payload;
+        if (! is_array($snapshot)) {
+            $snapshot = is_string($revRow->before_payload) ? json_decode($revRow->before_payload, true) : $revRow->before_payload;
+        }
+        if (! is_array($snapshot)) {
+            return null;
+        }
+
+        $recQuery = DB::table($this->recordsTable)
+            ->where('schema_key', $schema->key)
+            ->where('id', (int) $recordId);
+
+        if ($tenantId !== null) {
+            $recQuery->where('tenant_id', $tenantId);
+        }
+
+        $existing = $recQuery->first();
+        if ($existing === null) {
+            return null;
+        }
+
+        $currentPayload = $this->decodeRowPayload($existing);
+        $restoredPayload = FieldRbac::mergeProtectedValues($schema->schema, $snapshot, $currentPayload, $roles);
+        $restoredPayload = DeclarativeLogic::applyComputedFields($schema->schema, $restoredPayload);
+        $rowTenantId = $existing->tenant_id !== null ? (string) $existing->tenant_id : $tenantId;
+
+        DB::transaction(function () use ($schema, $recordId, $tenantId, $rowTenantId, $currentPayload, $restoredPayload, $actor): void {
+            $upd = DB::table($this->recordsTable)->where('id', (int) $recordId);
+            if ($tenantId !== null) {
+                $upd->where('tenant_id', $tenantId);
+            }
+            $upd->update([
+                'schema_version' => $schema->version,
+                'payload' => json_encode($restoredPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                'deleted_at' => null,
+                'updated_at' => now(),
+            ]);
+
+            $this->syncIndexes((int) $recordId, $schema, $restoredPayload);
+            $this->writeRevision(
+                recordId: (int) $recordId,
+                schemaKey: $schema->key,
+                schemaVersion: $schema->version,
+                tenantId: $rowTenantId,
+                action: 'reverted',
+                before: $currentPayload,
+                after: $restoredPayload,
+                actor: $actor,
+            );
+        });
+
+        return $this->find($schema->key, $recordId, false, $schema);
     }
 
     /**
@@ -192,6 +559,10 @@ class DynamicRecordStore
         $query = DB::table($this->recordsTable.' as dr')
             ->select('dr.*')
             ->where('dr.schema_key', $schema->key);
+
+        if (($tenantId = $this->activeTenantId()) !== null) {
+            $query->where('dr.tenant_id', $tenantId);
+        }
 
         if ($softDeletes) {
             $trashed = $filtersInput['trashed'] ?? '';
@@ -450,9 +821,15 @@ class DynamicRecordStore
                 return [];
             }
 
-            $rows = DB::table($this->recordsTable)
+            $query = DB::table($this->recordsTable)
                 ->where('schema_key', $targetKey)
-                ->whereNull('deleted_at')
+                ->whereNull('deleted_at');
+
+            if (($tenantId = $this->activeTenantId()) !== null) {
+                $query->where('tenant_id', $tenantId);
+            }
+
+            $rows = $query
                 ->orderByDesc('id')
                 ->limit($limit)
                 ->get();

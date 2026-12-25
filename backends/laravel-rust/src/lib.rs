@@ -105,7 +105,10 @@ pub mod prelude {
         Group, IconColumn, ImageColumn, SelectColumn, SelectFilter, Split, Stack, Summary, Table, TableLayout,
         TernaryFilter, TextColumn, TextInputColumn, ToggleColumn,
     };
-    pub use crate::tenancy::{SubscribedFuture, Tenancy, Tenant, TenantBilling};
+    pub use crate::tenancy::{
+        DatabaseUrlColumnResolver, SubscribedFuture, Tenancy, TenancyMode, Tenant, TenantBilling,
+        TenantDatabaseResolver,
+    };
     pub use crate::widgets::{Chart, ChartType, CustomWidget, Stat, TableWidget, Widget, WidgetContext};
 }
 
@@ -417,6 +420,11 @@ fn resource_routes(route: &mut Router, base: &str) {
     route.post(
         &format!("{base}/actions/{{scope}}/{{action}}/form-state"),
         handlers::action_form_state,
+    );
+    route.get(&format!("{base}/{{record}}/revisions"), handlers::revisions);
+    route.post(
+        &format!("{base}/{{record}}/revisions/{{revision}}/restore"),
+        handlers::restore_revision,
     );
     route.get(&format!("{base}/{{record}}"), handlers::view);
     route.get(&format!("{base}/{{record}}/edit"), handlers::edit);

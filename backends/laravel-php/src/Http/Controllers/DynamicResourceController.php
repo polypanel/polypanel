@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PolyPanel\Http\Controllers;
 
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -11,6 +12,7 @@ use Inertia\Response;
 use PolyPanel\Engine\Dynamic\DeclarativeLogic;
 use PolyPanel\Engine\Dynamic\DynamicModuleResolver;
 use PolyPanel\Engine\Dynamic\DynamicRecordStore;
+use PolyPanel\Engine\Dynamic\FieldRbac;
 use PolyPanel\Engine\Dynamic\SchemaValidatorNormalizer;
 use PolyPanel\Engine\SchemaRecord;
 use PolyPanel\Panel;
@@ -22,6 +24,10 @@ use PolyPanel\Support\Str;
  */
 class DynamicResourceController
 {
+    private const META_KEYS = [
+        'id', '_schema_version', 'created_at', 'updated_at', 'deleted_at', '_can', '_hiddenActions',
+    ];
+
     public function __construct(
         private readonly DynamicRecordStore $store,
         private readonly SchemaValidatorNormalizer $normalizer,
@@ -30,6 +36,7 @@ class DynamicResourceController
     public function index(Request $request, Panel $panel, SchemaRecord $schema): Response
     {
         $slug = DynamicModuleResolver::slugFor($schema);
+        $roles = $panel->rolesFor($request->user());
         $filtersInput = $request->input('filters', []);
         if (! is_array($filtersInput)) {
             $filtersInput = [];
@@ -53,7 +60,12 @@ class DynamicResourceController
             'filters' => $filtersInput,
         ]);
 
-        $tableSchema = $this->tableSchema($schema, $softDeletes);
+        $records['data'] = array_map(
+            static fn (array $row): array => FieldRbac::redactRecord($schema->schema, $row, $roles),
+            $records['data'],
+        );
+
+        $tableSchema = FieldRbac::filterTable($this->tableSchema($schema, $softDeletes), $schema->schema, $roles);
 
         return Inertia::render('PolyPanel/ListRecords', [
             'panel' => $panel->toProps($request, $slug),
@@ -75,21 +87,28 @@ class DynamicResourceController
     public function create(Request $request, Panel $panel, SchemaRecord $schema): Response
     {
         $slug = DynamicModuleResolver::slugFor($schema);
+        $roles = $panel->rolesFor($request->user());
+        $rawForm = is_array($schema->schema['form'] ?? null) ? $schema->schema['form'] : ['columns' => 1, 'fields' => []];
+        $form = FieldRbac::filterForm($this->hydrateFormRelations($rawForm), $roles);
+        $defaults = FieldRbac::redactRecord($schema->schema, $this->normalizer->defaults($schema->schema), $roles);
 
         return Inertia::render('PolyPanel/CreateRecord', [
             'panel' => $panel->toProps($request, $slug),
             'resource' => $this->resourceProps($panel, $schema),
-            'form' => $this->hydrateFormRelations($schema->schema['form'] ?? ['columns' => 1, 'fields' => []]),
-            'record' => $this->normalizer->defaults($schema->schema),
+            'form' => $form,
+            'record' => $defaults,
         ]);
     }
 
     public function store(Request $request, Panel $panel, SchemaRecord $schema): RedirectResponse
     {
         $slug = DynamicModuleResolver::slugFor($schema);
-        $payload = $this->normalizer->validateAndNormalize($schema, $request->all(), isUpdate: false);
+        $roles = $panel->rolesFor($request->user());
+        $writeSchema = FieldRbac::schemaForWrite($schema, $roles);
+        $payload = $this->normalizer->validateAndNormalize($writeSchema, $request->all(), isUpdate: false);
+        $payload = FieldRbac::mergeProtectedValues($schema->schema, $payload, null, $roles);
 
-        $this->store->create($schema, $payload);
+        $this->store->create($schema, $payload, actor: $this->actorFromRequest($request));
         $this->flash($request, 'success', "{$this->label($schema)} created.");
 
         return redirect()->to($panel->url($slug));
@@ -98,21 +117,24 @@ class DynamicResourceController
     public function show(Request $request, Panel $panel, SchemaRecord $schema, string $recordId): Response
     {
         $slug = DynamicModuleResolver::slugFor($schema);
+        $roles = $panel->rolesFor($request->user());
         $record = $this->store->find($schema->key, $recordId, withTrashed: true, schema: $schema);
         if ($record === null) {
             abort(404);
         }
 
-        $infolist = is_array($schema->schema['infolist'] ?? null)
+        $rawInfolist = is_array($schema->schema['infolist'] ?? null)
             ? $schema->schema['infolist']
             : $this->mirrorFormToInfolist($schema->schema['form'] ?? ['columns' => 1, 'fields' => []]);
+        $infolist = FieldRbac::filterInfolist($rawInfolist, $schema->schema, $roles);
+        $redactedRecord = FieldRbac::redactRecord($schema->schema, $record, $roles);
 
         return Inertia::render('PolyPanel/ViewRecord', [
             'panel' => $panel->toProps($request, $slug),
             'resource' => $this->resourceProps($panel, $schema, ($record['_can']['trashed'] ?? false) === true),
             'infolist' => $infolist,
-            'record' => $record,
-            'recordTitle' => $this->recordTitle($schema, $record),
+            'record' => $redactedRecord,
+            'recordTitle' => $this->recordTitle($schema, $redactedRecord),
             'recordUrl' => $panel->url($slug, (string) $record['id']),
             'actions' => DeclarativeLogic::workflowActionSchemas($schema->schema),
             'hiddenActions' => $record['_hiddenActions'] ?? [],
@@ -122,6 +144,7 @@ class DynamicResourceController
     public function edit(Request $request, Panel $panel, SchemaRecord $schema, string $recordId): Response
     {
         $slug = DynamicModuleResolver::slugFor($schema);
+        $roles = $panel->rolesFor($request->user());
         $record = $this->store->find($schema->key, $recordId, withTrashed: false, schema: $schema);
         if ($record === null) {
             abort(404);
@@ -133,12 +156,16 @@ class DynamicResourceController
             }
         }
 
+        $rawForm = is_array($schema->schema['form'] ?? null) ? $schema->schema['form'] : ['columns' => 1, 'fields' => []];
+        $form = FieldRbac::filterForm($this->hydrateFormRelations($rawForm), $roles);
+        $redactedRecord = FieldRbac::redactRecord($schema->schema, $record, $roles);
+
         return Inertia::render('PolyPanel/EditRecord', [
             'panel' => $panel->toProps($request, $slug),
             'resource' => $this->resourceProps($panel, $schema),
-            'form' => $this->hydrateFormRelations($schema->schema['form'] ?? ['columns' => 1, 'fields' => []]),
-            'record' => $record,
-            'recordTitle' => $this->recordTitle($schema, $record),
+            'form' => $form,
+            'record' => $redactedRecord,
+            'recordTitle' => $this->recordTitle($schema, $redactedRecord),
             'recordUrl' => $panel->url($slug, (string) $record['id']),
         ]);
     }
@@ -146,13 +173,18 @@ class DynamicResourceController
     public function update(Request $request, Panel $panel, SchemaRecord $schema, string $recordId): RedirectResponse
     {
         $slug = DynamicModuleResolver::slugFor($schema);
+        $roles = $panel->rolesFor($request->user());
         $existing = $this->store->find($schema->key, $recordId, withTrashed: false, schema: $schema);
         if ($existing === null) {
             abort(404);
         }
 
-        $payload = $this->normalizer->validateAndNormalize($schema, $request->all(), isUpdate: true, existingPayload: $existing);
-        $this->store->update($schema, $recordId, $payload);
+        $cleanExisting = $this->stripMeta($existing);
+        $writeSchema = FieldRbac::schemaForWrite($schema, $roles);
+        $payload = $this->normalizer->validateAndNormalize($writeSchema, $request->all(), isUpdate: true, existingPayload: $cleanExisting);
+        $payload = FieldRbac::mergeProtectedValues($schema->schema, $payload, $cleanExisting, $roles);
+
+        $this->store->update($schema, $recordId, $payload, actor: $this->actorFromRequest($request));
         $this->flash($request, 'success', "{$this->label($schema)} saved.");
 
         return redirect()->to($panel->url($slug));
@@ -163,7 +195,7 @@ class DynamicResourceController
         $slug = DynamicModuleResolver::slugFor($schema);
         $softDeletes = (bool) ($schema->schema['resource']['softDeletes'] ?? true);
 
-        if (! $this->store->delete($schema->key, $recordId, $softDeletes)) {
+        if (! $this->store->delete($schema->key, $recordId, $softDeletes, $this->actorFromRequest($request))) {
             abort(404);
         }
 
@@ -179,7 +211,7 @@ class DynamicResourceController
         $softDeletes = (bool) ($schema->schema['resource']['softDeletes'] ?? true);
 
         if (is_array($ids) && $ids !== []) {
-            $deleted = $this->store->bulkDelete($schema->key, $ids, $softDeletes);
+            $deleted = $this->store->bulkDelete($schema->key, $ids, $softDeletes, $this->actorFromRequest($request));
             $this->flash($request, 'success', "Deleted {$deleted} records.");
         }
 
@@ -189,7 +221,7 @@ class DynamicResourceController
     public function restore(Request $request, Panel $panel, SchemaRecord $schema, string $recordId): RedirectResponse
     {
         $slug = DynamicModuleResolver::slugFor($schema);
-        if (! $this->store->restore($schema->key, $recordId)) {
+        if (! $this->store->restore($schema->key, $recordId, $this->actorFromRequest($request))) {
             abort(404);
         }
 
@@ -201,7 +233,7 @@ class DynamicResourceController
     public function forceDestroy(Request $request, Panel $panel, SchemaRecord $schema, string $recordId): RedirectResponse
     {
         $slug = DynamicModuleResolver::slugFor($schema);
-        if (! $this->store->forceDelete($schema->key, $recordId)) {
+        if (! $this->store->forceDelete($schema->key, $recordId, $this->actorFromRequest($request))) {
             abort(404);
         }
 
@@ -227,22 +259,111 @@ class DynamicResourceController
             abort(404);
         }
 
-        // Strip runtime metadata before persisting transition payload.
-        $cleanPayload = array_filter(
-            $record,
-            static fn (string $k): bool => ! in_array($k, ['id', '_schema_version', 'created_at', 'updated_at', 'deleted_at', '_can', '_hiddenActions'], true),
-            ARRAY_FILTER_USE_KEY,
-        );
-
+        $cleanPayload = $this->stripMeta($record);
         $result = DeclarativeLogic::applyTransition($schema->schema, $cleanPayload, $actionName);
         if (! $result['ok']) {
             abort(422, $result['error'] ?? 'Illegal workflow transition.');
         }
 
-        $this->store->update($schema, (string) $recordId, $result['payload'] ?? $cleanPayload);
+        $cleanAction = str_starts_with($actionName, 'workflow:') ? $actionName : "workflow:{$actionName}";
+        $this->store->update(
+            $schema,
+            (string) $recordId,
+            $result['payload'] ?? $cleanPayload,
+            actor: $this->actorFromRequest($request),
+            action: $cleanAction,
+        );
         $this->flash($request, 'success', ($result['label'] ?? $actionName).' completed.');
 
         return redirect()->to($panel->url($slug));
+    }
+
+    public function revisions(Request $request, Panel $panel, SchemaRecord $schema, string $recordId): JsonResponse
+    {
+        $record = $this->store->find($schema->key, $recordId, withTrashed: true, schema: $schema);
+        if ($record === null) {
+            abort(404);
+        }
+
+        $roles = $panel->rolesFor($request->user());
+        $revisions = FieldRbac::redactRevisions(
+            $schema->schema,
+            $this->store->revisions($schema->key, $recordId),
+            $roles,
+        );
+
+        return response()->json([
+            'record_id' => (int) $record['id'],
+            'schema_key' => $schema->key,
+            'revisions' => $revisions,
+        ]);
+    }
+
+    public function restoreRevision(
+        Request $request,
+        Panel $panel,
+        SchemaRecord $schema,
+        string $recordId,
+        string $revisionId,
+    ): JsonResponse|RedirectResponse {
+        $roles = $panel->rolesFor($request->user());
+        $restored = $this->store->restoreRevision(
+            $schema,
+            $recordId,
+            $revisionId,
+            $roles,
+            $this->actorFromRequest($request),
+        );
+
+        if ($restored === null) {
+            abort(404);
+        }
+
+        if ($request->expectsJson() && ! $request->header('X-Inertia')) {
+            return response()->json([
+                'ok' => true,
+                'record' => FieldRbac::redactRecord($schema->schema, $restored, $roles),
+            ]);
+        }
+
+        $slug = DynamicModuleResolver::slugFor($schema);
+        $this->flash($request, 'success', "{$this->label($schema)} reverted to revision #{$revisionId}.");
+
+        return redirect()->to($panel->url($slug, (string) $recordId));
+    }
+
+    /**
+     * @param  array<string, mixed>  $record
+     * @return array<string, mixed>
+     */
+    private function stripMeta(array $record): array
+    {
+        return array_filter(
+            $record,
+            static fn (string $k): bool => ! in_array($k, self::META_KEYS, true),
+            ARRAY_FILTER_USE_KEY,
+        );
+    }
+
+    /**
+     * @return array{id: string|null, name: string|null}|null
+     */
+    private function actorFromRequest(Request $request): ?array
+    {
+        $user = $request->user();
+        if ($user === null) {
+            return null;
+        }
+
+        $id = method_exists($user, 'getAuthIdentifier')
+            ? $user->getAuthIdentifier()
+            : ($user->id ?? null);
+        $name = data_get($user, 'name') ?? data_get($user, 'email');
+
+        return [
+            'id' => $id !== null ? (string) $id : null,
+            'name' => is_string($name) && $name !== '' ? $name : null,
+        ];
     }
 
     /**

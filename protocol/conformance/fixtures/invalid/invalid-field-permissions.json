@@ -1,0 +1,23 @@
+{
+    "schema_version": 1,
+    "schema_key": "admin.bad-permissions",
+    "resource": {
+        "slug": "bad-permissions",
+        "label": "Bad Permission",
+        "pluralLabel": "Bad Permissions"
+    },
+    "form": {
+        "columns": 1,
+        "fields": [
+            {
+                "name": "salary",
+                "kind": "number",
+                "label": "Salary",
+                "permissions": {
+                    "view": [""],
+                    "delete": ["admin"]
+                }
+            }
+        ]
+    }
+}

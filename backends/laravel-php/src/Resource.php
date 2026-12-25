@@ -170,13 +170,30 @@ abstract class Resource
     }
 
     /**
+     * Whether this resource's rows belong to the active tenant in Single-Database multi-tenancy mode.
+     */
+    public function scopedToTenant(): bool
+    {
+        return true;
+    }
+
+    /**
      * @return Builder<Model>
      */
     public function query(): Builder
     {
         $modelClass = $this->model();
+        $query = $modelClass::query();
 
-        return $modelClass::query();
+        if ($this->scopedToTenant() && function_exists('app') && app()->bound(\PolyPanel\Tenancy\TenantContext::class)) {
+            /** @var \PolyPanel\Tenancy\TenantContext $tenant */
+            $tenant = app(\PolyPanel\Tenancy\TenantContext::class);
+            if ($tenant->isSingleDatabase() && $tenant->ownershipColumn() !== null) {
+                $query->where($this->tableName().'.'.$tenant->ownershipColumn(), $tenant->id());
+            }
+        }
+
+        return $query;
     }
 
     // --- Authorization hooks ---

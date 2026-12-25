@@ -10,7 +10,11 @@ import {
     ariaKeys,
     assertValidSchema,
     availableTransitions,
+    canEditField,
+    canViewField,
     evaluateExpression,
+    filterFieldsForRoles,
+    filterTableForRoles,
     formatBinding,
     formatBindingForPlatform,
     isRtlLocale,
@@ -19,6 +23,7 @@ import {
     matches,
     matchesBinding,
     parseBinding,
+    redactRecordForRoles,
     shows,
     translate,
     upcastRecord,
@@ -26,6 +31,7 @@ import {
     withDependentsCleared,
     withOptionsFor,
     worksWhileTyping,
+    type Column,
     type Field,
 } from '../src/index';
 
@@ -283,5 +289,67 @@ describe('@polypanel/core declarative logic (AST, workflows, upcast)', () => {
             { from_version: 1, rename: { amount: 'unit_price' }, defaults: { qty: 2, status: 'draft' } },
         ]);
         expect(upcasted).toEqual({ unit_price: 500, qty: 2, status: 'draft' });
+    });
+});
+
+describe('@polypanel/core Field-Level RBAC', () => {
+    const fields: Field[] = [
+        makeField({ name: 'employee_name', kind: 'text' }),
+        makeField({
+            name: 'comp_section',
+            kind: 'section',
+            schema: [
+                makeField({
+                    name: 'salary',
+                    kind: 'number',
+                    permissions: { view: ['admin', 'hr'], edit: ['admin'] },
+                }),
+                makeField({
+                    name: 'audit_notes',
+                    kind: 'textarea',
+                    permissions: { view: ['admin'], edit: ['admin'] },
+                }),
+            ],
+        }),
+    ];
+
+    it('evaluates canViewField and canEditField accurately by role intersection', () => {
+        const salaryField = fields[1].schema![0];
+        expect(canViewField(salaryField, ['staff'])).toBe(false);
+        expect(canEditField(salaryField, ['staff'])).toBe(false);
+
+        expect(canViewField(salaryField, ['hr'])).toBe(true);
+        expect(canEditField(salaryField, ['hr'])).toBe(false);
+
+        expect(canViewField(salaryField, ['admin'])).toBe(true);
+        expect(canEditField(salaryField, ['admin'])).toBe(true);
+    });
+
+    it('filters nested form fields, table columns, and redacts record payloads', () => {
+        const staffFields = filterFieldsForRoles(fields, ['staff']);
+        expect(staffFields[1].schema).toEqual([]);
+
+        const hrFields = filterFieldsForRoles(fields, ['hr']);
+        expect(hrFields[1].schema?.map((f) => ({ name: f.name, readOnly: f.readOnly }))).toEqual([
+            { name: 'salary', readOnly: true },
+        ]);
+
+        const adminFields = filterFieldsForRoles(fields, ['admin']);
+        expect(adminFields[1].schema?.map((f) => ({ name: f.name, readOnly: Boolean(f.readOnly) }))).toEqual([
+            { name: 'salary', readOnly: false },
+            { name: 'audit_notes', readOnly: false },
+        ]);
+
+        const columns: Column[] = [
+            { name: 'employee_name', label: 'Employee', sortable: true, searchable: true, toggleable: false, format: { type: 'text' } },
+            { name: 'salary', label: 'Salary', sortable: true, searchable: false, toggleable: false, format: { type: 'number', decimals: 0 } },
+        ];
+        expect(filterTableForRoles({ columns }, fields, ['staff']).columns.map((c) => c.name)).toEqual(['employee_name']);
+        expect(filterTableForRoles({ columns }, fields, ['hr']).columns.map((c) => c.name)).toEqual(['employee_name', 'salary']);
+
+        const record = { id: 1, employee_name: 'Nour', salary: 12000, audit_notes: 'Confidential' };
+        expect(redactRecordForRoles(fields, record, ['staff'])).toEqual({ id: 1, employee_name: 'Nour' });
+        expect(redactRecordForRoles(fields, record, ['hr'])).toEqual({ id: 1, employee_name: 'Nour', salary: 12000 });
+        expect(redactRecordForRoles(fields, record, ['admin'])).toEqual(record);
     });
 });

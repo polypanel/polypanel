@@ -50,6 +50,9 @@ abstract class Field
 
     protected ?string $uniqueColumn = null;
 
+    /** @var array{view?: array<int, string>, edit?: array<int, string>}|null */
+    protected ?array $permissions = null;
+
     public function __construct(string $name, string $kind)
     {
         $this->name = $name;
@@ -298,6 +301,54 @@ abstract class Field
     }
 
     /**
+     * @param  array<int, string>|null  $view
+     * @param  array<int, string>|null  $edit
+     */
+    public function permissions(?array $view = null, ?array $edit = null): static
+    {
+        $perms = [];
+        if ($view !== null) {
+            $perms['view'] = array_values($view);
+        }
+        if ($edit !== null) {
+            $perms['edit'] = array_values($edit);
+        }
+        $this->permissions = $perms !== [] ? $perms : null;
+
+        return $this;
+    }
+
+    /**
+     * @param  array<int, string>  $roles
+     */
+    public function canViewRoles(array $roles): static
+    {
+        $this->permissions ??= [];
+        $this->permissions['view'] = array_values($roles);
+
+        return $this;
+    }
+
+    /**
+     * @param  array<int, string>  $roles
+     */
+    public function canEditRoles(array $roles): static
+    {
+        $this->permissions ??= [];
+        $this->permissions['edit'] = array_values($roles);
+
+        return $this;
+    }
+
+    /**
+     * @return array{view?: array<int, string>, edit?: array<int, string>}|null
+     */
+    public function getPermissions(): ?array
+    {
+        return $this->permissions;
+    }
+
+    /**
      * Serializes the field into the `Field` contract in `types.ts`.
      *
      * @return array<string, mixed>
@@ -340,6 +391,9 @@ abstract class Field
         }
         if ($this->visibleWhen !== null) {
             $data['visibleWhen'] = $this->visibleWhen;
+        }
+        if ($this->permissions !== null) {
+            $data['permissions'] = $this->permissions;
         }
 
         return $data;

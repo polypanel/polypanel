@@ -121,6 +121,10 @@ class SchemaLinter implements SchemaFilter
                 continue;
             }
 
+            if (array_key_exists('permissions', $field) && $field['permissions'] !== null) {
+                $this->lintPermissions($field['permissions'], "{$path}.permissions", $errors);
+            }
+
             if (in_array($kind, self::LAYOUT_KINDS, true)) {
                 if (isset($field['schema']) && is_array($field['schema'])) {
                     $this->lintFields($field['schema'], "{$path}.schema", $leafNames, $conditions, $errors);
@@ -153,6 +157,42 @@ class SchemaLinter implements SchemaFilter
 
             if (array_key_exists('relation', $field) && $field['relation'] !== null) {
                 $this->lintRelation($field['relation'], "{$path}.relation", $errors);
+            }
+        }
+    }
+
+    /**
+     * @param  array<int, string>  $errors
+     */
+    private function lintPermissions(mixed $permissions, string $path, array &$errors): void
+    {
+        if (! is_array($permissions) || ($permissions !== [] && array_is_list($permissions))) {
+            $errors[] = "{$path} must be an object.";
+
+            return;
+        }
+
+        foreach (array_keys($permissions) as $key) {
+            if ($key !== 'view' && $key !== 'edit') {
+                $errors[] = "{$path}.{$key} is not a supported permission scope (expected [view] or [edit]).";
+            }
+        }
+
+        foreach (['view', 'edit'] as $scope) {
+            if (! array_key_exists($scope, $permissions) || $permissions[$scope] === null) {
+                continue;
+            }
+            $list = $permissions[$scope];
+            if (! is_array($list) || ! array_is_list($list)) {
+                $errors[] = "{$path}.{$scope} must be an array of non-empty role strings.";
+
+                continue;
+            }
+            foreach ($list as $role) {
+                if (! is_string($role) || trim($role) === '') {
+                    $errors[] = "{$path}.{$scope} must be an array of non-empty role strings.";
+                    break;
+                }
             }
         }
     }

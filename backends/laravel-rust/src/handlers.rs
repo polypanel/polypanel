@@ -1119,6 +1119,30 @@ pub async fn bulk_force_destroy(
     remove_many(&panel, &slug, &request, Removal::ForceDelete).await
 }
 
+/// `GET /{panel}/{resource}/{record}/revisions`
+pub async fn revisions(
+    panel: CurrentPanel,
+    Params((slug, id)): Params<(String, String)>,
+    request: Request,
+) -> laravel::Result<Json<Value>> {
+    if let Some(schema) = find_dynamic(&panel, &slug).await? {
+        return crate::dynamic::handle_revisions(&panel, &schema, &id, &request).await;
+    }
+    Err(laravel::abort(404))
+}
+
+/// `POST /{panel}/{resource}/{record}/revisions/{revision}/restore`
+pub async fn restore_revision(
+    panel: CurrentPanel,
+    Params((slug, id, revision_id)): Params<(String, String, String)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    if let Some(schema) = find_dynamic(&panel, &slug).await? {
+        return crate::dynamic::handle_restore_revision(&panel, &schema, &id, &revision_id, &request).await;
+    }
+    Err(laravel::abort(404))
+}
+
 /// The action `name` in `scope` (`record`, `bulk`, or `header`), if `viewer` may see the list, with
 /// the record a record action runs on: the one keyed `record_key`, which the action must show on.
 pub(crate) async fn find_action(

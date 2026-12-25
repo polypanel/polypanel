@@ -178,6 +178,27 @@ function scanForUnsafeStrings(value: unknown, path: string, errors: string[]): v
     }
 }
 
+function lintPermissions(permissions: unknown, path: string, errors: string[]): void {
+    if (!isRecord(permissions)) {
+        errors.push(`${path} must be an object.`);
+        return;
+    }
+    for (const key of Object.keys(permissions)) {
+        if (key !== 'view' && key !== 'edit') {
+            errors.push(`${path}.${key} is not a supported permission scope (expected [view] or [edit]).`);
+        }
+    }
+    for (const scope of ['view', 'edit'] as const) {
+        const list = permissions[scope];
+        if (list === undefined || list === null) {
+            continue;
+        }
+        if (!Array.isArray(list) || !list.every((item) => typeof item === 'string' && item.trim() !== '')) {
+            errors.push(`${path}.${scope} must be an array of non-empty role strings.`);
+        }
+    }
+}
+
 function lintFields(
     fields: unknown[],
     basePath: string,
@@ -196,6 +217,10 @@ function lintFields(
         if (!ALLOWED_FIELD_KIND_SET.has(kind)) {
             errors.push(`${path}.kind has unsupported field kind [${kind}].`);
             return;
+        }
+
+        if (field.permissions !== undefined && field.permissions !== null) {
+            lintPermissions(field.permissions, `${path}.permissions`, errors);
         }
 
         if (LAYOUT_KIND_SET.has(kind)) {

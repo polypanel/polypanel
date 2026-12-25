@@ -47,13 +47,14 @@ return new class extends Migration
             \$table->id();
             \$table->string('schema_key')->index();
             \$table->unsignedInteger('schema_version')->default(1);
+            \$table->string('tenant_id')->nullable()->index();
             \$table->string('schema_hash', 64)->index();
             \$table->string('source', 32)->default('code')->index();
             \$table->string('status', 32)->default('published')->index();
             \$table->json('schema_json');
             \$table->timestamps();
 
-            \$table->unique(['schema_key', 'schema_version']);
+            \$table->index(['schema_key', 'tenant_id', 'schema_version']);
         });
     }
 

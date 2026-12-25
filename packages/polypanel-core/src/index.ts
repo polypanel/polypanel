@@ -28,4 +28,11 @@ export {
     upcastRecord,
     type ExpressionOp,
 } from './logic';
+export {
+    canEditField,
+    canViewField,
+    filterFieldsForRoles,
+    filterTableForRoles,
+    redactRecordForRoles,
+} from './rbac';
 export type * from './types';

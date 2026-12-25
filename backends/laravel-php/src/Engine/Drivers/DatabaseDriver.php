@@ -5,16 +5,22 @@ declare(strict_types=1);
 namespace PolyPanel\Engine\Drivers;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use PolyPanel\Engine\SchemaRecord;
+use PolyPanel\Tenancy\TenantContext;
 
 /**
  * Database-backed schema driver storing versioned JSON schemas in `polypanel_schemas`,
- * with per-instance read memoization and safe null handling.
+ * with per-instance read memoization, Single-Database `tenant_id` isolation, and
+ * automatic Multi-Database per-tenant connection awareness.
  */
 class DatabaseDriver implements SchemaDriver
 {
     /** @var array<string, SchemaRecord> */
     private array $memo = [];
+
+    /** @var array<string, bool> */
+    private array $hasTenantColumnCache = [];
 
     public function __construct(
         private readonly string $table = 'polypanel_schemas',
@@ -48,7 +54,7 @@ class DatabaseDriver implements SchemaDriver
         }
 
         $now = now();
-        $this->query()->insert([
+        $row = [
             'schema_key' => $key,
             'schema_version' => $version,
             'schema_hash' => $hash,
@@ -57,23 +63,32 @@ class DatabaseDriver implements SchemaDriver
             'schema_json' => json_encode($schema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             'created_at' => $now,
             'updated_at' => $now,
-        ]);
+        ];
+
+        $tenantId = $this->activeTenantId();
+        if ($this->hasTenantColumn()) {
+            $row['tenant_id'] = $tenantId;
+        }
+
+        $this->baseQuery()->insert($row);
 
         $record = new SchemaRecord($key, $version, $hash, $source, $status, $schema);
-        $this->memo["{$key}:latest"] = $record;
-        $this->memo["{$key}:{$version}"] = $record;
+        $prefix = $this->memoPrefix();
+        $this->memo["{$prefix}{$key}:latest"] = $record;
+        $this->memo["{$prefix}{$key}:{$version}"] = $record;
 
         return ['status' => $outcome, 'record' => $record];
     }
 
     public function get(string $key, ?int $version = null): ?SchemaRecord
     {
-        $memoKey = $version !== null ? "{$key}:{$version}" : "{$key}:latest";
+        $prefix = $this->memoPrefix();
+        $memoKey = $version !== null ? "{$prefix}{$key}:{$version}" : "{$prefix}{$key}:latest";
         if (isset($this->memo[$memoKey])) {
             return $this->memo[$memoKey];
         }
 
-        $query = $this->query()->where('schema_key', $key);
+        $query = $this->scopedQuery()->where('schema_key', $key);
         if ($version !== null) {
             $query->where('schema_version', $version);
         } else {
@@ -93,7 +108,7 @@ class DatabaseDriver implements SchemaDriver
 
     public function all(?string $source = null): array
     {
-        $rows = $this->query()
+        $rows = $this->scopedQuery()
             ->orderBy('schema_key')
             ->orderByDesc('schema_version')
             ->get();
@@ -116,7 +131,7 @@ class DatabaseDriver implements SchemaDriver
 
     public function versions(string $key): array
     {
-        $rows = $this->query()
+        $rows = $this->scopedQuery()
             ->where('schema_key', $key)
             ->orderByDesc('schema_version')
             ->get();
@@ -131,10 +146,11 @@ class DatabaseDriver implements SchemaDriver
 
     public function forget(string $key): void
     {
-        $this->query()->where('schema_key', $key)->delete();
+        $this->scopedQuery()->where('schema_key', $key)->delete();
 
+        $prefix = $this->memoPrefix();
         foreach (array_keys($this->memo) as $memoKey) {
-            if (str_starts_with($memoKey, "{$key}:")) {
+            if (str_starts_with($memoKey, "{$prefix}{$key}:")) {
                 unset($this->memo[$memoKey]);
             }
         }
@@ -143,11 +159,67 @@ class DatabaseDriver implements SchemaDriver
     public function clearMemo(): void
     {
         $this->memo = [];
+        $this->hasTenantColumnCache = [];
     }
 
-    private function query(): \Illuminate\Database\Query\Builder
+    private function baseQuery(): \Illuminate\Database\Query\Builder
     {
-        return DB::connection($this->connection)->table($this->table);
+        return DB::connection($this->resolvedConnection())->table($this->table);
+    }
+
+    private function scopedQuery(): \Illuminate\Database\Query\Builder
+    {
+        $query = $this->baseQuery();
+        if ($this->hasTenantColumn()) {
+            $tenantId = $this->activeTenantId();
+            if ($tenantId !== null) {
+                $query->where('tenant_id', $tenantId);
+            } else {
+                $query->whereNull('tenant_id');
+            }
+        }
+
+        return $query;
+    }
+
+    private function resolvedConnection(): ?string
+    {
+        if ($this->connection !== null) {
+            return $this->connection;
+        }
+
+        return DB::getDefaultConnection();
+    }
+
+    private function activeTenantId(): ?string
+    {
+        if (! function_exists('app') || ! app()->bound(TenantContext::class)) {
+            return null;
+        }
+        /** @var TenantContext $ctx */
+        $ctx = app(TenantContext::class);
+
+        return $ctx->isSingleDatabase() ? $ctx->idAsString() : null;
+    }
+
+    private function hasTenantColumn(): bool
+    {
+        $conn = $this->resolvedConnection() ?? 'default';
+        $cacheKey = "{$conn}:{$this->table}";
+        if (! array_key_exists($cacheKey, $this->hasTenantColumnCache)) {
+            $this->hasTenantColumnCache[$cacheKey] = Schema::connection($this->resolvedConnection())
+                ->hasColumn($this->table, 'tenant_id');
+        }
+
+        return $this->hasTenantColumnCache[$cacheKey];
+    }
+
+    private function memoPrefix(): string
+    {
+        $conn = $this->resolvedConnection() ?? 'default';
+        $tid = $this->activeTenantId() ?? 'global';
+
+        return "{$conn}|{$tid}|";
     }
 
     private function hydrate(object $row): SchemaRecord

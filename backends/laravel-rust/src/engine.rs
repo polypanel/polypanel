@@ -34,12 +34,13 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.id();
             table.string("schema_key").index();
             table.integer("schema_version").default(1);
+            table.string("tenant_id").nullable().index();
             table.string("schema_hash").index();
             table.string("source").default("code").index();
             table.string("status").default("published").index();
             table.text("schema_json");
             table.timestamps();
-            table.unique(["schema_key", "schema_version"]);
+            table.index(["schema_key", "tenant_id", "schema_version"]);
         })
         .await
 }
@@ -311,6 +312,39 @@ impl DatabaseDriver {
         }
     }
 
+    fn active_tenant_id() -> Option<String> {
+        crate::tenancy::current().and_then(|t| if t.is_single_database() { t.id_string() } else { None })
+    }
+
+    fn memo_prefix() -> String {
+        let conn = laravel::db::manager().default_connection_name();
+        let tid = Self::active_tenant_id().unwrap_or_else(|| "global".to_owned());
+        format!("{conn}|{tid}|")
+    }
+
+    async fn has_tenant_column(&self) -> bool {
+        match laravel::db::default_connection() {
+            Ok(c) => c
+                .schema()
+                .columns(self.table.clone())
+                .await
+                .is_ok_and(|cols| cols.iter().any(|col| col.name == "tenant_id")),
+            Err(_) => false,
+        }
+    }
+
+    async fn scoped_query(&self) -> laravel::db::Builder {
+        let mut query = laravel::db::table(self.table.as_str());
+        if self.has_tenant_column().await {
+            if let Some(tid) = Self::active_tenant_id() {
+                query = query.filter(col("tenant_id").eq(tid));
+            } else {
+                query = query.filter(col("tenant_id").is_null());
+            }
+        }
+        query
+    }
+
     fn hydrate(row: &crate::record::Record) -> Result<SchemaRecord> {
         let map = &row.0;
         let key = map
@@ -382,19 +416,23 @@ impl SchemaDriver for DatabaseDriver {
 
             let encoded = serde_json::to_string(&schema)?;
             let now = laravel::time::Timestamp::now().to_string();
-            laravel::db::table(self.table.as_str())
-                .insert(
-                    Values::new()
-                        .set("schema_key", key)
-                        .set("schema_version", i64::from(version))
-                        .set("schema_hash", hash.as_str())
-                        .set("source", source)
-                        .set("status", status)
-                        .set("schema_json", encoded)
-                        .set("created_at", now.as_str())
-                        .set("updated_at", now.as_str()),
-                )
-                .await?;
+            let mut values = Values::new()
+                .set("schema_key", key)
+                .set("schema_version", i64::from(version))
+                .set("schema_hash", hash.as_str())
+                .set("source", source)
+                .set("status", status)
+                .set("schema_json", encoded)
+                .set("created_at", now.as_str())
+                .set("updated_at", now.as_str());
+
+            if self.has_tenant_column().await
+                && let Some(tid) = Self::active_tenant_id()
+            {
+                values = values.set("tenant_id", tid);
+            }
+
+            laravel::db::table(self.table.as_str()).insert(values).await?;
 
             let record = SchemaRecord {
                 key: key.to_owned(),
@@ -405,9 +443,10 @@ impl SchemaDriver for DatabaseDriver {
                 schema,
             };
 
+            let prefix = Self::memo_prefix();
             if let Ok(mut memo) = self.memo.write() {
-                memo.insert(format!("{key}:latest"), record.clone());
-                memo.insert(format!("{key}:{version}"), record.clone());
+                memo.insert(format!("{prefix}{key}:latest"), record.clone());
+                memo.insert(format!("{prefix}{key}:{version}"), record.clone());
             }
 
             Ok(PutOutcome {
@@ -419,9 +458,10 @@ impl SchemaDriver for DatabaseDriver {
 
     fn get<'a>(&'a self, key: &'a str, version: Option<u32>) -> EngineFuture<'a, Option<SchemaRecord>> {
         Box::pin(async move {
+            let prefix = Self::memo_prefix();
             let memo_key = match version {
-                Some(v) => format!("{key}:{v}"),
-                None => format!("{key}:latest"),
+                Some(v) => format!("{prefix}{key}:{v}"),
+                None => format!("{prefix}{key}:latest"),
             };
             if let Ok(memo) = self.memo.read()
                 && let Some(cached) = memo.get(&memo_key)
@@ -429,7 +469,7 @@ impl SchemaDriver for DatabaseDriver {
                 return Ok(Some(cached.clone()));
             }
 
-            let mut query = laravel::db::table(self.table.as_str()).filter(col("schema_key").eq(key));
+            let mut query = self.scoped_query().await.filter(col("schema_key").eq(key));
             if let Some(v) = version {
                 query = query.filter(col("schema_version").eq(i64::from(v)));
             } else {
@@ -451,7 +491,9 @@ impl SchemaDriver for DatabaseDriver {
 
     fn all<'a>(&'a self, source: Option<&'a str>) -> EngineFuture<'a, Vec<SchemaRecord>> {
         Box::pin(async move {
-            let rows = laravel::db::table(self.table.as_str())
+            let rows = self
+                .scoped_query()
+                .await
                 .order_by(col("schema_key"))
                 .order_by(col("schema_version").desc())
                 .get::<crate::record::Record>()
@@ -476,7 +518,9 @@ impl SchemaDriver for DatabaseDriver {
 
     fn versions<'a>(&'a self, key: &'a str) -> EngineFuture<'a, Vec<SchemaRecord>> {
         Box::pin(async move {
-            let rows = laravel::db::table(self.table.as_str())
+            let rows = self
+                .scoped_query()
+                .await
                 .filter(col("schema_key").eq(key))
                 .order_by(col("schema_version").desc())
                 .get::<crate::record::Record>()
@@ -487,12 +531,13 @@ impl SchemaDriver for DatabaseDriver {
 
     fn forget<'a>(&'a self, key: &'a str) -> EngineFuture<'a, ()> {
         Box::pin(async move {
-            laravel::db::table(self.table.as_str())
+            self.scoped_query()
+                .await
                 .filter(col("schema_key").eq(key))
                 .delete()
                 .await?;
+            let prefix = format!("{}{key}:", Self::memo_prefix());
             if let Ok(mut memo) = self.memo.write() {
-                let prefix = format!("{key}:");
                 memo.retain(|k, _| !k.starts_with(&prefix));
             }
             Ok(())
@@ -763,6 +808,9 @@ impl SchemaLinter {
                 errors.push(format!("{path}.kind has unsupported field kind `{kind}`"));
                 continue;
             }
+            if let Some(permissions) = obj.get("permissions").filter(|v| !v.is_null()) {
+                Self::lint_permissions(permissions, &format!("{path}.permissions"), errors);
+            }
             if Self::LAYOUT_KINDS.contains(&kind) {
                 if let Some(children) = obj.get("schema").and_then(Value::as_array) {
                     Self::lint_fields(children, &format!("{path}.schema"), leaf_names, conditions, errors);
@@ -791,6 +839,31 @@ impl SchemaLinter {
             }
             if let Some(relation) = obj.get("relation").filter(|v| !v.is_null()) {
                 Self::lint_relation(relation, &format!("{path}.relation"), errors);
+            }
+        }
+    }
+
+    fn lint_permissions(permissions: &Value, path: &str, errors: &mut Vec<String>) {
+        let Some(obj) = permissions.as_object() else {
+            errors.push(format!("{path} must be an object"));
+            return;
+        };
+        for key in obj.keys() {
+            if key != "view" && key != "edit" {
+                errors.push(format!(
+                    "{path}.{key} is not a supported permission scope (expected `view` or `edit`)"
+                ));
+            }
+        }
+        for scope in ["view", "edit"] {
+            let Some(val) = obj.get(scope).filter(|v| !v.is_null()) else {
+                continue;
+            };
+            let valid = val
+                .as_array()
+                .is_some_and(|arr| arr.iter().all(|r| r.as_str().is_some_and(|s| !s.trim().is_empty())));
+            if !valid {
+                errors.push(format!("{path}.{scope} must be an array of non-empty role strings"));
             }
         }
     }

@@ -67,10 +67,28 @@ return new class extends Migration
 
             $table->index(['schema_key', 'field_path']);
         });
+
+        Schema::create('dynamic_record_revisions', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('record_id')->index();
+            $table->string('schema_key')->index();
+            $table->unsignedInteger('schema_version')->default(1);
+            $table->string('tenant_id')->nullable()->index();
+            $table->string('action', 64)->index();
+            $table->string('actor_id')->nullable()->index();
+            $table->string('actor_name')->nullable();
+            $table->json('before_payload')->nullable();
+            $table->json('after_payload')->nullable();
+            $table->json('changed_fields');
+            $table->timestamp('created_at')->nullable();
+
+            $table->index(['schema_key', 'record_id']);
+        });
     }
 
     public function down(): void
     {
+        Schema::dropIfExists('dynamic_record_revisions');
         Schema::dropIfExists('dynamic_record_indexes');
         Schema::dropIfExists('dynamic_records');
     }

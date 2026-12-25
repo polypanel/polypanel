@@ -455,6 +455,305 @@ impl DeclarativeLogic {
     }
 }
 
+const RBAC_LAYOUT_KINDS: &[&str] = &["section", "grid", "flex", "fieldset", "tabs", "tab", "wizard", "step"];
+
+/// Server-side Field-Level RBAC evaluator enforcing `field.permissions.view` and
+/// `field.permissions.edit` across forms, tables, infolists, record payloads, writes,
+/// and revision audit trails (parity with `@polypanel/core` & PHP `FieldRbac`).
+pub struct FieldRbac;
+
+impl FieldRbac {
+    pub fn can_view(field: &Value, roles: &[String]) -> bool {
+        let Some(view_roles) = field
+            .get("permissions")
+            .and_then(|p| p.get("view"))
+            .and_then(Value::as_array)
+        else {
+            return true;
+        };
+        if view_roles.is_empty() {
+            return false;
+        }
+        view_roles
+            .iter()
+            .filter_map(Value::as_str)
+            .any(|allowed| roles.iter().any(|r| r == allowed))
+    }
+
+    pub fn can_edit(field: &Value, roles: &[String]) -> bool {
+        if !Self::can_view(field, roles) {
+            return false;
+        }
+        let Some(edit_roles) = field
+            .get("permissions")
+            .and_then(|p| p.get("edit"))
+            .and_then(Value::as_array)
+        else {
+            return true;
+        };
+        if edit_roles.is_empty() {
+            return false;
+        }
+        edit_roles
+            .iter()
+            .filter_map(Value::as_str)
+            .any(|allowed| roles.iter().any(|r| r == allowed))
+    }
+
+    pub fn filter_form(mut form: Value, roles: &[String]) -> Value {
+        if let Some(fields) = form.get("fields").and_then(Value::as_array) {
+            let filtered = Self::filter_fields(fields, roles);
+            if let Some(obj) = form.as_object_mut() {
+                obj.insert("fields".to_owned(), Value::Array(filtered));
+            }
+        }
+        form
+    }
+
+    pub fn filter_infolist(mut infolist: Value, raw_schema: &Value, roles: &[String]) -> Value {
+        let leaf_map = Self::leaf_permission_map(raw_schema);
+        if let Some(fields) = infolist.get("fields").and_then(Value::as_array) {
+            let filtered = Self::filter_infolist_nodes(fields, &leaf_map, roles);
+            if let Some(obj) = infolist.as_object_mut() {
+                obj.insert("fields".to_owned(), Value::Array(filtered));
+            }
+        }
+        infolist
+    }
+
+    pub fn filter_table(mut table: Value, raw_schema: &Value, roles: &[String]) -> Value {
+        let leaf_map = Self::leaf_permission_map(raw_schema);
+        let Some(obj) = table.as_object_mut() else {
+            return table;
+        };
+
+        if let Some(cols) = obj.get("columns").and_then(Value::as_array) {
+            let filtered: Vec<Value> = cols
+                .iter()
+                .filter(|col| {
+                    let name = col.get("name").and_then(Value::as_str).unwrap_or("");
+                    leaf_map.get(name).is_none_or(|f| Self::can_view(f, roles))
+                })
+                .cloned()
+                .collect();
+            obj.insert("columns".to_owned(), Value::Array(filtered));
+        }
+
+        if let Some(filters) = obj.get("filters").and_then(Value::as_array) {
+            let filtered: Vec<Value> = filters
+                .iter()
+                .filter(|flt| {
+                    let target = flt
+                        .get("column")
+                        .or_else(|| flt.get("name"))
+                        .and_then(Value::as_str)
+                        .unwrap_or("");
+                    leaf_map.get(target).is_none_or(|f| Self::can_view(f, roles))
+                })
+                .cloned()
+                .collect();
+            obj.insert("filters".to_owned(), Value::Array(filtered));
+        }
+
+        table
+    }
+
+    pub fn redact_record(raw_schema: &Value, mut record: Value, roles: &[String]) -> Value {
+        if let Some(obj) = record.as_object_mut() {
+            for (name, field) in Self::leaf_permission_map(raw_schema) {
+                if !Self::can_view(&field, roles) {
+                    obj.remove(&name);
+                }
+            }
+        }
+        record
+    }
+
+    pub fn schema_for_write(schema: &crate::engine::SchemaRecord, roles: &[String]) -> crate::engine::SchemaRecord {
+        let mut cloned = schema.clone();
+        if let Some(fields) = cloned
+            .schema
+            .get("form")
+            .and_then(|f| f.get("fields"))
+            .and_then(Value::as_array)
+        {
+            let marked = Self::mark_uneditable_read_only(fields, roles);
+            if let Some(form_obj) = cloned.schema.get_mut("form").and_then(Value::as_object_mut) {
+                form_obj.insert("fields".to_owned(), Value::Array(marked));
+            }
+        }
+        cloned
+    }
+
+    pub fn merge_protected_values(
+        raw_schema: &Value,
+        normalized: &mut Map<String, Value>,
+        existing: Option<&Map<String, Value>>,
+        roles: &[String],
+    ) {
+        for (name, field) in Self::leaf_permission_map(raw_schema) {
+            if Self::can_edit(&field, roles) {
+                continue;
+            }
+            normalized.remove(&name);
+            if let Some(prev) = existing {
+                if let Some(val) = prev.get(&name) {
+                    normalized.insert(name, val.clone());
+                }
+            } else if let Some(default_val) = field.get("default") {
+                normalized.insert(name, default_val.clone());
+            }
+        }
+    }
+
+    pub fn redact_revisions(raw_schema: &Value, revisions: Vec<Value>, roles: &[String]) -> Vec<Value> {
+        let hidden: std::collections::HashSet<String> = Self::leaf_permission_map(raw_schema)
+            .into_iter()
+            .filter_map(|(name, field)| (!Self::can_view(&field, roles)).then_some(name))
+            .collect();
+        if hidden.is_empty() {
+            return revisions;
+        }
+
+        revisions
+            .into_iter()
+            .map(|mut rev| {
+                if let Some(obj) = rev.as_object_mut() {
+                    for payload_key in ["before_payload", "after_payload"] {
+                        if let Some(payload_obj) = obj.get_mut(payload_key).and_then(Value::as_object_mut) {
+                            for h in &hidden {
+                                payload_obj.remove(h);
+                            }
+                        }
+                    }
+                    if let Some(changed) = obj.get_mut("changed_fields").and_then(Value::as_array_mut) {
+                        changed.retain(|f| f.as_str().is_none_or(|name| !hidden.contains(name)));
+                    }
+                }
+                rev
+            })
+            .collect()
+    }
+
+    pub fn leaf_permission_map(raw_schema: &Value) -> std::collections::HashMap<String, Value> {
+        let mut map = std::collections::HashMap::new();
+        if let Some(fields) = raw_schema
+            .get("form")
+            .and_then(|f| f.get("fields"))
+            .and_then(Value::as_array)
+        {
+            Self::collect_leaves(fields, &mut map);
+        }
+        map
+    }
+
+    fn collect_leaves(fields: &[Value], map: &mut std::collections::HashMap<String, Value>) {
+        for field in fields {
+            let Some(obj) = field.as_object() else {
+                continue;
+            };
+            let kind = obj.get("kind").and_then(Value::as_str).unwrap_or("");
+            if RBAC_LAYOUT_KINDS.contains(&kind) {
+                if let Some(children) = obj.get("schema").and_then(Value::as_array) {
+                    Self::collect_leaves(children, map);
+                }
+                continue;
+            }
+            let name = obj.get("name").and_then(Value::as_str).unwrap_or("").trim();
+            if !name.is_empty() {
+                map.insert(name.to_owned(), field.clone());
+            }
+        }
+    }
+
+    fn filter_fields(fields: &[Value], roles: &[String]) -> Vec<Value> {
+        let mut out = Vec::new();
+        for field in fields {
+            if !Self::can_view(field, roles) {
+                continue;
+            }
+            let Some(mut obj) = field.as_object().cloned() else {
+                continue;
+            };
+            let kind = obj.get("kind").and_then(Value::as_str).unwrap_or("");
+            if RBAC_LAYOUT_KINDS.contains(&kind) {
+                if let Some(children) = obj.get("schema").and_then(Value::as_array) {
+                    obj.insert("schema".to_owned(), Value::Array(Self::filter_fields(children, roles)));
+                }
+                out.push(Value::Object(obj));
+                continue;
+            }
+            if !Self::can_edit(field, roles) {
+                obj.insert("readOnly".to_owned(), Value::Bool(true));
+            }
+            out.push(Value::Object(obj));
+        }
+        out
+    }
+
+    fn filter_infolist_nodes(
+        nodes: &[Value],
+        leaf_map: &std::collections::HashMap<String, Value>,
+        roles: &[String],
+    ) -> Vec<Value> {
+        let mut out = Vec::new();
+        for node in nodes {
+            if !Self::can_view(node, roles) {
+                continue;
+            }
+            let Some(mut obj) = node.as_object().cloned() else {
+                continue;
+            };
+            let kind = obj.get("kind").and_then(Value::as_str).unwrap_or("");
+            if RBAC_LAYOUT_KINDS.contains(&kind) {
+                if let Some(children) = obj.get("schema").and_then(Value::as_array) {
+                    obj.insert(
+                        "schema".to_owned(),
+                        Value::Array(Self::filter_infolist_nodes(children, leaf_map, roles)),
+                    );
+                }
+                out.push(Value::Object(obj));
+                continue;
+            }
+            let name = obj.get("name").and_then(Value::as_str).unwrap_or("");
+            if !name.is_empty()
+                && let Some(form_field) = leaf_map.get(name)
+                && !Self::can_view(form_field, roles)
+            {
+                continue;
+            }
+            out.push(Value::Object(obj));
+        }
+        out
+    }
+
+    fn mark_uneditable_read_only(fields: &[Value], roles: &[String]) -> Vec<Value> {
+        let mut out = Vec::new();
+        for field in fields {
+            let Some(mut obj) = field.as_object().cloned() else {
+                continue;
+            };
+            let kind = obj.get("kind").and_then(Value::as_str).unwrap_or("");
+            if RBAC_LAYOUT_KINDS.contains(&kind) {
+                if let Some(children) = obj.get("schema").and_then(Value::as_array) {
+                    obj.insert(
+                        "schema".to_owned(),
+                        Value::Array(Self::mark_uneditable_read_only(children, roles)),
+                    );
+                }
+                out.push(Value::Object(obj));
+                continue;
+            }
+            if !Self::can_edit(field, roles) {
+                obj.insert("readOnly".to_owned(), Value::Bool(true));
+                obj.insert("required".to_owned(), Value::Bool(false));
+            }
+            out.push(Value::Object(obj));
+        }
+        out
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -509,5 +808,46 @@ mod tests {
 
         // Illegal transition from approved -> approve should fail.
         assert!(DeclarativeLogic::apply_transition(&schema, &next, "approve").is_err());
+    }
+
+    #[test]
+    fn enforces_field_level_rbac_across_forms_tables_and_records() {
+        let schema = json!({
+            "form": {
+                "columns": 1,
+                "fields": [
+                    { "name": "name", "kind": "text" },
+                    {
+                        "name": "salary",
+                        "kind": "number",
+                        "permissions": { "view": ["admin", "hr"], "edit": ["admin"] }
+                    }
+                ]
+            },
+            "table": {
+                "columns": [
+                    { "name": "name", "format": { "type": "text" } },
+                    { "name": "salary", "format": { "type": "number" } }
+                ]
+            }
+        });
+
+        let staff = vec!["staff".to_owned()];
+        let hr = vec!["hr".to_owned()];
+        let admin = vec!["admin".to_owned()];
+
+        let staff_form = FieldRbac::filter_form(schema["form"].clone(), &staff);
+        assert_eq!(staff_form["fields"].as_array().unwrap().len(), 1);
+
+        let hr_form = FieldRbac::filter_form(schema["form"].clone(), &hr);
+        assert_eq!(hr_form["fields"].as_array().unwrap().len(), 2);
+        assert_eq!(hr_form["fields"][1]["readOnly"], json!(true));
+
+        let admin_form = FieldRbac::filter_form(schema["form"].clone(), &admin);
+        assert!(admin_form["fields"][1].get("readOnly").is_none());
+
+        let redacted = FieldRbac::redact_record(&schema, json!({"id": 1, "name": "Sara", "salary": 9500}), &staff);
+        assert!(redacted.get("salary").is_none());
+        assert_eq!(redacted["name"], json!("Sara"));
     }
 }

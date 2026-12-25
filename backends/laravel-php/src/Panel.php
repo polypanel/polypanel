@@ -57,6 +57,11 @@ class Panel
 
     private ?Closure $canAccess = null;
 
+    private ?\PolyPanel\Tenancy\Tenancy $tenancy = null;
+
+    /** @var (Closure(mixed): array<int, string>)|null */
+    private ?Closure $roleResolver = null;
+
     /** @var array<string, Resource> */
     private array $resources = [];
 
@@ -196,6 +201,68 @@ class Panel
     public function hasBuilder(): bool
     {
         return $this->builder;
+    }
+
+    public function tenant(\PolyPanel\Tenancy\Tenancy $tenancy): static
+    {
+        $this->tenancy = $tenancy;
+
+        return $this;
+    }
+
+    public function getTenancy(): ?\PolyPanel\Tenancy\Tenancy
+    {
+        return $this->tenancy;
+    }
+
+    /**
+     * Customize how a user's RBAC roles are resolved for field-level permissions.
+     *
+     * @param  Closure(mixed): array<int, string>  $resolver
+     */
+    public function resolveRolesUsing(Closure $resolver): static
+    {
+        $this->roleResolver = $resolver;
+
+        return $this;
+    }
+
+    /**
+     * Resolve RBAC role identifiers for `$user`.
+     *
+     * @return array<int, string>
+     */
+    public function rolesFor(mixed $user): array
+    {
+        if ($this->roleResolver !== null) {
+            return array_values(array_filter(array_map('strval', ($this->roleResolver)($user))));
+        }
+
+        if ($user === null) {
+            return [];
+        }
+
+        $roles = [];
+        if (isset($user->roles)) {
+            $raw = $user->roles;
+            if ($raw instanceof \Illuminate\Support\Collection) {
+                $raw = $raw->all();
+            }
+            if (is_array($raw)) {
+                foreach ($raw as $item) {
+                    if (is_string($item) && trim($item) !== '') {
+                        $roles[] = trim($item);
+                    } elseif (is_object($item) && isset($item->name)) {
+                        $roles[] = (string) $item->name;
+                    }
+                }
+            }
+        }
+        if (isset($user->role) && is_string($user->role) && trim($user->role) !== '') {
+            $roles[] = trim($user->role);
+        }
+
+        return array_values(array_unique($roles));
     }
 
     public function authenticated(bool $required = true): static
@@ -406,7 +473,7 @@ class Panel
         return $this->locale;
     }
 
-    public function url(string ...$segments): string
+    public function baseUrl(string ...$segments): string
     {
         $base = rtrim($this->path, '/');
         $trimmed = array_values(array_filter(
@@ -419,6 +486,20 @@ class Panel
         }
 
         return $base.'/'.implode('/', $trimmed);
+    }
+
+    public function url(string ...$segments): string
+    {
+        $prefix = [];
+        if ($this->tenancy !== null && function_exists('app') && app()->bound(\PolyPanel\Tenancy\TenantContext::class)) {
+            /** @var \PolyPanel\Tenancy\TenantContext $ctx */
+            $ctx = app(\PolyPanel\Tenancy\TenantContext::class);
+            if ($ctx->active() && $ctx->slug() !== null) {
+                $prefix[] = $ctx->slug();
+            }
+        }
+
+        return $this->baseUrl(...$prefix, ...$segments);
     }
 
     /**
@@ -484,8 +565,8 @@ class Panel
             $account = [
                 'name' => $user->name ?? null,
                 'email' => $user->email ?? null,
-                'profileUrl' => $this->url('profile'),
-                'logoutUrl' => $this->url('logout'),
+                'profileUrl' => $this->baseUrl('profile'),
+                'logoutUrl' => $this->baseUrl('logout'),
                 'items' => [],
             ];
         }
@@ -498,6 +579,30 @@ class Panel
             }
         }
 
+        $tenantProps = null;
+        if ($this->tenancy !== null && function_exists('app') && app()->bound(\PolyPanel\Tenancy\TenantContext::class)) {
+            /** @var \PolyPanel\Tenancy\TenantContext $ctx */
+            $ctx = app(\PolyPanel\Tenancy\TenantContext::class);
+            if ($ctx->active()) {
+                $userTenants = $this->tenancy->tenantsOf($user);
+                $tenantProps = [
+                    'label' => $this->tenancy->getLabel(),
+                    'name' => (string) $ctx->name(),
+                    'url' => $this->url(),
+                    'mode' => $this->tenancy->mode()->value,
+                    'tenants' => array_map(
+                        fn (object $item): array => [
+                            'name' => $this->tenancy->titleOf($item),
+                            'url' => $this->baseUrl($this->tenancy->slugOf($item)),
+                            'current' => $this->tenancy->slugOf($item) === $ctx->slug(),
+                        ],
+                        $userTenants,
+                    ),
+                ];
+            }
+        }
+
+        $dashboardUrl = $this->url();
         $props = [
             'id' => $this->id,
             'brandName' => $this->brandName,
@@ -507,14 +612,14 @@ class Panel
                 'topNavigation' => $this->topNavigation,
                 'unsavedChangesAlerts' => $this->unsavedChangesAlerts,
             ],
-            'dashboardUrl' => $this->url(),
-            'dashboardActive' => $activeResource === null && '/'.trim($request->path(), '/') === $this->path,
+            'dashboardUrl' => $dashboardUrl,
+            'dashboardActive' => $activeResource === null && '/'.trim($request->path(), '/') === $dashboardUrl,
             'navigation' => $navigation,
             'subNavigation' => null,
             'searchUrl' => $hasSearch ? $this->url('search') : null,
             'account' => $account,
             'notifications' => null,
-            'tenant' => null,
+            'tenant' => $tenantProps,
             'language' => [
                 'locale' => $locale,
                 'direction' => $direction,
@@ -525,7 +630,7 @@ class Panel
                     ],
                     $this->locales
                 ),
-                'localeUrl' => $this->url('locale'),
+                'localeUrl' => $this->baseUrl('locale'),
                 'translations' => $this->translations[$locale] ?? [],
             ],
         ];

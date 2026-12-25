@@ -279,6 +279,14 @@ class ResourceController
         [$data, $pivots] = $this->prepareFormData($form, $validated, false);
         $data = $resource->mutateFormDataBeforeCreate($data);
 
+        if ($resource->scopedToTenant() && function_exists('app') && app()->bound(\PolyPanel\Tenancy\TenantContext::class)) {
+            /** @var \PolyPanel\Tenancy\TenantContext $tenant */
+            $tenant = app(\PolyPanel\Tenancy\TenantContext::class);
+            if ($tenant->isSingleDatabase() && $tenant->ownershipColumn() !== null) {
+                $data[$tenant->ownershipColumn()] = $tenant->id();
+            }
+        }
+
         $modelClass = $resource->model();
 
         DB::transaction(static function () use ($modelClass, $data, $pivots, $resource): void {
@@ -1205,6 +1213,28 @@ class ResourceController
         $record = $this->engine->get("{$panel->id()}.{$resource->slug()}");
 
         return $record?->schema;
+    }
+
+    public function revisions(Request $request, string $resourceSlug, string $recordId): JsonResponse
+    {
+        if ([$panel, $schema] = $this->resolveDynamic($request, $resourceSlug)) {
+            return $this->dynamicController->revisions($request, $panel, $schema, $recordId);
+        }
+
+        abort(404);
+    }
+
+    public function restoreRevision(
+        Request $request,
+        string $resourceSlug,
+        string $recordId,
+        string $revisionId,
+    ): JsonResponse|RedirectResponse {
+        if ([$panel, $schema] = $this->resolveDynamic($request, $resourceSlug)) {
+            return $this->dynamicController->restoreRevision($request, $panel, $schema, $recordId, $revisionId);
+        }
+
+        abort(404);
     }
 
     private function flash(Request $request, string $type, string $message): void

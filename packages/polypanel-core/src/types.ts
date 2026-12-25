@@ -74,6 +74,8 @@ export type TenantMenu = {
     label: string;
     name: string;
     url: string;
+    /** Isolation strategy configured on the backend (`single_database` or `multi_database`). */
+    mode?: 'single_database' | 'multi_database';
     /** A tenant on its own domain has a URL with that domain, as `//cairo.example.com/...`. */
     tenants: { name: string; url: string; current: boolean }[];
     /** Where to register a new tenant, when users can. */
@@ -429,6 +431,30 @@ export type Field = {
     computed?: ExprNode;
     /** Hybrid relation target (`dynamic ↔ dynamic` or `dynamic ↔ SQL table`). */
     relation?: HybridRelation;
+    /** Field-level role-based access control (`view` and `edit` role allow-lists). */
+    permissions?: FieldPermissions;
+};
+
+/** Declarative Field-Level RBAC allow-lists enforced on the server and mirrored in the UI. */
+export type FieldPermissions = {
+    view?: string[];
+    edit?: string[];
+};
+
+/** Immutable audit trail entry recorded in `dynamic_record_revisions`. */
+export type DynamicRecordRevision = {
+    id: number;
+    record_id: number;
+    schema_key: string;
+    schema_version: number;
+    tenant_id?: string | null;
+    action: string;
+    actor_id?: string | null;
+    actor_name?: string | null;
+    before_payload?: Record<string, unknown> | null;
+    after_payload?: Record<string, unknown> | null;
+    changed_fields: string[];
+    created_at: string;
 };
 
 /** Declarative JSON Expression AST node evaluated identically in Core, PHP, and Rust. */

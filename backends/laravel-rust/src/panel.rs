@@ -144,6 +144,8 @@ struct PanelInner {
     render_hooks: RenderHooks,
     /// Which logged-in users may use the panel.
     access: Option<Arc<AccessFn>>,
+    /// Optional callback resolving RBAC roles for a logged-in `Viewer`.
+    roles_resolver: Option<Arc<RolesFn>>,
     tenancy: Option<crate::tenancy::Tenancy>,
     /// Routes of the application's or plugins' own, behind the panel's login.
     routes: Vec<Arc<RoutesFn>>,
@@ -191,6 +193,7 @@ impl Brand {
 }
 
 type AccessFn = dyn Fn(&Viewer) -> bool + Send + Sync;
+type RolesFn = dyn Fn(&Viewer) -> Vec<String> + Send + Sync;
 type RoutesFn = dyn Fn(&mut laravel::routing::Router) + Send + Sync;
 
 /// The panel's font, stylesheets, and CSS variables, beyond its primary color.
@@ -255,6 +258,7 @@ impl Panel {
                 plugins: Vec::new(),
                 render_hooks: RenderHooks::default(),
                 access: None,
+                roles_resolver: None,
                 tenancy: None,
                 routes: Vec::new(),
                 public_routes: Vec::new(),
@@ -552,9 +556,23 @@ impl Panel {
     /// The user viewing the panel, read with the type given to [`PanelBuilder::user`].
     pub async fn viewer(&self, request: &Request) -> laravel::Result<Viewer> {
         let mut viewer = match &self.inner.user {
-            Some(loader) => loader.load(request).await?,
+            Some(loader) => {
+                if let Some(tenant) = crate::tenancy::current()
+                    && tenant.is_multi_database()
+                    && !tenant.landlord_connection.is_empty()
+                {
+                    laravel::db::using_connection(tenant.landlord_connection.clone(), loader.load(request)).await?
+                } else {
+                    loader.load(request).await?
+                }
+            }
             None => Viewer::default(),
         };
+        if !viewer.is_guest()
+            && let Some(resolver) = &self.inner.roles_resolver
+        {
+            viewer.roles = resolver(&viewer);
+        }
         viewer.locale = self.locale_for(request);
         Ok(viewer)
     }
@@ -1126,6 +1144,13 @@ impl PanelBuilder {
     #[must_use]
     pub fn can_access(mut self, access: impl Fn(&Viewer) -> bool + Send + Sync + 'static) -> Self {
         self.inner.access = Some(Arc::new(access));
+        self
+    }
+
+    /// Resolve RBAC roles for a logged-in [`Viewer`] (used by Field-Level RBAC enforcement).
+    #[must_use]
+    pub fn resolve_roles(mut self, resolver: impl Fn(&Viewer) -> Vec<String> + Send + Sync + 'static) -> Self {
+        self.inner.roles_resolver = Some(Arc::new(resolver));
         self
     }
 

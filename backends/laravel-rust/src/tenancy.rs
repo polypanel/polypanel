@@ -81,8 +81,80 @@ impl std::fmt::Debug for Billing {
     }
 }
 
-/// How a panel's tenants are stored: their table, the column in their URLs, and how users and
-/// records belong to them.
+/// Storage isolation strategy for PolyPanel Multi-Tenancy.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TenancyMode {
+    /// All tenants share one database, isolated by row-level ownership / `tenant_id` columns.
+    #[default]
+    SingleDatabase,
+    /// Each tenant gets its own isolated database connection switched per request/task via
+    /// `laravel::db::using_connection`, while the landlord DB stores central tenants & users.
+    MultiDatabase,
+}
+
+impl TenancyMode {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::SingleDatabase => "single_database",
+            Self::MultiDatabase => "multi_database",
+        }
+    }
+}
+
+/// Resolves a dedicated `(connection_name, ConnectionConfig)` for each tenant in
+/// [`TenancyMode::MultiDatabase`].
+pub trait TenantDatabaseResolver: Send + Sync + 'static {
+    fn resolve(&self, tenant: &Tenant) -> laravel::Result<(String, laravel::config::database::ConnectionConfig)>;
+}
+
+/// Built-in [`TenantDatabaseResolver`] that reads a database URL (SQLite, PostgreSQL, or MySQL)
+/// from a column on the tenant row (defaults to `"database"`).
+#[derive(Clone, Debug)]
+pub struct DatabaseUrlColumnResolver {
+    column: String,
+}
+
+impl DatabaseUrlColumnResolver {
+    pub fn new(column: impl Into<String>) -> Self {
+        Self { column: column.into() }
+    }
+}
+
+impl TenantDatabaseResolver for DatabaseUrlColumnResolver {
+    fn resolve(&self, tenant: &Tenant) -> laravel::Result<(String, laravel::config::database::ConnectionConfig)> {
+        let url = tenant
+            .record
+            .get(&self.column)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| {
+                laravel::Error::msg(format!(
+                    "tenant `{}` is missing a database URL in column `{}`",
+                    tenant.slug, self.column
+                ))
+            })?;
+        let safe_slug: String = tenant
+            .slug
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+            .collect();
+        let conn_name = format!("polypanel_tenant_{safe_slug}");
+        Ok((conn_name, laravel::config::database::ConnectionConfig::new(url)))
+    }
+}
+
+#[derive(Clone)]
+struct DatabaseResolver(Arc<dyn TenantDatabaseResolver>);
+
+impl std::fmt::Debug for DatabaseResolver {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("TenantDatabaseResolver")
+    }
+}
+
+/// How a panel's tenants are stored: their table, the column in their URLs, their isolation mode
+/// (Single-Database or Multi-Database), and how users and records belong to them.
 #[derive(Clone, Debug)]
 pub struct Tenancy {
     pub(crate) table: String,
@@ -93,6 +165,9 @@ pub struct Tenancy {
     pivot_user: String,
     pivot_tenant: String,
     label: String,
+    mode: TenancyMode,
+    landlord_connection: Option<String>,
+    database_resolver: Option<DatabaseResolver>,
     registration: bool,
     profile: bool,
     domain: Option<String>,
@@ -103,7 +178,7 @@ pub struct Tenancy {
 impl Tenancy {
     /// Tenants stored in `table`, such as `teams`. By default their `slug` column is in URLs and
     /// their `name` is shown; users belong to them through `team_user` (`user_id`, `team_id`);
-    /// and records through their `team_id` column.
+    /// and records through their `team_id` column in Single-Database mode.
     pub fn make(table: impl Into<String>) -> Self {
         let table = table.into();
         let singular = table.singular();
@@ -116,12 +191,102 @@ impl Tenancy {
             pivot_tenant: format!("{singular}_id"),
             label: crate::headline(&singular),
             table,
+            mode: TenancyMode::SingleDatabase,
+            landlord_connection: None,
+            database_resolver: None,
             registration: false,
             profile: false,
             domain: None,
             billing: None,
             requires_subscription: false,
         }
+    }
+
+    /// Use shared Single-Database multi-tenancy with row-level `tenant_id` / ownership isolation.
+    #[must_use]
+    pub fn single_database(mut self) -> Self {
+        self.mode = TenancyMode::SingleDatabase;
+        self.database_resolver = None;
+        self
+    }
+
+    /// Use Multi-Database multi-tenancy where each tenant resolves its own dedicated DB connection.
+    #[must_use]
+    pub fn multi_database(mut self, resolver: impl TenantDatabaseResolver) -> Self {
+        self.mode = TenancyMode::MultiDatabase;
+        self.database_resolver = Some(DatabaseResolver(Arc::new(resolver)));
+        self
+    }
+
+    /// Convenience for Multi-Database multi-tenancy reading a database URL (e.g. `sqlite://...`,
+    /// `postgres://...`, `mysql://...`) from `column` on the tenant row.
+    #[must_use]
+    pub fn multi_database_url_column(self, column: impl Into<String>) -> Self {
+        self.multi_database(DatabaseUrlColumnResolver::new(column))
+    }
+
+    /// Set the central landlord database connection holding tenants, pivot memberships, and users.
+    #[must_use]
+    pub fn landlord_connection(mut self, name: impl Into<String>) -> Self {
+        self.landlord_connection = Some(name.into());
+        self
+    }
+
+    pub fn mode(&self) -> TenancyMode {
+        self.mode
+    }
+
+    pub fn is_single_database(&self) -> bool {
+        self.mode == TenancyMode::SingleDatabase
+    }
+
+    pub fn is_multi_database(&self) -> bool {
+        self.mode == TenancyMode::MultiDatabase
+    }
+
+    /// Resolve the landlord connection name (falling back to the current active tenant's landlord
+    /// or the application's default connection).
+    pub fn resolved_landlord_connection(&self) -> String {
+        if let Some(name) = &self.landlord_connection {
+            return name.clone();
+        }
+        if let Some(active) = current()
+            && !active.landlord_connection.is_empty()
+        {
+            return active.landlord_connection;
+        }
+        laravel::db::manager().default_connection_name()
+    }
+
+    fn landlord_table(&self, table: &str) -> laravel::db::Builder {
+        laravel::db::table(table.to_owned()).connection(self.resolved_landlord_connection())
+    }
+
+    /// Run `future` scoped to `tenant` (switching DB connection in Multi-Database mode, and setting
+    /// `tenancy::current()` cleanly for both Single-DB and Multi-DB modes).
+    pub async fn run_for_tenant<F: Future>(&self, tenant: &Tenant, future: F) -> laravel::Result<F::Output> {
+        let prev = current();
+        let mut active = tenant.clone();
+        active.mode = self.mode;
+        active.landlord_connection = self.resolved_landlord_connection();
+
+        let output = if self.is_multi_database() {
+            let resolver = self
+                .database_resolver
+                .as_ref()
+                .ok_or_else(|| laravel::Error::msg("multi_database tenancy requires a TenantDatabaseResolver"))?;
+            let (conn_name, config) = resolver.0.resolve(&active)?;
+            ensure_tenant_connection(&conn_name, config);
+            active.database_connection = Some(conn_name.clone());
+            set(Some(&active));
+            laravel::db::using_connection(conn_name, future).await
+        } else {
+            set(Some(&active));
+            future.await
+        };
+
+        set(prev.as_ref());
+        Ok(output)
     }
 
     /// Let users create tenants, at `/{panel}/tenants/register`: they give a name and a slug,
@@ -214,12 +379,13 @@ impl Tenancy {
         self
     }
 
-    /// The tenants `user` belongs to, by title.
+    /// The tenants `user` belongs to, by title (always queried on the landlord connection).
     pub async fn tenants_of(&self, user: &Value) -> laravel::Result<Vec<Map<String, Value>>> {
         let Some(user) = record::key_value(user) else {
             return Ok(Vec::new());
         };
-        let rows = laravel::db::table(self.table.clone())
+        let rows = self
+            .landlord_table(&self.table)
             .join(
                 self.pivot.clone(),
                 col(format!("{}.{}", self.pivot, self.pivot_tenant)).eq(col(format!("{}.id", self.table))),
@@ -254,7 +420,9 @@ impl Tenancy {
         let Some(column) = &self.domain else {
             return Ok(false);
         };
-        let mut query = laravel::db::table(self.table.clone()).filter(col(column.clone()).eq(host.to_lowercase()));
+        let mut query = self
+            .landlord_table(&self.table)
+            .filter(col(column.clone()).eq(host.to_lowercase()));
         if let Some(key) = record::key_value(except) {
             query = query.filter(col("id").ne(key));
         }
@@ -291,6 +459,15 @@ pub struct Tenant {
     pub name: String,
     /// The tenant's row.
     pub record: Map<String, Value>,
+    /// Isolation mode (Single-Database or Multi-Database).
+    #[serde(default)]
+    pub mode: TenancyMode,
+    /// Active database connection name in [`TenancyMode::MultiDatabase`].
+    #[serde(default)]
+    pub database_connection: Option<String>,
+    /// Central landlord database connection name.
+    #[serde(default)]
+    pub landlord_connection: String,
     /// The column of scoped tables that holds the tenant's key.
     ownership: String,
     /// The tables scoped to the tenant.
@@ -298,9 +475,30 @@ pub struct Tenant {
 }
 
 impl Tenant {
-    /// Whether rows of `table` belong to tenants.
+    /// Whether this tenant uses Single-Database row-level isolation.
+    pub fn is_single_database(&self) -> bool {
+        self.mode == TenancyMode::SingleDatabase
+    }
+
+    /// Whether this tenant uses a dedicated per-tenant database connection.
+    pub fn is_multi_database(&self) -> bool {
+        self.mode == TenancyMode::MultiDatabase
+    }
+
+    /// The tenant's ID normalized as a string (for `dynamic_records.tenant_id` / `polypanel_schemas.tenant_id`).
+    pub fn id_string(&self) -> Option<String> {
+        match &self.id {
+            Value::Null => None,
+            Value::String(s) if !s.is_empty() => Some(s.clone()),
+            Value::Number(n) => Some(n.to_string()),
+            other => Some(other.to_string()),
+        }
+    }
+
+    /// Whether rows of `table` require a row-level ownership `WHERE` filter.
+    /// In Multi-Database mode, the entire database belongs exclusively to this tenant.
     pub(crate) fn scopes(&self, table: &str) -> bool {
-        self.scoped.iter().any(|scoped| scoped == table)
+        self.is_single_database() && self.scoped.iter().any(|scoped| scoped == table)
     }
 
     /// The column that holds the tenant's key, and the key.
@@ -344,7 +542,8 @@ async fn find(panel: &Panel, tenancy: &Tenancy, slug: &str, user: &Value) -> lar
     let Some(user) = record::key_value(user) else {
         return Ok(None);
     };
-    let Some(Record(tenant)) = laravel::db::table(tenancy.table.clone())
+    let Some(Record(tenant)) = tenancy
+        .landlord_table(&tenancy.table)
         .filter(col(tenancy.slug.clone()).eq(slug.to_owned()))
         .first::<Record>()
         .await?
@@ -352,7 +551,8 @@ async fn find(panel: &Panel, tenancy: &Tenancy, slug: &str, user: &Value) -> lar
         return Ok(None);
     };
     let id = tenant.get("id").cloned().unwrap_or(Value::Null);
-    let member = laravel::db::table(tenancy.pivot.clone())
+    let member = tenancy
+        .landlord_table(&tenancy.pivot)
         .filter(col(tenancy.pivot_user.clone()).eq(user))
         .filter(col(tenancy.pivot_tenant.clone()).eq(record::key_value(&id).unwrap_or(DbValue::BigInteger(None))))
         .exists()
@@ -365,6 +565,9 @@ async fn find(panel: &Panel, tenancy: &Tenancy, slug: &str, user: &Value) -> lar
         name: tenancy.title_of(&tenant),
         id,
         record: tenant,
+        mode: tenancy.mode,
+        database_connection: None,
+        landlord_connection: tenancy.resolved_landlord_connection(),
         ownership: tenancy.ownership.clone(),
         scoped: panel
             .resources()
@@ -375,8 +578,22 @@ async fn find(panel: &Panel, tenancy: &Tenancy, slug: &str, user: &Value) -> lar
     }))
 }
 
-/// Makes the tenant in the URL the current one, or answers `404` when the user doesn't belong to
-/// it.
+fn ensure_tenant_connection(conn_name: &str, config: laravel::config::database::ConnectionConfig) {
+    use laravel::config::database::Source;
+    let needs_register = match laravel::db::manager().configuration(conn_name) {
+        Ok(existing) => match (&existing.source, &config.source) {
+            (Source::Url(a), Source::Url(b)) => a != b || existing.max_connections != config.max_connections,
+            _ => false,
+        },
+        Err(_) => true,
+    };
+    if needs_register {
+        laravel::db::manager().add_connection(conn_name, config);
+    }
+}
+
+/// Makes the tenant in the URL the current one (and switches the active DB connection in
+/// Multi-Database mode), or answers `404` when the user doesn't belong to it.
 pub(crate) struct TenantScope {
     pub panel: Panel,
 }
@@ -392,7 +609,7 @@ impl Middleware for TenantScope {
         let slug = rest.split('/').next().unwrap_or_default().to_owned();
         let viewer = self.panel.viewer(&request).await?;
         let user = viewer.id().cloned().unwrap_or(Value::Null);
-        let tenant = find(&self.panel, tenancy, &slug, &user).await?.or_abort(404)?;
+        let mut tenant = find(&self.panel, tenancy, &slug, &user).await?.or_abort(404)?;
         if tenancy.domain.is_some() {
             let host = request.host();
             let served = match tenancy.domain_of(&tenant.record) {
@@ -404,6 +621,20 @@ impl Middleware for TenantScope {
             served.then_some(()).or_abort(404)?;
         }
         laravel::context::add("tenant", &tenant.slug);
+
+        let multi_conn = if tenancy.is_multi_database() {
+            let resolver = tenancy
+                .database_resolver
+                .as_ref()
+                .ok_or_else(|| laravel::Error::msg("multi_database tenancy requires a TenantDatabaseResolver"))?;
+            let (conn_name, config) = resolver.0.resolve(&tenant)?;
+            ensure_tenant_connection(&conn_name, config);
+            tenant.database_connection = Some(conn_name.clone());
+            Some(conn_name)
+        } else {
+            None
+        };
+
         set(Some(&tenant));
         if tenancy.requires_subscription
             && let Some(Billing(billing)) = &tenancy.billing
@@ -414,7 +645,12 @@ impl Middleware for TenantScope {
             }
             return Ok(Response::new(Redirect::to(billing.billing_url(&tenant))));
         }
-        Ok(next.run(request).await)
+
+        if let Some(conn_name) = multi_conn {
+            Ok(laravel::db::using_connection(conn_name, next.run(request)).await)
+        } else {
+            Ok(next.run(request).await)
+        }
     }
 }
 
@@ -500,7 +736,9 @@ async fn validate(
             panel.translate(locale, "Use lowercase letters, numbers, and dashes.", &[]),
         );
     } else {
-        let mut taken = laravel::db::table(tenancy.table.clone()).filter(col(tenancy.slug.clone()).eq(slug.clone()));
+        let mut taken = tenancy
+            .landlord_table(&tenancy.table)
+            .filter(col(tenancy.slug.clone()).eq(slug.clone()));
         if let Some(key) = record::key_value(except) {
             taken = taken.filter(col("id").ne(key));
         }
@@ -515,8 +753,8 @@ async fn validate(
 }
 
 /// The columns of `table` that exist, among `created_at` and `updated_at`.
-async fn timestamps(table: &str) -> laravel::Result<Vec<&'static str>> {
-    let columns = laravel::db::default_connection()?
+async fn timestamps(connection: &str, table: &str) -> laravel::Result<Vec<&'static str>> {
+    let columns = laravel::db::connection(connection)?
         .schema()
         .columns(table.to_owned())
         .await?;
@@ -556,14 +794,17 @@ pub async fn register(panel: CurrentPanel, request: Request) -> laravel::Result<
     let mut values = Values::new()
         .set(tenancy.title.clone(), name)
         .set(tenancy.slug.clone(), slug.clone());
-    for stamp in timestamps(&tenancy.table).await? {
+    let landlord = tenancy.resolved_landlord_connection();
+    for stamp in timestamps(&landlord, &tenancy.table).await? {
         values = values.set(stamp, record::now());
     }
-    let id: Value = laravel::db::table(tenancy.table.clone())
+    let id: Value = tenancy
+        .landlord_table(&tenancy.table)
         .insert_get_id(values, "id")
         .await?
         .into();
-    laravel::db::table(tenancy.pivot.clone())
+    tenancy
+        .landlord_table(&tenancy.pivot)
         .insert(
             Values::new()
                 .set(tenancy.pivot_tenant.clone(), record::key_value(&id).or_abort(500)?)
@@ -599,10 +840,12 @@ pub async fn update_profile(panel: CurrentPanel, request: Request) -> laravel::R
     let mut values = Values::new()
         .set(tenancy.title.clone(), name)
         .set(tenancy.slug.clone(), slug.clone());
-    if timestamps(&tenancy.table).await?.contains(&"updated_at") {
+    let landlord = tenancy.resolved_landlord_connection();
+    if timestamps(&landlord, &tenancy.table).await?.contains(&"updated_at") {
         values = values.set("updated_at", record::now());
     }
-    laravel::db::table(tenancy.table.clone())
+    tenancy
+        .landlord_table(&tenancy.table)
         .filter(col("id").eq(record::key_value(&tenant.id).or_abort(404)?))
         .update(values)
         .await?;
@@ -635,6 +878,7 @@ pub(crate) async fn menu(panel: &Panel, viewer: &crate::auth::Viewer) -> laravel
         "label": panel.translate(viewer.locale(), &tenancy.label, &[]),
         "name": current.name,
         "url": format!("{}/{}", panel.path(), current.slug),
+        "mode": tenancy.mode().as_str(),
         "tenants": tenants,
         "registerUrl": tenancy.registration.then(|| register_url(panel)),
         "profileUrl": tenancy.profile.then(|| profile_url(panel, &current.slug)),

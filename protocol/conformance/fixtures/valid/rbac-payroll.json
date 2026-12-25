@@ -1,0 +1,73 @@
+{
+    "schema_version": 1,
+    "schema_key": "admin.payroll-records",
+    "resource": {
+        "slug": "payroll-records",
+        "label": "Payroll Record",
+        "pluralLabel": "Payroll Records",
+        "softDeletes": true
+    },
+    "form": {
+        "columns": 2,
+        "fields": [
+            {
+                "name": "employee_name",
+                "kind": "text",
+                "label": "Employee Name",
+                "required": true,
+                "indexed": true
+            },
+            {
+                "name": "department",
+                "kind": "text",
+                "label": "Department",
+                "required": true
+            },
+            {
+                "name": "base_salary",
+                "kind": "number",
+                "label": "Base Salary",
+                "required": true,
+                "default": 0,
+                "permissions": {
+                    "view": ["admin", "hr"],
+                    "edit": ["admin"]
+                }
+            },
+            {
+                "name": "internal_audit_notes",
+                "kind": "textarea",
+                "label": "Internal Audit Notes",
+                "permissions": {
+                    "view": ["admin"],
+                    "edit": ["admin"]
+                }
+            }
+        ]
+    },
+    "table": {
+        "columns": [
+            {
+                "name": "employee_name",
+                "label": "Employee Name",
+                "searchable": true,
+                "sortable": true,
+                "format": { "type": "text" }
+            },
+            {
+                "name": "department",
+                "label": "Department",
+                "searchable": true,
+                "sortable": true,
+                "format": { "type": "text" }
+            },
+            {
+                "name": "base_salary",
+                "label": "Base Salary",
+                "searchable": false,
+                "sortable": true,
+                "format": { "type": "money", "currency": "USD" }
+            }
+        ]
+    }
+}
