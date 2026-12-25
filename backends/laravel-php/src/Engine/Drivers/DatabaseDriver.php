@@ -13,6 +13,9 @@ use PolyPanel\Tenancy\TenantContext;
  * Database-backed schema driver storing versioned JSON schemas in `polypanel_schemas`,
  * with per-instance read memoization, Single-Database `tenant_id` isolation, and
  * automatic Multi-Database per-tenant connection awareness.
+ *
+ * In a Single-Database tenant, schemas compiled from code outside a tenant (`tenant_id` null)
+ * are shared: the tenant reads them until it saves its own version of the key.
  */
 class DatabaseDriver implements SchemaDriver
 {
@@ -73,6 +76,10 @@ class DatabaseDriver implements SchemaDriver
         $this->baseQuery()->insert($row);
 
         $record = new SchemaRecord($key, $version, $hash, $source, $status, $schema);
+        if ($tenantId === null) {
+            // Tenants may have memoized the shared version this one replaces.
+            $this->memo = [];
+        }
         $prefix = $this->memoPrefix();
         $this->memo["{$prefix}{$key}:latest"] = $record;
         $this->memo["{$prefix}{$key}:{$version}"] = $record;
@@ -95,7 +102,7 @@ class DatabaseDriver implements SchemaDriver
             $query->orderByDesc('schema_version');
         }
 
-        $row = $query->first();
+        $row = $query->first() ?? $this->sharedRow($key, $version);
         if ($row === null) {
             return null;
         }
@@ -112,6 +119,15 @@ class DatabaseDriver implements SchemaDriver
             ->orderBy('schema_key')
             ->orderByDesc('schema_version')
             ->get();
+
+        $shared = $this->sharedQuery()
+            ?->whereNotIn('schema_key', $rows->pluck('schema_key')->unique()->values()->all())
+            ->orderBy('schema_key')
+            ->orderByDesc('schema_version')
+            ->get();
+        if ($shared !== null) {
+            $rows = $rows->concat($shared)->sortBy('schema_key', SORT_STRING)->values();
+        }
 
         $latestByKey = [];
         foreach ($rows as $row) {
@@ -136,6 +152,12 @@ class DatabaseDriver implements SchemaDriver
             ->orderByDesc('schema_version')
             ->get();
 
+        $shared = $this->sharedQuery()?->where('schema_key', $key)->orderByDesc('schema_version');
+        if ($shared !== null) {
+            $oldest = $rows->min('schema_version');
+            $rows = $rows->concat($shared->when($oldest !== null, static fn ($q) => $q->where('schema_version', '<', $oldest))->get());
+        }
+
         $records = [];
         foreach ($rows as $row) {
             $records[] = $this->hydrate($row);
@@ -148,6 +170,10 @@ class DatabaseDriver implements SchemaDriver
     {
         $this->scopedQuery()->where('schema_key', $key)->delete();
 
+        if ($this->activeTenantId() === null) {
+            // Tenants may have memoized the shared version that is gone now.
+            $this->memo = [];
+        }
         $prefix = $this->memoPrefix();
         foreach (array_keys($this->memo) as $memoKey) {
             if (str_starts_with($memoKey, "{$prefix}{$key}:")) {
@@ -180,6 +206,40 @@ class DatabaseDriver implements SchemaDriver
         }
 
         return $query;
+    }
+
+    /**
+     * Code-compiled schemas shared with the active tenant, or null outside a tenant.
+     */
+    private function sharedQuery(): ?\Illuminate\Database\Query\Builder
+    {
+        if ($this->activeTenantId() === null || ! $this->hasTenantColumn()) {
+            return null;
+        }
+
+        return $this->baseQuery()->whereNull('tenant_id')->where('source', 'code');
+    }
+
+    /**
+     * The shared version of `$key` a tenant falls back to: the latest one while the tenant has
+     * none of its own, or a specific one its own versions were based on.
+     */
+    private function sharedRow(string $key, ?int $version): ?object
+    {
+        $query = $this->sharedQuery()?->where('schema_key', $key);
+        if ($query === null) {
+            return null;
+        }
+        if ($version === null) {
+            return $query->orderByDesc('schema_version')->first();
+        }
+
+        $oldest = $this->scopedQuery()->where('schema_key', $key)->min('schema_version');
+        if ($oldest !== null && $version >= (int) $oldest) {
+            return null;
+        }
+
+        return $query->where('schema_version', $version)->first();
     }
 
     private function resolvedConnection(): ?string

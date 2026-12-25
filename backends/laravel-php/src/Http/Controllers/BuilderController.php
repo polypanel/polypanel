@@ -227,7 +227,11 @@ class BuilderController
             abort(404);
         }
 
+        $before = count($this->engine->versions($schemaKey));
         $this->engine->forget($schemaKey);
+        if (count($this->engine->versions($schemaKey)) === $before) {
+            abort(409, "Schema [{$schemaKey}] is shared by every tenant and can't be deleted from one.");
+        }
 
         return response()->json(['deleted' => true, 'schema_key' => $schemaKey]);
     }
