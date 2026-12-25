@@ -7,6 +7,7 @@ namespace PolyPanel\Http\Controllers;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,6 +18,7 @@ use PolyPanel\Panel;
 use PolyPanel\RelationManagers\RelationManager;
 use PolyPanel\Resource;
 use PolyPanel\Tables\Table;
+use PolyPanel\Tenancy\TenantContext;
 
 /**
  * Handles JSON listing, CRUD, attach, and detach requests for `RelationManager`s.
@@ -38,7 +40,7 @@ class RelationManagerController
         $relatedTable = $relatedModel->getTable();
         $table = $manager->table(Table::make());
 
-        $query = $relation->getQuery();
+        $query = $this->relatedQuery($relation);
 
         $search = trim((string) $request->input('search', ''));
         $searchableColumns = $table->searchableColumns();
@@ -133,7 +135,7 @@ class RelationManagerController
             $class = $relatedModel::class;
             /** @var Model $created */
             $created = new $class();
-            $created->forceFill($validated);
+            $created->forceFill(app(TenantContext::class)->own($validated, $relatedModel->getTable()));
             if ($relation instanceof BelongsToMany) {
                 $created->save();
                 $relation->attach($created->getKey());
@@ -156,7 +158,7 @@ class RelationManagerController
 
         $relation = $manager->resolveRelation($owner);
         $relatedKey = $relation->getRelated()->getQualifiedKeyName();
-        $related = $relation->getQuery()->where($relatedKey, $relatedId)->first();
+        $related = $this->relatedQuery($relation)->where($relatedKey, $relatedId)->first();
         if ($related === null) {
             abort(404);
         }
@@ -171,7 +173,7 @@ class RelationManagerController
 
         $relation = $manager->resolveRelation($owner);
         $relatedModel = $relation->getRelated();
-        $related = $relation->getQuery()->where($relatedModel->getQualifiedKeyName(), $relatedId)->first();
+        $related = $this->relatedQuery($relation)->where($relatedModel->getQualifiedKeyName(), $relatedId)->first();
         if ($related === null) {
             abort(404);
         }
@@ -197,7 +199,7 @@ class RelationManagerController
 
         $relation = $manager->resolveRelation($owner);
         $relatedModel = $relation->getRelated();
-        $related = $relation->getQuery()->where($relatedModel->getQualifiedKeyName(), $relatedId)->first();
+        $related = $this->relatedQuery($relation)->where($relatedModel->getQualifiedKeyName(), $relatedId)->first();
         if ($related === null) {
             abort(404);
         }
@@ -230,7 +232,7 @@ class RelationManagerController
         $titleAttr = $manager->getRecordTitleAttribute();
         $attachedIds = $relation->pluck($relatedModel->getQualifiedKeyName())->all();
 
-        $query = $relatedModel->newQuery();
+        $query = app(TenantContext::class)->scope($relatedModel->newQuery(), $relatedModel->getTable());
         if ($attachedIds !== []) {
             $query->whereNotIn($keyName, $attachedIds);
         }
@@ -266,6 +268,9 @@ class RelationManagerController
 
         $ids = $request->input('records', []);
         if (is_array($ids) && $ids !== []) {
+            if (! app(TenantContext::class)->ownsAll($relation->getRelated(), $ids)) {
+                abort(404);
+            }
             $relation->syncWithoutDetaching($ids);
         }
 
@@ -292,6 +297,17 @@ class RelationManagerController
         }
 
         return redirect()->back();
+    }
+
+    /**
+     * The owner's related rows, without rows of other tenants a shared pivot table may link to.
+     *
+     * @param  Relation<Model, Model, mixed>  $relation
+     * @return Builder<Model>
+     */
+    private function relatedQuery(Relation $relation): Builder
+    {
+        return app(TenantContext::class)->scope($relation->getQuery(), $relation->getRelated()->getTable());
     }
 
     /**

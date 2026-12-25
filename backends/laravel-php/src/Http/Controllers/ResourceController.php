@@ -33,6 +33,7 @@ use PolyPanel\RelationManagers\RelationManager;
 use PolyPanel\Resource;
 use PolyPanel\Tables\ImageColumn;
 use PolyPanel\Tables\Table;
+use PolyPanel\Tenancy\TenantContext;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 class ResourceController
@@ -294,11 +295,7 @@ class ResourceController
             $record = new $modelClass();
             $record->forceFill($data);
             $record->save();
-            foreach ($pivots as $relationName => $ids) {
-                if (method_exists($record, $relationName)) {
-                    $record->{$relationName}()->sync($ids);
-                }
-            }
+            self::syncPivots($record, $pivots);
             $resource->afterCreate($record);
         });
 
@@ -450,11 +447,7 @@ class ResourceController
         DB::transaction(static function () use ($record, $data, $pivots, $resource): void {
             $record->forceFill($data);
             $record->save();
-            foreach ($pivots as $relationName => $ids) {
-                if (method_exists($record, $relationName)) {
-                    $record->{$relationName}()->sync($ids);
-                }
-            }
+            self::syncPivots($record, $pivots);
             $resource->afterSave($record);
         });
 
@@ -906,16 +899,17 @@ class ResourceController
         $rules = $modalForm->validationRules($request->all(), $table, $keyCol, null, false);
         $validated = $request->validate($rules);
 
+        $tenant = app(TenantContext::class);
         $modelClass = $select->getRelationshipModel();
         if ($modelClass !== null && is_subclass_of($modelClass, Model::class)) {
             /** @var Model $created */
             $created = new $modelClass();
-            $created->forceFill($validated);
+            $created->forceFill($tenant->own($validated, $table));
             $created->save();
             $id = $created->getKey();
             $label = (string) ($created->getAttribute($titleCol) ?? $id);
         } else {
-            $id = DB::table($table)->insertGetId($validated);
+            $id = DB::table($table)->insertGetId($tenant->own($validated, $table));
             $label = (string) ($validated[$titleCol] ?? $id);
         }
 
@@ -1031,6 +1025,23 @@ class ResourceController
         }
 
         return [$data, $pivots];
+    }
+
+    /**
+     * @param  array<string, array<int, mixed>>  $pivots
+     */
+    private static function syncPivots(Model $record, array $pivots): void
+    {
+        foreach ($pivots as $relationName => $ids) {
+            if (! method_exists($record, $relationName)) {
+                continue;
+            }
+            $relation = $record->{$relationName}();
+            if (! app(TenantContext::class)->ownsAll($relation->getRelated(), $ids)) {
+                abort(404);
+            }
+            $relation->sync($ids);
+        }
     }
 
     /**

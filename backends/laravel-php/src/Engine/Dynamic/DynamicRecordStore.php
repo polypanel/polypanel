@@ -858,7 +858,7 @@ class DynamicRecordStore
                 return [];
             }
 
-            $rows = DB::table($table)
+            $rows = app(TenantContext::class)->scope(DB::table($table), $table)
                 ->select([$valueCol, $titleCol])
                 ->limit($limit)
                 ->get();

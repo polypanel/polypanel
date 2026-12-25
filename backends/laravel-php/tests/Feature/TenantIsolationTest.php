@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace PolyPanel\Tests\Feature;
 
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Foundation\Auth\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -12,12 +15,82 @@ use PolyPanel\Engine\Drivers\ArrayDriver;
 use PolyPanel\Engine\Drivers\CacheDriver;
 use PolyPanel\Engine\Drivers\DatabaseDriver;
 use PolyPanel\Engine\Drivers\SchemaDriver;
+use PolyPanel\Engine\Dynamic\DynamicRecordStore;
 use PolyPanel\Facades\PolyPanel;
+use PolyPanel\Forms\Form;
+use PolyPanel\Forms\Select;
+use PolyPanel\Forms\TextInput;
 use PolyPanel\Panel;
+use PolyPanel\RelationManagers\RelationManager;
+use PolyPanel\Resource;
 use PolyPanel\Tenancy\Tenancy;
 use PolyPanel\Tenancy\TenantContext;
 use PolyPanel\Tenancy\TenantDatabaseManager;
 use PolyPanel\Tests\TestCase;
+
+class IsolatedMember extends User
+{
+    protected $table = 'users';
+
+    protected $guarded = [];
+}
+
+class IsolatedTag extends Model
+{
+    protected $table = 'isolated_tags';
+
+    protected $guarded = [];
+
+    public $timestamps = false;
+}
+
+class IsolatedTask extends Model
+{
+    protected $table = 'isolated_tasks';
+
+    protected $guarded = [];
+
+    public $timestamps = false;
+
+    public function tags(): BelongsToMany
+    {
+        return $this->belongsToMany(IsolatedTag::class, 'isolated_tag_task', 'task_id', 'tag_id');
+    }
+}
+
+class IsolatedTaskResource extends Resource
+{
+    public function model(): string
+    {
+        return IsolatedTask::class;
+    }
+
+    public function slug(): string
+    {
+        return 'tasks';
+    }
+
+    public function form(Form $form): Form
+    {
+        return $form->schema([
+            TextInput::make('title')->required(),
+            Select::make('category_id')->relationship('isolated_categories')->createOptionForm([
+                TextInput::make('name')->required(),
+            ]),
+            Select::make('country_id')->relationship('isolated_countries'),
+            Select::make('tag_ids')->relationship('isolated_tags')->pivot('tags'),
+        ]);
+    }
+
+    public function relations(): array
+    {
+        return [
+            RelationManager::make('tags')->attachable()->formUsing(
+                static fn (Form $form): Form => $form->schema([TextInput::make('name')->required()]),
+            ),
+        ];
+    }
+}
 
 /**
  * Regression tests: nothing of one tenant is readable or writable from another.
@@ -38,6 +111,7 @@ class TenantIsolationTest extends TestCase
                 ->tenant(Tenancy::make('teams')->singleDatabase())
                 ->dynamicModules(true)
                 ->builder(true)
+                ->resource(IsolatedTaskResource::class)
         );
     }
 
@@ -175,5 +249,120 @@ class TenantIsolationTest extends TestCase
             $this->assertSame(['v' => 'code v3'], $driver->get('single.products')?->schema);
         });
         $this->assertSame(['v' => 'code v3'], $driver->get('single.products')?->schema);
+    }
+
+    private function createTaskTables(): IsolatedMember
+    {
+        Schema::create('users', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->timestamps();
+        });
+        Schema::create('team_user', function (Blueprint $table): void {
+            $table->unsignedBigInteger('team_id');
+            $table->unsignedBigInteger('user_id');
+        });
+        foreach (['isolated_categories', 'isolated_tags'] as $name) {
+            Schema::create($name, function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('team_id')->nullable();
+                $table->string('name');
+            });
+            DB::table($name)->insert([
+                ['id' => 1, 'team_id' => 1, 'name' => 'Cairo row'],
+                ['id' => 2, 'team_id' => 2, 'name' => 'Riyadh secret'],
+            ]);
+        }
+        // A lookup table without an ownership column is shared by every tenant.
+        Schema::create('isolated_countries', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+        });
+        DB::table('isolated_countries')->insert(['id' => 1, 'name' => 'Egypt']);
+        Schema::create('isolated_tasks', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('team_id')->nullable();
+            $table->string('title');
+            $table->unsignedBigInteger('category_id')->nullable();
+            $table->unsignedBigInteger('country_id')->nullable();
+        });
+        Schema::create('isolated_tag_task', function (Blueprint $table): void {
+            $table->unsignedBigInteger('task_id');
+            $table->unsignedBigInteger('tag_id');
+        });
+        DB::table('isolated_tasks')->insert(['id' => 1, 'team_id' => 1, 'title' => 'Ship']);
+
+        $user = IsolatedMember::create(['name' => 'Karim']);
+        DB::table('team_user')->insert(['team_id' => 1, 'user_id' => $user->getKey()]);
+
+        return $user;
+    }
+
+    public function test_relation_selects_only_offer_and_accept_the_tenants_rows(): void
+    {
+        $this->actingAs($this->createTaskTables());
+
+        $this->getJson('/single/cairo/tasks/options/category_id')
+            ->assertOk()
+            ->assertExactJson(['options' => [['value' => '1', 'label' => 'Cairo row']]]);
+        $this->getJson('/single/cairo/tasks/options/country_id')
+            ->assertOk()
+            ->assertExactJson(['options' => [['value' => '1', 'label' => 'Egypt']]]);
+
+        $this->postJson('/single/cairo/tasks', ['title' => 'A', 'category_id' => 2])->assertJsonValidationErrors('category_id');
+        $this->postJson('/single/cairo/tasks', ['title' => 'A', 'tag_ids' => [1, 2]])->assertJsonValidationErrors('tag_ids');
+        $this->assertSame(1, DB::table('isolated_tasks')->count());
+
+        $this->post('/single/cairo/tasks', ['title' => 'A', 'category_id' => 1, 'country_id' => 1, 'tag_ids' => [1]])
+            ->assertSessionHasNoErrors()
+            ->assertRedirect('/single/cairo/tasks');
+        $this->assertSame([1], DB::table('isolated_tag_task')->pluck('tag_id')->all());
+    }
+
+    public function test_options_created_from_a_select_belong_to_the_tenant(): void
+    {
+        $this->actingAs($this->createTaskTables());
+
+        $id = $this->postJson('/single/cairo/tasks/options/category_id', ['name' => 'New'])->assertCreated()->json('value');
+
+        $this->assertEquals(1, DB::table('isolated_categories')->where('id', $id)->value('team_id'));
+    }
+
+    public function test_relation_managers_only_list_attach_and_create_the_tenants_rows(): void
+    {
+        $this->actingAs($this->createTaskTables());
+        $url = '/single/cairo/tasks/1/relations/tags';
+
+        $this->getJson("{$url}/attachable")
+            ->assertOk()
+            ->assertExactJson(['options' => [['value' => '1', 'label' => 'Cairo row']]]);
+
+        $this->postJson("{$url}/attach", ['records' => [2]])->assertNotFound();
+        $this->assertSame(0, DB::table('isolated_tag_task')->count());
+
+        $this->post("{$url}/attach", ['records' => [1]])->assertRedirect();
+        $this->post($url, ['name' => 'Urgent'])->assertRedirect();
+        $this->assertEquals(1, DB::table('isolated_tags')->where('name', 'Urgent')->value('team_id'));
+
+        // A link made before this fix, or outside the panel, still doesn't show the other tenant's row.
+        DB::table('isolated_tag_task')->insert(['task_id' => 1, 'tag_id' => 2]);
+        $this->assertSame(
+            ['Cairo row', 'Urgent'],
+            array_column($this->getJson($url)->assertOk()->json('records.data'), 'name'),
+        );
+        $this->getJson("{$url}/2")->assertNotFound();
+    }
+
+    public function test_dynamic_table_relations_only_offer_the_tenants_rows(): void
+    {
+        $this->createTaskTables();
+        $store = $this->app->make(DynamicRecordStore::class);
+        $relation = ['target' => 'table', 'table' => 'isolated_categories', 'title_column' => 'name'];
+
+        $this->inTenant($this->cairo, fn () => $this->assertSame(
+            [['value' => '1', 'label' => 'Cairo row']],
+            $store->resolveRelationOptions($relation),
+        ));
+        $this->assertCount(2, $store->resolveRelationOptions($relation));
     }
 }
