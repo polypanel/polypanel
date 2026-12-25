@@ -57,6 +57,21 @@ class TenantContext
         $this->landlordConnection = null;
     }
 
+    /**
+     * Captures the current state so nested scopes can put it back with `restore()`.
+     */
+    public function snapshot(): self
+    {
+        return clone $this;
+    }
+
+    public function restore(self $snapshot): void
+    {
+        foreach (get_object_vars($snapshot) as $property => $value) {
+            $this->{$property} = $value;
+        }
+    }
+
     public function active(): bool
     {
         return $this->id !== null;
