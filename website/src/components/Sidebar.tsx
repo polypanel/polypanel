@@ -5,9 +5,7 @@ type Props = {
     activeId: string;
     bannerLabel: string;
     bannerPath: string;
-    mobileOpen: boolean;
     onNavigate: (path: string) => void;
-    onCloseMobile: () => void;
 };
 
 export function rustDocPath(slug: string): string {
@@ -64,54 +62,51 @@ function GroupIcon({ name }: { name: NavIconName }) {
     }
 }
 
-export function Sidebar({
-    groups,
-    activeId,
-    bannerLabel,
-    bannerPath,
-    mobileOpen,
-    onNavigate,
-    onCloseMobile,
-}: Props) {
+/** The documentation links, shared by the desktop sidebar and the mobile navigation drawer. */
+export function DocsNavGroups({ groups, activeId, onNavigate }: Pick<Props, 'groups' | 'activeId' | 'onNavigate'>) {
+    return groups.map((group) => (
+        <div key={group.id} className="sidebar-group">
+            <div className="sidebar-group-header">
+                <span className="sidebar-group-icon" aria-hidden="true">
+                    <GroupIcon name={group.icon} />
+                </span>
+                <h4 className="sidebar-group-title">{group.title}</h4>
+            </div>
+            <ul className="sidebar-list">
+                {group.items.map((item) => {
+                    const href = rustDocPath(item.slug);
+                    const active = activeId === item.slug;
+                    return (
+                        <li key={item.slug}>
+                            <a
+                                href={href}
+                                className={`sidebar-link ${active ? 'active' : ''}`}
+                                aria-current={active ? 'page' : undefined}
+                                onClick={(e) => {
+                                    e.preventDefault();
+                                    onNavigate(href);
+                                }}
+                            >
+                                <span>{item.label}</span>
+                                {item.badge && <span className="sidebar-badge">{item.badge}</span>}
+                            </a>
+                        </li>
+                    );
+                })}
+            </ul>
+        </div>
+    ));
+}
+
+export function Sidebar({ groups, activeId, bannerLabel, bannerPath, onNavigate }: Props) {
     return (
-        <aside className={`docs-sidebar ${mobileOpen ? 'mobile-open' : ''}`} aria-label="Documentation navigation">
+        <aside className="docs-sidebar" aria-label="Documentation navigation">
             <div className="sidebar-backend-banner">
                 <span className="sidebar-backend-label">{bannerLabel}</span>
                 <span className="sidebar-backend-path">{bannerPath}</span>
             </div>
 
-            {groups.map((group) => (
-                <div key={group.id} className="sidebar-group">
-                    <div className="sidebar-group-header">
-                        <span className="sidebar-group-icon" aria-hidden="true">
-                            <GroupIcon name={group.icon} />
-                        </span>
-                        <h4 className="sidebar-group-title">{group.title}</h4>
-                    </div>
-                    <ul className="sidebar-list">
-                        {group.items.map((item) => {
-                            const href = rustDocPath(item.slug);
-                            const active = activeId === item.slug;
-                            return (
-                                <li key={item.slug}>
-                                    <a
-                                        href={href}
-                                        className={`sidebar-link ${active ? 'active' : ''}`}
-                                        onClick={(e) => {
-                                            e.preventDefault();
-                                            onNavigate(href);
-                                            onCloseMobile();
-                                        }}
-                                    >
-                                        <span>{item.label}</span>
-                                        {item.badge && <span className="sidebar-badge">{item.badge}</span>}
-                                    </a>
-                                </li>
-                            );
-                        })}
-                    </ul>
-                </div>
-            ))}
+            <DocsNavGroups groups={groups} activeId={activeId} onNavigate={onNavigate} />
         </aside>
     );
 }
