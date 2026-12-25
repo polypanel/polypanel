@@ -4,11 +4,12 @@ import docsData from './generated/docs.json';
 import { ComingSoon, type ComingSoonTarget } from './components/ComingSoon';
 import { Header, type ActiveSection } from './components/Header';
 import { Landing } from './components/Landing';
+import { MobileNav } from './components/MobileNav';
 import { SearchModal } from './components/SearchModal';
 import { Sidebar, rustDocPath } from './components/Sidebar';
 import { TechHome } from './components/TechHome';
 import type { TechId } from './components/TechLogo';
-import { Toc } from './components/Toc';
+import { MobileToc, Toc } from './components/Toc';
 import { DOCS_NAV, findNavGroupForSlug } from './navigation';
 import type { DocPage, DocsManifest } from './types';
 
@@ -127,6 +128,7 @@ export function App() {
         const onKeyDown = (e: KeyboardEvent) => {
             if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
                 e.preventDefault();
+                setMobileNavOpen(false);
                 setSearchOpen((prev) => !prev);
             } else if (e.key === 'Escape' && lightboxImg) {
                 setLightboxImg(null);
@@ -153,6 +155,8 @@ export function App() {
             window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
         }
     }, []);
+
+    const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
 
     const toggleTheme = useCallback(() => {
         setDark((prev) => {
@@ -289,6 +293,8 @@ export function App() {
                   ? 'react'
                   : route.target;
 
+    const docsHref = section === 'landing' ? '/rust/docs' : `/${section}/docs`;
+
     return (
         <>
             <Header
@@ -298,7 +304,19 @@ export function App() {
                 onNavigate={navigate}
                 onOpenSearch={() => setSearchOpen(true)}
                 onToggleTheme={toggleTheme}
-                onToggleMobileNav={() => setMobileNavOpen((prev) => !prev)}
+                docsHref={docsHref}
+                mobileNavOpen={mobileNavOpen}
+                onOpenMobileNav={() => setMobileNavOpen(true)}
+            />
+
+            <MobileNav
+                open={mobileNavOpen}
+                section={section}
+                docsHref={docsHref}
+                groups={isDocsMode ? DOCS_NAV : undefined}
+                activeId={activePage?.slug}
+                onNavigate={navigate}
+                onClose={closeMobileNav}
             />
 
             {route.mode === 'landing' ? (
@@ -314,9 +332,7 @@ export function App() {
                         activeId={activePage.slug}
                         bannerLabel={route.mode === 'react-docs' ? 'React UI' : 'Laravel Rust'}
                         bannerPath={route.mode === 'react-docs' ? '/react/docs' : '/rust/docs'}
-                        mobileOpen={mobileNavOpen}
                         onNavigate={navigate}
-                        onCloseMobile={() => setMobileNavOpen(false)}
                     />
 
                     <main className="docs-main">
@@ -375,6 +391,8 @@ export function App() {
                                     </a>
                                 </div>
                             </header>
+
+                            <MobileToc key={activePage.id} headings={activePage.headings} />
 
                             <div className="prose" dangerouslySetInnerHTML={{ __html: activePage.html }} />
 

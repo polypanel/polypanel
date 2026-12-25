@@ -762,6 +762,7 @@ html.dark .hero-title-accent {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 12px;
     padding: 12px 16px;
     background: var(--bg-code-header);
     border-bottom: 1px solid #222636;
@@ -775,11 +776,14 @@ html.dark .hero-title-accent {
     display: inline-flex;
     align-items: center;
     gap: 8px;
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .file-dot {
     width: 8px;
     height: 8px;
+    flex-shrink: 0;
     border-radius: 999px;
     background: #f59e0b;
 }
@@ -2213,13 +2217,142 @@ html.dark .hero-title-accent {
     box-shadow: 0 30px 90px rgba(0, 0, 0, 0.75);
 }
 
+/* ==================== Mobile Navigation Drawer ==================== */
+.mobile-nav {
+    width: min(320px, 88vw);
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-right: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    box-shadow: var(--shadow-lg);
+}
+
+.mobile-nav[open] {
+    animation: mobile-nav-in 0.2s ease-out;
+}
+
+.mobile-nav::backdrop {
+    background: rgba(9, 9, 11, 0.55);
+}
+
+html:has(.mobile-nav[open]) {
+    overflow: hidden;
+}
+
+@keyframes mobile-nav-in {
+    from { transform: translateX(-100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mobile-nav[open] {
+        animation: none;
+    }
+}
+
+.mobile-nav-panel {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+}
+
+.mobile-nav-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    height: var(--header-height);
+    padding: 0 16px 0 20px;
+    border-bottom: 1px solid var(--border);
+}
+
+.mobile-nav-body {
+    flex: 1;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 20px 14px calc(32px + env(safe-area-inset-bottom));
+}
+
+.mobile-nav-section {
+    margin-bottom: 24px;
+}
+
+.mobile-nav-section .sidebar-group-title {
+    margin: 0 0 10px 6px;
+}
+
+.mobile-nav-techs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.mobile-nav-docs {
+    display: flex;
+    justify-content: center;
+    margin-bottom: 16px;
+}
+
+.mobile-nav .sidebar-link {
+    padding: 10px 12px;
+    font-size: 0.94rem;
+}
+
+/* ==================== Mobile Table of Contents ==================== */
+.mobile-toc {
+    display: none;
+    margin-bottom: 28px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-elevated);
+}
+
+.mobile-toc summary {
+    padding: 12px 16px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--text);
+    cursor: pointer;
+}
+
+.mobile-toc .toc-list {
+    margin: 0 16px 14px;
+}
+
+.mobile-toc .toc-link {
+    padding-top: 8px;
+    padding-bottom: 8px;
+    font-size: 0.88rem;
+}
+
+.search-close {
+    display: none;
+    padding: 6px;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+}
+
 /* ==================== Responsive ==================== */
 @media (max-width: 1180px) {
+    .search-trigger {
+        min-width: 0;
+    }
+    .search-trigger-label {
+        display: none;
+    }
     .docs-shell {
         grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
     }
     .docs-toc {
         display: none;
+    }
+    .mobile-toc {
+        display: block;
     }
     .docs-main {
         padding: 32px 32px 64px;
@@ -2231,7 +2364,7 @@ html.dark .hero-title-accent {
 
 @media (max-width: 960px) {
     .showcase-split {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
     .showcase-preview-pane {
         border-right: none;
@@ -2251,41 +2384,20 @@ html.dark .hero-title-accent {
     }
 }
 
-@media (max-width: 1080px) {
-    .header-nav {
+/* Compact header: the technology links and docs sidebar move into .mobile-nav.
+   Keep in sync with DESKTOP_QUERY in components/MobileNav.tsx. */
+@media (max-width: 1100px) {
+    .header-switchers {
         display: none;
-    }
-}
-
-@media (max-width: 900px) {
-    .header-nav,
-    .header-divider,
-    .frontend-switcher-nav {
-        display: none;
-    }
-    .search-trigger {
-        min-width: auto;
-    }
-    .search-trigger-label {
-        display: none;
-    }
-    .docs-shell {
-        grid-template-columns: 1fr;
-    }
-    .docs-sidebar {
-        display: none;
-    }
-    .docs-sidebar.mobile-open {
-        display: block;
-        position: fixed;
-        inset: var(--header-height) 0 0 0;
-        width: 292px;
-        background: var(--bg);
-        z-index: 50;
-        box-shadow: var(--shadow-lg);
     }
     .mobile-menu-btn {
         display: grid;
+    }
+    .docs-shell {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .docs-sidebar {
+        display: none;
     }
 }
 
@@ -2293,8 +2405,101 @@ html.dark .hero-title-accent {
     .landing {
         padding-top: 48px;
     }
-    .backend-switcher-nav .soon-tag {
+    .landing,
+    .coming-soon-page,
+    .site-footer {
+        padding-left: 18px;
+        padding-right: 18px;
+    }
+    .header-left {
+        gap: 12px;
+    }
+    .header-right {
+        gap: 8px;
+    }
+    .version-pill,
+    .header-github-link,
+    .search-trigger .search-kbd {
         display: none;
+    }
+    .icon-btn,
+    .search-trigger {
+        width: 40px;
+        height: 40px;
+    }
+    .search-trigger {
+        min-width: 0;
+        padding: 0;
+        justify-content: center;
+    }
+    .hero-title {
+        font-size: clamp(2.1rem, 10.5vw, 2.6rem);
+    }
+    .hero-subtitle {
+        font-size: 1.04rem;
+    }
+    .hero-install-bar {
+        max-width: 100%;
+        font-size: 0.75rem;
+        text-align: left;
+    }
+    .showcase-section,
+    .backends-section,
+    .features-section,
+    .arch-section {
+        margin-bottom: 72px;
+    }
+    .section-header {
+        margin-bottom: 32px;
+    }
+    .showcase-split {
+        min-height: 0;
+    }
+    .showcase-stage-top {
+        padding: 16px;
+    }
+    .showcase-stage-controls {
+        flex-wrap: wrap;
+    }
+    .showcase-preview-pane {
+        padding: 14px;
+    }
+    .showcase-code-pane pre,
+    .showcase-single .showcase-code-pane pre {
+        padding: 16px;
+        font-size: 0.76rem;
+    }
+    .code-block pre {
+        padding: 16px;
+        font-size: 0.78rem;
+    }
+    .arch-card,
+    .other-techs-card {
+        padding: 22px 18px;
+    }
+    .prose {
+        overflow-wrap: break-word;
+    }
+    /* 16px keeps iOS Safari from zooming the page when the field gets focus. */
+    .search-input {
+        min-width: 0;
+        font-size: 1rem;
+    }
+    .modal-backdrop {
+        padding: 12px 12px 24px;
+    }
+    .search-results {
+        max-height: min(410px, 60dvh);
+    }
+    .search-input-row .search-kbd,
+    .search-hints {
+        display: none;
+    }
+    .search-close {
+        display: grid;
+    }
+    .lightbox-backdrop {
+        padding: 12px;
     }
     .coming-soon-card {
         padding: 26px 20px;
@@ -2306,7 +2511,10 @@ html.dark .hero-title-accent {
         grid-template-columns: 1fr;
     }
     .footer-grid {
-        grid-template-columns: 1fr;
+        gap: 28px 20px;
+    }
+    .footer-brand {
+        grid-column: 1 / -1;
     }
     .header-inner {
         padding: 0 16px;
@@ -2316,5 +2524,12 @@ html.dark .hero-title-accent {
     }
     .cta-banner {
         padding: 40px 22px;
+    }
+}
+
+@media (max-width: 420px) {
+    /* Still in the navigation drawer. */
+    .header-docs-link {
+        display: none;
     }
 }

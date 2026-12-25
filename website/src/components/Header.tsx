@@ -6,53 +6,47 @@ type Props = {
     section: ActiveSection;
     isDocs: boolean;
     dark: boolean;
+    docsHref: string;
+    mobileNavOpen: boolean;
     onNavigate: (path: string) => void;
     onOpenSearch: () => void;
     onToggleTheme: () => void;
-    onToggleMobileNav: () => void;
+    onOpenMobileNav: () => void;
 };
 
 export function Header({
     section,
     isDocs,
     dark,
+    docsHref,
+    mobileNavOpen,
     onNavigate,
     onOpenSearch,
     onToggleTheme,
-    onToggleMobileNav,
+    onOpenMobileNav,
 }: Props) {
     const go = (path: string) => (e: React.MouseEvent) => {
         e.preventDefault();
         onNavigate(path);
     };
 
-    const docsHref =
-        section === 'react'
-            ? '/react/docs'
-            : section === 'php'
-              ? '/php/docs'
-              : section === 'go'
-                ? '/go/docs'
-                : section === 'vue'
-                  ? '/vue/docs'
-                  : '/rust/docs';
-
     return (
         <header className="site-header">
             <div className="header-inner">
                 <div className="header-left">
-                    {isDocs && (
-                        <button
-                            type="button"
-                            className="icon-btn mobile-menu-btn"
-                            onClick={onToggleMobileNav}
-                            aria-label="Toggle navigation"
-                        >
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                <path d="M4 6h16M4 12h16M4 18h16" strokeLinecap="round" />
-                            </svg>
-                        </button>
-                    )}
+                    <button
+                        type="button"
+                        className="icon-btn mobile-menu-btn"
+                        onClick={onOpenMobileNav}
+                        aria-label="Open navigation"
+                        aria-haspopup="dialog"
+                        aria-expanded={mobileNavOpen}
+                        aria-controls="mobile-nav"
+                    >
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                            <path d="M4 6h16M4 12h16M4 18h16" strokeLinecap="round" />
+                        </svg>
+                    </button>
 
                     <a href="/" className="brand-link" onClick={go('/')}>
                         <svg className="brand-logo" viewBox="0 0 36 36" fill="none" aria-hidden="true">
@@ -169,7 +163,7 @@ export function Header({
                         href="https://github.com/polypanel/polypanel"
                         target="_blank"
                         rel="noreferrer"
-                        className="icon-btn"
+                        className="icon-btn header-github-link"
                         aria-label="GitHub repository"
                         title="GitHub"
                     >
