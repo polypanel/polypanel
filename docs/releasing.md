@@ -63,23 +63,18 @@ when it would harm people who install it.
 
 ## The documentation site
 
-The site, at [polypanel.github.io](https://polypanel.github.io), has its own repository:
-[polypanel/polypanel.github.io](https://github.com/polypanel/polypanel.github.io), built with
-[Astro](https://astro.build/) and [Starlight](https://starlight.astro.build/). Its documentation
-pages are these files, which it copies in before each build, so a docs page is changed here, in the
-same pull request as the code it describes. A new page also needs a place in the sidebar, in the
-site's `astro.config.mjs`; the landing pages are kept there too. To preview the site, clone it next
-to this repository:
+The site, at [polypanel.dev](https://polypanel.dev), lives in `website/`. Its documentation pages are
+these files, which it reads on each build, so a docs page is changed here, in the same pull request
+as the code it describes. A new page also needs a place in the sidebar, in
+`website/src/navigation.ts`. To preview the site:
 
 ```sh
-git clone https://github.com/polypanel/polypanel.github.io.git ../polypanel.github.io
-cd ../polypanel.github.io
+cd website
 npm install
 npm run dev
 ```
 
-The docs workflow builds the site with a pull request's pages, so broken links fail it, and asks the
-site to deploy again when the docs change on `main`.
+Cloudflare builds a preview of the site for each pull request, and publishes `main`.
 
 ## Translations
 
