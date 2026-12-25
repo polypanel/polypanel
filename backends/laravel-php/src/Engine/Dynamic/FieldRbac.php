@@ -181,6 +181,29 @@ final class FieldRbac
     }
 
     /**
+     * Build a read-adapted `SchemaRecord` whose table only has the columns and filters `$roles` may
+     * view, so a query can't search, sort, or filter by a hidden field.
+     *
+     * @param  array<int, string>  $roles
+     */
+    public static function schemaForRead(SchemaRecord $schema, array $roles): SchemaRecord
+    {
+        $raw = $schema->schema;
+        if (is_array($raw['table'] ?? null)) {
+            $raw['table'] = self::filterTable($raw['table'], $raw, $roles);
+        }
+
+        return new SchemaRecord(
+            key: $schema->key,
+            version: $schema->version,
+            hash: $schema->hash,
+            source: $schema->source,
+            status: $schema->status,
+            schema: $raw,
+        );
+    }
+
+    /**
      * Build a write-adapted `SchemaRecord` where fields not editable by `$roles`
      * are marked `readOnly: true` (so `SchemaValidatorNormalizer` skips them and
      * rejects tampering attempts without throwing required-field errors).
@@ -256,6 +279,19 @@ final class FieldRbac
 
         if ($hidden === []) {
             return $revisions;
+        }
+
+        // Older revisions hold hidden fields under the names they had before they were renamed.
+        $rules = is_array($rawSchema['upcast'] ?? null) ? $rawSchema['upcast'] : [];
+        usort($rules, static fn (mixed $a, mixed $b): int => ((int) ($b['from_version'] ?? 0)) <=> ((int) ($a['from_version'] ?? 0)));
+        foreach ($rules as $rule) {
+            foreach (['copy', 'rename'] as $kind) {
+                foreach (is_array($rule[$kind] ?? null) ? $rule[$kind] : [] as $oldName => $newName) {
+                    if (is_string($newName) && isset($hidden[$newName]) && ! isset($leafMap[$oldName])) {
+                        $hidden[$oldName] = true;
+                    }
+                }
+            }
         }
 
         $out = [];

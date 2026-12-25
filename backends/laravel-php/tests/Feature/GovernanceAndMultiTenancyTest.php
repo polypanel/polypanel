@@ -639,10 +639,55 @@ class GovernanceAndMultiTenancyTest extends TestCase
             ->assertJsonPath('record.team', 'Engineering')
             ->assertJsonPath('record.base_pay', 10000);
 
+        // Staff can't read the salary of old revisions under its former name either.
+        $staff = GovernanceUser::create(['name' => 'Staff Ali', 'email' => 'ali@example.com']);
+        $created = $this->actingAs($staff)->getJson('/admin/payrolls/1/revisions')->assertOk()->json('revisions.1');
+        $this->assertSame('created', $created['action']);
+        $this->assertArrayNotHasKey('salary', $created['after_payload']);
+        $this->assertNotContains('salary', $created['changed_fields']);
+
         $stored = json_decode((string) DB::table('dynamic_records')->value('payload'), true);
         $this->assertSame('Engineering', $stored['team']);
         $this->assertSame(10000, $stored['base_pay']);
         $this->assertSame('Top performer', $stored['secret_note']);
         $this->assertArrayNotHasKey('department', $stored);
+    }
+
+    public function test_hidden_fields_cannot_be_inferred_by_sorting_filtering_or_searching(): void
+    {
+        $admin = GovernanceUser::create(['name' => 'Admin Sara', 'email' => 'sara@example.com']);
+        $admin->assignedRoles = ['admin'];
+        $staff = GovernanceUser::create(['name' => 'Staff Ali', 'email' => 'ali@example.com']);
+        $staff->assignedRoles = ['staff'];
+
+        $schema = $this->payrollSchema();
+        $schema['table']['columns'][2]['searchable'] = true;
+        $schema['table']['filters'] = [
+            ['name' => 'pay', 'column' => 'salary', 'label' => 'Salary', 'type' => 'select', 'options' => []],
+            ['name' => 'department', 'label' => 'Department', 'type' => 'select', 'options' => []],
+        ];
+        $this->app->make(SchemaEngine::class)->registerSchema('admin.payrolls', $schema, 'builder');
+        foreach (['Mid' => 5000, 'High' => 9000, 'Low' => 1000] as $name => $salary) {
+            $this->actingAs($admin)->post('/admin/payrolls', ['employee_name' => $name, 'department' => 'Ops', 'salary' => $salary]);
+        }
+
+        $names = function (GovernanceUser $user, string $query): array {
+            $page = $this->actingAs($user)->get("/admin/payrolls?{$query}")->assertOk()->viewData('page');
+
+            return array_column($page['props']['records']['data'], 'employee_name');
+        };
+
+        $newestFirst = ['Low', 'High', 'Mid'];
+        $this->assertSame(['Low', 'Mid', 'High'], $names($admin, 'sort=salary&direction=asc'));
+        $this->assertSame($newestFirst, $names($staff, 'sort=salary&direction=desc'));
+        $this->assertSame(['High'], $names($admin, 'filters[pay]=9000'));
+        $this->assertSame($newestFirst, $names($staff, 'filters[pay]=9000'));
+        $this->assertSame(['High'], $names($admin, 'search=9000'));
+        $this->assertSame([], $names($staff, 'search=9000'));
+        $this->assertSame($newestFirst, $names($staff, 'filters[department]=Ops'));
+
+        $this->actingAs($staff)
+            ->get('/admin/payrolls?sort=salary&filters[pay]=9000')
+            ->assertInertia(fn (Assert $page) => $page->where('query.sort', 'id')->missing('query.filters.pay'));
     }
 }

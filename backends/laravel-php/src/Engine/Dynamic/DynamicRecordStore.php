@@ -551,6 +551,16 @@ class DynamicRecordStore
     }
 
     /**
+     * The column `paginate()` sorts by when asked for `$sort`: `id` unless it is sortable.
+     */
+    public function resolveSort(SchemaRecord $schema, string $sort): string
+    {
+        $sortable = ['id', 'created_at', 'updated_at', ...$this->sortableColumns($schema->schema)];
+
+        return in_array($sort, $sortable, true) ? $sort : 'id';
+    }
+
+    /**
      * Paginates dynamic records with index-backed search, filtering, and sorting.
      *
      * @param  array{search?: string, sort?: string, direction?: string, per_page?: int, page?: int, filters?: array<string, string>, base_url?: string}  $params

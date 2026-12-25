@@ -51,7 +51,14 @@ class DynamicResourceController
         $perPage = (int) $request->input('per_page', 10);
         $page = (int) $request->input('page', 1);
 
-        $records = $this->store->paginate($schema, [
+        // Searching, sorting, or filtering by a hidden field would reveal its values, so the query
+        // only knows the columns and filters this viewer can see.
+        $readSchema = FieldRbac::schemaForRead($schema, $roles);
+        $sort = $this->store->resolveSort($readSchema, $sort);
+        $filterNames = array_column($readSchema->schema['table']['filters'] ?? [], 'name');
+        $filtersInput = array_intersect_key($filtersInput, array_flip([...$filterNames, 'trashed']));
+
+        $records = $this->store->paginate($readSchema, [
             'search' => $search,
             'sort' => $sort,
             'direction' => $direction,
