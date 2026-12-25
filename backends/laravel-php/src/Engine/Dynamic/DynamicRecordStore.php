@@ -511,7 +511,13 @@ class DynamicRecordStore
             return null;
         }
 
-        $currentPayload = $this->decodeRowPayload($existing);
+        // Both payloads may predate field renames and defaults of later schema versions.
+        $snapshot = DeclarativeLogic::upcastPayload($schema->schema, $snapshot, (int) $revRow->schema_version);
+        $currentPayload = DeclarativeLogic::upcastPayload(
+            $schema->schema,
+            $this->decodeRowPayload($existing),
+            (int) $existing->schema_version,
+        );
         $restoredPayload = FieldRbac::mergeProtectedValues($schema->schema, $snapshot, $currentPayload, $roles);
         $restoredPayload = DeclarativeLogic::applyComputedFields($schema->schema, $restoredPayload);
         $rowTenantId = $existing->tenant_id !== null ? (string) $existing->tenant_id : $tenantId;
