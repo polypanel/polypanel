@@ -41,6 +41,7 @@ pub fn panel() -> Panel {
         // Saving is safer: a failing hook undoes the whole save, forms warn before unsaved
         // changes are lost, and a new email address waits for a link sent to it.
         .database_transactions()
+        .dynamic_modules(true)
         .unsaved_changes_alerts()
         .email_change_verification()
         .database_notifications()

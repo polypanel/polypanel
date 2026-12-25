@@ -7,11 +7,17 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use laravel::db::{Values, col};
+use laravel::db::{Value as DbValue, Values, col};
+use laravel::http::{IntoResponse, Response};
+use laravel::inertia::{self, Page, props};
+use laravel::prelude::*;
+use laravel::validation::InvalidInput;
 use laravel::{Error, Result};
 use serde_json::{Map, Number, Value, json};
 
 use crate::engine::{SchemaEngine, SchemaRecord};
+use crate::handlers::{ListQuery, notify, say};
+use crate::panel::Panel;
 use crate::record::Record;
 
 /// Table storing dynamic module records as versioned JSON payloads.
@@ -74,7 +80,7 @@ impl SchemaValidatorNormalizer {
         existing_payload: Option<&Map<String, Value>>,
     ) -> Result<Map<String, Value>> {
         let fields = Self::flatten_form_fields(&schema_record.schema);
-        let mut errors: Vec<String> = Vec::new();
+        let mut invalid = InvalidInput::default();
         let mut normalized = Map::new();
 
         for field in fields {
@@ -113,7 +119,7 @@ impl SchemaValidatorNormalizer {
             }
 
             if required && is_blank {
-                errors.push(format!("field `{name}` is required"));
+                invalid.add(name.to_owned(), format!("The {name} field is required."));
                 continue;
             }
 
@@ -131,16 +137,14 @@ impl SchemaValidatorNormalizer {
                 Ok(casted) => {
                     normalized.insert(name.to_owned(), casted);
                 }
-                Err(msg) => errors.push(msg),
+                Err(msg) => {
+                    invalid.add(name.to_owned(), msg);
+                }
             }
         }
 
-        if !errors.is_empty() {
-            return Err(Error::msg(format!(
-                "validation failed for `{}`:\n- {}",
-                schema_record.key,
-                errors.join("\n- ")
-            )));
+        if !invalid.is_empty() {
+            return Err(invalid.into());
         }
 
         Ok(normalized)
@@ -411,6 +415,17 @@ fn value_as_string(value: &Value) -> String {
     }
 }
 
+/// Query parameters for paginating dynamic records through [`DynamicRecordStore::paginate`].
+#[derive(Debug, Clone, Default)]
+pub struct DynamicQuery {
+    pub search: String,
+    pub sort: Option<String>,
+    pub descending: bool,
+    pub per_page: u64,
+    pub page: u64,
+    pub filters: HashMap<String, String>,
+}
+
 /// Unified CRUD and index-backed storage engine over `dynamic_records` and `dynamic_record_indexes`.
 pub struct DynamicRecordStore {
     engine: Arc<SchemaEngine>,
@@ -438,29 +453,41 @@ impl DynamicRecordStore {
         let now = laravel::time::Timestamp::now().to_string();
         let encoded_payload = serde_json::to_string(payload)?;
         let encoded_meta = meta.map(serde_json::to_string).transpose()?;
+        let records_table = self.records_table.clone();
+        let indexes_table = self.indexes_table.clone();
+        let schema_key = schema.key.clone();
+        let schema_version = i64::from(schema.version);
+        let tenant_id = tenant_id.map(str::to_owned);
+        let context = context.map(str::to_owned);
+        let indexed_rows = build_index_rows(schema, payload);
 
-        let mut values = Values::new()
-            .set("schema_key", schema.key.as_str())
-            .set("schema_version", i64::from(schema.version))
-            .set("payload", encoded_payload)
-            .set("created_at", now.as_str())
-            .set("updated_at", now.as_str());
+        let id = laravel::db::transaction(async move |_tx| {
+            let mut values = Values::new()
+                .set("schema_key", schema_key.as_str())
+                .set("schema_version", schema_version)
+                .set("payload", encoded_payload)
+                .set("created_at", now.as_str())
+                .set("updated_at", now.as_str());
 
-        if let Some(tid) = tenant_id {
-            values = values.set("tenant_id", tid);
-        }
-        if let Some(ctx) = context {
-            values = values.set("context", ctx);
-        }
-        if let Some(m) = encoded_meta {
-            values = values.set("meta", m);
-        }
+            if let Some(tid) = tenant_id.as_deref() {
+                values = values.set("tenant_id", tid);
+            }
+            if let Some(ctx) = context.as_deref() {
+                values = values.set("context", ctx);
+            }
+            if let Some(m) = encoded_meta {
+                values = values.set("meta", m);
+            }
 
-        let id = laravel::db::table(self.records_table.as_str())
-            .insert_get_id(values, "id")
-            .await?;
+            let id = laravel::db::table(records_table.as_str())
+                .insert_get_id(values, "id")
+                .await?;
 
-        self.sync_indexes(id, schema, payload).await?;
+            write_index_rows(&indexes_table, id, &schema_key, &indexed_rows).await?;
+            Ok(id)
+        })
+        .await?;
+
         self.find(&schema.key, id, false)
             .await?
             .ok_or_else(|| Error::msg("failed to reload created dynamic record"))
@@ -474,19 +501,29 @@ impl DynamicRecordStore {
 
         let now = laravel::time::Timestamp::now().to_string();
         let encoded_payload = serde_json::to_string(payload)?;
+        let records_table = self.records_table.clone();
+        let indexes_table = self.indexes_table.clone();
+        let schema_key = schema.key.clone();
+        let schema_version = i64::from(schema.version);
+        let indexed_rows = build_index_rows(schema, payload);
 
-        laravel::db::table(self.records_table.as_str())
-            .filter(col("schema_key").eq(schema.key.as_str()))
-            .filter(col("id").eq(id))
-            .update(
-                Values::new()
-                    .set("schema_version", i64::from(schema.version))
-                    .set("payload", encoded_payload)
-                    .set("updated_at", now.as_str()),
-            )
-            .await?;
+        laravel::db::transaction(async move |_tx| {
+            laravel::db::table(records_table.as_str())
+                .filter(col("schema_key").eq(schema_key.as_str()))
+                .filter(col("id").eq(id))
+                .update(
+                    Values::new()
+                        .set("schema_version", schema_version)
+                        .set("payload", encoded_payload)
+                        .set("updated_at", now.as_str()),
+                )
+                .await?;
 
-        self.sync_indexes(id, schema, payload).await?;
+            write_index_rows(&indexes_table, id, &schema_key, &indexed_rows).await?;
+            Ok(())
+        })
+        .await?;
+
         self.find(&schema.key, id, false).await
     }
 
@@ -502,7 +539,7 @@ impl DynamicRecordStore {
         let Some(row) = query.first::<Record>().await? else {
             return Ok(None);
         };
-        Ok(Some(Self::hydrate_row(&row)))
+        Ok(Some(Self::hydrate_row(&row, true)))
     }
 
     pub async fn delete(&self, schema_key: &str, id: i64, soft_deletes: bool) -> Result<bool> {
@@ -520,6 +557,25 @@ impl DynamicRecordStore {
         self.force_delete(schema_key, id).await
     }
 
+    pub async fn bulk_delete(&self, schema_key: &str, ids: &[i64], soft_deletes: bool) -> Result<u64> {
+        if ids.is_empty() {
+            return Ok(0);
+        }
+
+        if soft_deletes {
+            let now = laravel::time::Timestamp::now().to_string();
+            let keys: Vec<DbValue<'static>> = ids.iter().copied().map(|id| DbValue::BigInteger(Some(id))).collect();
+            return laravel::db::table(self.records_table.as_str())
+                .filter(col("schema_key").eq(schema_key))
+                .filter(col("id").is_in(keys))
+                .filter(col("deleted_at").is_null())
+                .update(Values::new().set("deleted_at", now.as_str()))
+                .await;
+        }
+
+        self.bulk_force_delete(schema_key, ids).await
+    }
+
     pub async fn restore(&self, schema_key: &str, id: i64) -> Result<bool> {
         let now = laravel::time::Timestamp::now().to_string();
         let affected = laravel::db::table(self.records_table.as_str())
@@ -535,18 +591,257 @@ impl DynamicRecordStore {
         Ok(affected > 0)
     }
 
-    pub async fn force_delete(&self, schema_key: &str, id: i64) -> Result<bool> {
-        laravel::db::table(self.indexes_table.as_str())
-            .filter(col("record_id").eq(id))
-            .delete()
-            .await?;
-
-        let affected = laravel::db::table(self.records_table.as_str())
+    pub async fn bulk_restore(&self, schema_key: &str, ids: &[i64]) -> Result<u64> {
+        if ids.is_empty() {
+            return Ok(0);
+        }
+        let now = laravel::time::Timestamp::now().to_string();
+        let keys: Vec<DbValue<'static>> = ids.iter().copied().map(|id| DbValue::BigInteger(Some(id))).collect();
+        laravel::db::table(self.records_table.as_str())
             .filter(col("schema_key").eq(schema_key))
-            .filter(col("id").eq(id))
-            .delete()
-            .await?;
+            .filter(col("id").is_in(keys))
+            .filter(col("deleted_at").is_not_null())
+            .update(
+                Values::new()
+                    .set("deleted_at", Option::<String>::None)
+                    .set("updated_at", now.as_str()),
+            )
+            .await
+    }
+
+    pub async fn force_delete(&self, schema_key: &str, id: i64) -> Result<bool> {
+        let records_table = self.records_table.clone();
+        let indexes_table = self.indexes_table.clone();
+        let schema_key = schema_key.to_owned();
+
+        let affected = laravel::db::transaction(async move |_tx| {
+            laravel::db::table(indexes_table.as_str())
+                .filter(col("record_id").eq(id))
+                .delete()
+                .await?;
+
+            laravel::db::table(records_table.as_str())
+                .filter(col("schema_key").eq(schema_key.as_str()))
+                .filter(col("id").eq(id))
+                .delete()
+                .await
+        })
+        .await?;
+
         Ok(affected > 0)
+    }
+
+    pub async fn bulk_force_delete(&self, schema_key: &str, ids: &[i64]) -> Result<u64> {
+        if ids.is_empty() {
+            return Ok(0);
+        }
+        let records_table = self.records_table.clone();
+        let indexes_table = self.indexes_table.clone();
+        let schema_key = schema_key.to_owned();
+        let ids_owned = ids.to_vec();
+
+        laravel::db::transaction(async move |_tx| {
+            let idx_keys: Vec<DbValue<'static>> = ids_owned
+                .iter()
+                .copied()
+                .map(|id| DbValue::BigInteger(Some(id)))
+                .collect();
+            let rec_keys: Vec<DbValue<'static>> = ids_owned
+                .iter()
+                .copied()
+                .map(|id| DbValue::BigInteger(Some(id)))
+                .collect();
+
+            laravel::db::table(indexes_table.as_str())
+                .filter(col("record_id").is_in(idx_keys))
+                .delete()
+                .await?;
+
+            laravel::db::table(records_table.as_str())
+                .filter(col("schema_key").eq(schema_key.as_str()))
+                .filter(col("id").is_in(rec_keys))
+                .delete()
+                .await
+        })
+        .await
+    }
+
+    /// Paginate dynamic records with index-backed search, filtering, and sorting.
+    pub async fn paginate(&self, schema: &SchemaRecord, query: &DynamicQuery) -> Result<Value> {
+        let soft_deletes = schema_soft_deletes(schema);
+        let per_page = query.per_page.max(1);
+        let requested_page = query.page.max(1);
+
+        // Narrow candidate record IDs via `dynamic_record_indexes` for search & defined filters.
+        let mut candidate_ids: Option<HashSet<i64>> = None;
+
+        let search = query.search.trim();
+        let searchable = searchable_columns(&schema.schema);
+        if !search.is_empty() && !searchable.is_empty() {
+            let fields: Vec<DbValue<'static>> = searchable
+                .into_iter()
+                .map(|s| DbValue::Text(Some(std::borrow::Cow::Owned(s))))
+                .collect();
+            let matches = laravel::db::table(self.indexes_table.as_str())
+                .select(["record_id"])
+                .filter(col("schema_key").eq(schema.key.as_str()))
+                .filter(col("field_path").is_in(fields))
+                .filter(col("val_string").contains(search))
+                .get::<Record>()
+                .await?;
+            let found: HashSet<i64> = matches
+                .iter()
+                .filter_map(|row| row.0.get("record_id").and_then(Value::as_i64))
+                .collect();
+            intersect_ids(&mut candidate_ids, found);
+        }
+
+        if let Some(table_filters) = schema
+            .schema
+            .get("table")
+            .and_then(|t| t.get("filters"))
+            .and_then(Value::as_array)
+        {
+            for filter in table_filters {
+                let Some(obj) = filter.as_object() else {
+                    continue;
+                };
+                let name = obj.get("name").and_then(Value::as_str).unwrap_or("");
+                if name.is_empty() || name == "trashed" {
+                    continue;
+                }
+                let Some(raw_val) = query.filters.get(name).map(|v| v.trim()).filter(|v| !v.is_empty()) else {
+                    continue;
+                };
+                let column = obj.get("column").and_then(Value::as_str).unwrap_or(name);
+                let filter_type = obj.get("type").and_then(Value::as_str).unwrap_or("select");
+                let expected = if filter_type == "ternary" {
+                    if raw_val == "true" || raw_val == "1" { "1" } else { "0" }
+                } else {
+                    raw_val
+                };
+
+                let matches = laravel::db::table(self.indexes_table.as_str())
+                    .select(["record_id"])
+                    .filter(col("schema_key").eq(schema.key.as_str()))
+                    .filter(col("field_path").eq(column))
+                    .filter(col("val_string").eq(expected))
+                    .get::<Record>()
+                    .await?;
+                let found: HashSet<i64> = matches
+                    .iter()
+                    .filter_map(|row| row.0.get("record_id").and_then(Value::as_i64))
+                    .collect();
+                intersect_ids(&mut candidate_ids, found);
+            }
+        }
+
+        if candidate_ids.as_ref().is_some_and(HashSet::is_empty) {
+            return Ok(empty_page(per_page));
+        }
+
+        let trashed_filter = query.filters.get("trashed").map(String::as_str).unwrap_or("");
+        let apply_base = |mut builder: laravel::db::Builder, qualified: bool| {
+            let prefix = if qualified {
+                format!("{}.", self.records_table)
+            } else {
+                String::new()
+            };
+            builder = builder.filter(col(format!("{prefix}schema_key")).eq(schema.key.as_str()));
+            if soft_deletes {
+                if trashed_filter == "only" {
+                    builder = builder.filter(col(format!("{prefix}deleted_at")).is_not_null());
+                } else if trashed_filter != "with" {
+                    builder = builder.filter(col(format!("{prefix}deleted_at")).is_null());
+                }
+            }
+            if let Some(ids) = &candidate_ids {
+                let keys: Vec<DbValue<'static>> = ids.iter().copied().map(|id| DbValue::BigInteger(Some(id))).collect();
+                builder = builder.filter(col(format!("{prefix}id")).is_in(keys));
+            }
+            builder
+        };
+
+        let total = apply_base(laravel::db::table(self.records_table.as_str()), false)
+            .count()
+            .await?;
+        if total == 0 {
+            return Ok(empty_page(per_page));
+        }
+
+        let last_page = total.div_ceil(per_page).max(1);
+        let page = requested_page.min(last_page);
+        let offset = (page - 1) * per_page;
+
+        let sortable = sortable_columns(&schema.schema);
+        let sort_field = query.sort.as_deref().unwrap_or("id");
+        let desc = query.descending;
+
+        let rows = if matches!(sort_field, "id" | "created_at" | "updated_at") {
+            let order_col = col(sort_field);
+            apply_base(laravel::db::table(self.records_table.as_str()), false)
+                .order_by(if desc { order_col.desc() } else { order_col.asc() })
+                .offset(offset)
+                .limit(per_page)
+                .get::<Record>()
+                .await?
+        } else if sortable.iter().any(|c| c == sort_field) {
+            let tbl = self.records_table.as_str();
+            let select_cols = [
+                format!("{tbl}.id"),
+                format!("{tbl}.schema_key"),
+                format!("{tbl}.schema_version"),
+                format!("{tbl}.tenant_id"),
+                format!("{tbl}.context"),
+                format!("{tbl}.payload"),
+                format!("{tbl}.meta"),
+                format!("{tbl}.deleted_at"),
+                format!("{tbl}.created_at"),
+                format!("{tbl}.updated_at"),
+            ];
+            let join_cond = col("sidx.record_id").eq(col(format!("{tbl}.id")))
+                & col("sidx.schema_key").eq(schema.key.as_str())
+                & col("sidx.field_path").eq(sort_field);
+
+            let num_col = col("sidx.val_number");
+            let str_col = col("sidx.val_string");
+            let id_col = col(format!("{tbl}.id"));
+
+            let joined = laravel::db::table(tbl)
+                .left_join(format!("{} as sidx", self.indexes_table), join_cond)
+                .select(select_cols);
+
+            apply_base(joined, true)
+                .order_by(if desc { num_col.desc() } else { num_col.asc() })
+                .order_by(if desc { str_col.desc() } else { str_col.asc() })
+                .order_by(if desc { id_col.desc() } else { id_col.asc() })
+                .offset(offset)
+                .limit(per_page)
+                .get::<Record>()
+                .await?
+        } else {
+            apply_base(laravel::db::table(self.records_table.as_str()), false)
+                .order_by(col("id").desc())
+                .offset(offset)
+                .limit(per_page)
+                .get::<Record>()
+                .await?
+        };
+
+        let data: Vec<Value> = rows.iter().map(|row| Self::hydrate_row(row, soft_deletes)).collect();
+        let from = offset + 1;
+        let to = (offset + per_page).min(total);
+
+        Ok(json!({
+            "data": data,
+            "current_page": page,
+            "last_page": last_page,
+            "per_page": per_page,
+            "from": from,
+            "to": to,
+            "total": total,
+            "links": [],
+        }))
     }
 
     /// Rebuild `dynamic_record_indexes` for one or all schemas.
@@ -586,55 +881,27 @@ impl DynamicRecordStore {
                 _ => Map::new(),
             };
 
-            self.sync_indexes(id, &schema, &payload).await?;
+            let indexes_table = self.indexes_table.clone();
+            let schema_key_owned = schema.key.clone();
+            let indexed_rows = build_index_rows(&schema, &payload);
+            laravel::db::transaction(async move |_tx| {
+                write_index_rows(&indexes_table, id, &schema_key_owned, &indexed_rows).await
+            })
+            .await?;
             count += 1;
         }
 
         Ok(count)
     }
 
-    async fn sync_indexes(&self, record_id: i64, schema: &SchemaRecord, payload: &Map<String, Value>) -> Result<()> {
-        laravel::db::table(self.indexes_table.as_str())
-            .filter(col("record_id").eq(record_id))
-            .delete()
-            .await?;
-
-        for (path, kind) in SchemaValidatorNormalizer::indexed_fields(&schema.schema) {
-            let Some(val) = payload.get(&path) else {
-                continue;
-            };
-            if val.is_null() || val.is_array() || val.is_object() {
-                continue;
-            }
-
-            let val_string = value_as_string(val);
-            let mut values = Values::new()
-                .set("record_id", record_id)
-                .set("schema_key", schema.key.as_str())
-                .set("field_path", path.as_str())
-                .set("val_string", val_string.as_str());
-
-            if let Some(num) = val.as_f64() {
-                values = values.set("val_number", num);
-            }
-            if kind == "date" || kind == "date_time" {
-                values = values.set("val_date", val_string.as_str());
-            }
-
-            laravel::db::table(self.indexes_table.as_str()).insert(values).await?;
-        }
-
-        Ok(())
-    }
-
-    fn hydrate_row(row: &Record) -> Value {
+    fn hydrate_row(row: &Record, soft_deletes: bool) -> Value {
         let mut out = match row.0.get("payload") {
             Some(Value::String(raw)) => serde_json::from_str::<Map<String, Value>>(raw).unwrap_or_default(),
             Some(Value::Object(map)) => map.clone(),
             _ => Map::new(),
         };
 
-        let trashed = row.0.get("deleted_at").is_some_and(|v| !v.is_null());
+        let trashed = soft_deletes && row.0.get("deleted_at").is_some_and(|v| !v.is_null());
         if let Some(id) = row.0.get("id") {
             out.insert("id".to_owned(), id.clone());
         }
@@ -657,13 +924,670 @@ impl DynamicRecordStore {
                 "view": true,
                 "edit": !trashed,
                 "delete": !trashed,
-                "restore": trashed,
-                "forceDelete": trashed,
+                "restore": trashed && soft_deletes,
+                "forceDelete": trashed && soft_deletes,
             }),
         );
 
         Value::Object(out)
     }
+}
+
+struct IndexRow {
+    field_path: String,
+    val_string: String,
+    val_number: Option<f64>,
+    val_date: Option<String>,
+}
+
+fn build_index_rows(schema: &SchemaRecord, payload: &Map<String, Value>) -> Vec<IndexRow> {
+    let mut rows = Vec::new();
+    for (path, kind) in SchemaValidatorNormalizer::indexed_fields(&schema.schema) {
+        let Some(val) = payload.get(&path) else {
+            continue;
+        };
+        if val.is_null() || val.is_array() || val.is_object() {
+            continue;
+        }
+        let val_string = value_as_string(val);
+        let val_number = val.as_f64();
+        let val_date = if kind == "date" || kind == "date_time" {
+            Some(val_string.clone())
+        } else {
+            None
+        };
+        rows.push(IndexRow {
+            field_path: path,
+            val_string,
+            val_number,
+            val_date,
+        });
+    }
+    rows
+}
+
+async fn write_index_rows(indexes_table: &str, record_id: i64, schema_key: &str, rows: &[IndexRow]) -> Result<()> {
+    laravel::db::table(indexes_table)
+        .filter(col("record_id").eq(record_id))
+        .delete()
+        .await?;
+
+    for row in rows {
+        let mut values = Values::new()
+            .set("record_id", record_id)
+            .set("schema_key", schema_key)
+            .set("field_path", row.field_path.as_str())
+            .set("val_string", row.val_string.as_str());
+
+        if let Some(num) = row.val_number {
+            values = values.set("val_number", num);
+        }
+        if let Some(date) = row.val_date.as_deref() {
+            values = values.set("val_date", date);
+        }
+
+        laravel::db::table(indexes_table).insert(values).await?;
+    }
+
+    Ok(())
+}
+
+fn intersect_ids(target: &mut Option<HashSet<i64>>, found: HashSet<i64>) {
+    match target {
+        Some(existing) => existing.retain(|id| found.contains(id)),
+        None => *target = Some(found),
+    }
+}
+
+fn empty_page(per_page: u64) -> Value {
+    json!({
+        "data": [],
+        "current_page": 1,
+        "last_page": 1,
+        "per_page": per_page,
+        "from": Value::Null,
+        "to": Value::Null,
+        "total": 0,
+        "links": [],
+    })
+}
+
+fn searchable_columns(schema: &Value) -> Vec<String> {
+    schema
+        .get("table")
+        .and_then(|t| t.get("columns"))
+        .and_then(Value::as_array)
+        .map(|cols| {
+            cols.iter()
+                .filter_map(|c| {
+                    let obj = c.as_object()?;
+                    if obj.get("searchable").and_then(Value::as_bool).unwrap_or(false) {
+                        obj.get("name").and_then(Value::as_str).map(str::to_owned)
+                    } else {
+                        None
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn sortable_columns(schema: &Value) -> Vec<String> {
+    schema
+        .get("table")
+        .and_then(|t| t.get("columns"))
+        .and_then(Value::as_array)
+        .map(|cols| {
+            cols.iter()
+                .filter_map(|c| {
+                    let obj = c.as_object()?;
+                    if obj.get("sortable").and_then(Value::as_bool).unwrap_or(false) {
+                        obj.get("name").and_then(Value::as_str).map(str::to_owned)
+                    } else {
+                        None
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Resolves published dynamic modules stored in [`SchemaEngine`] for a [`Panel`].
+pub struct DynamicModuleResolver;
+
+impl DynamicModuleResolver {
+    /// Resolve the URL slug for a [`SchemaRecord`].
+    pub fn slug_for(record: &SchemaRecord) -> String {
+        if let Some(slug) = record
+            .schema
+            .get("resource")
+            .and_then(|r| r.get("slug"))
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+        {
+            return slug.to_owned();
+        }
+        record.key.rsplit('.').next().unwrap_or("").to_owned()
+    }
+
+    /// Return all published dynamic schemas belonging to `panel` that are not shadowed
+    /// by a traditional code-defined [`Resource`](crate::Resource).
+    pub async fn for_panel(engine: &SchemaEngine, panel: &Panel) -> Result<Vec<SchemaRecord>> {
+        if !panel.has_dynamic_modules() {
+            return Ok(Vec::new());
+        }
+        let mut modules = Vec::new();
+        for record in engine.all(None).await? {
+            if record.status != "published" {
+                continue;
+            }
+            let target_panel = record.schema.get("panel").and_then(Value::as_str).unwrap_or(panel.id());
+            if target_panel != panel.id() {
+                continue;
+            }
+            let slug = Self::slug_for(&record);
+            if slug.is_empty() || panel.resource(&slug).is_some() {
+                continue;
+            }
+            modules.push(record);
+        }
+        Ok(modules)
+    }
+
+    /// Find a single published dynamic module for `panel` by URL `slug`.
+    pub async fn find_by_slug(engine: &SchemaEngine, panel: &Panel, slug: &str) -> Result<Option<SchemaRecord>> {
+        for record in Self::for_panel(engine, panel).await? {
+            if Self::slug_for(&record) == slug {
+                return Ok(Some(record));
+            }
+        }
+        Ok(None)
+    }
+}
+
+pub(crate) fn schema_soft_deletes(schema: &SchemaRecord) -> bool {
+    schema
+        .schema
+        .get("resource")
+        .and_then(|r| r.get("softDeletes"))
+        .and_then(Value::as_bool)
+        .unwrap_or(true)
+}
+
+pub(crate) fn schema_label(schema: &SchemaRecord) -> String {
+    schema
+        .schema
+        .get("resource")
+        .and_then(|r| r.get("label"))
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| crate::headline(&DynamicModuleResolver::slug_for(schema)))
+}
+
+pub(crate) fn schema_plural_label(schema: &SchemaRecord) -> String {
+    schema
+        .schema
+        .get("resource")
+        .and_then(|r| r.get("pluralLabel"))
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| schema_label(schema))
+}
+
+pub(crate) fn schema_navigation_icon(schema: &SchemaRecord) -> String {
+    schema
+        .schema
+        .get("resource")
+        .and_then(|r| r.get("navigationIcon"))
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("rectangle-stack")
+        .to_owned()
+}
+
+pub(crate) fn schema_navigation_group(schema: &SchemaRecord) -> Option<String> {
+    schema
+        .schema
+        .get("resource")
+        .and_then(|r| r.get("navigationGroup"))
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+}
+
+pub(crate) fn schema_navigation_sort(schema: &SchemaRecord) -> i32 {
+    schema
+        .schema
+        .get("resource")
+        .and_then(|r| r.get("navigationSort"))
+        .and_then(Value::as_i64)
+        .and_then(|v| i32::try_from(v).ok())
+        .unwrap_or(0)
+}
+
+fn dynamic_resource_props(panel: &Panel, schema: &SchemaRecord, trashed: bool) -> Value {
+    let slug = DynamicModuleResolver::slug_for(schema);
+    let soft_deletes = schema_soft_deletes(schema);
+    let simple = schema
+        .schema
+        .get("resource")
+        .and_then(|r| r.get("simple"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+
+    json!({
+        "slug": slug,
+        "label": schema_label(schema),
+        "pluralLabel": schema_plural_label(schema),
+        "primaryKey": "id",
+        "url": panel.url(&[&slug]),
+        "canView": true,
+        "canCreate": true,
+        "canReorder": false,
+        "canRestore": trashed && soft_deletes,
+        "canForceDelete": trashed && soft_deletes,
+        "trashed": trashed,
+        "softDeletes": soft_deletes,
+        "canEdit": !trashed,
+        "canDelete": !trashed,
+        "simple": simple,
+        "breadcrumbs": [],
+    })
+}
+
+fn dynamic_table_schema(panel: &Panel, locale: &str, schema: &SchemaRecord, soft_deletes: bool) -> Value {
+    let mut table = schema
+        .schema
+        .get("table")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+
+    let mut filters = table
+        .get("filters")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let has_trashed = filters
+        .iter()
+        .any(|f| f.get("name").and_then(Value::as_str) == Some("trashed"));
+    if soft_deletes && !has_trashed {
+        filters.push(json!({
+            "name": "trashed",
+            "column": "deleted_at",
+            "label": panel.translate(locale, "Trashed records", &[]),
+            "type": "select",
+            "placeholder": panel.translate(locale, "Without trashed records", &[]),
+            "options": [
+                { "value": "with", "label": panel.translate(locale, "With trashed records", &[]) },
+                { "value": "only", "label": panel.translate(locale, "Only trashed records", &[]) },
+            ],
+        }));
+    }
+
+    table.entry("columns").or_insert_with(|| json!([]));
+    table.insert("filters".to_owned(), Value::Array(filters));
+    table.entry("searchable").or_insert_with(|| json!(true));
+    table.entry("perPageOptions").or_insert_with(|| json!([10, 25, 50]));
+    table.entry("bulkDelete").or_insert_with(|| json!(true));
+    table.entry("striped").or_insert_with(|| json!(false));
+    table.entry("exportable").or_insert_with(|| json!(false));
+    table.entry("actions").or_insert_with(|| json!([]));
+    table.entry("bulkActions").or_insert_with(|| json!([]));
+    table.entry("headerActions").or_insert_with(|| json!([]));
+    Value::Object(table)
+}
+
+fn dynamic_record_title(schema: &SchemaRecord, record: &Value) -> Option<String> {
+    let attr = schema
+        .schema
+        .get("resource")
+        .and_then(|r| r.get("recordTitleAttribute"))
+        .and_then(Value::as_str)?;
+    let val = record.get(attr)?;
+    match val {
+        Value::Null => None,
+        Value::String(s) => Some(s.clone()),
+        other => Some(other.to_string()),
+    }
+}
+
+fn mirror_form_to_infolist(form: &Value) -> Value {
+    let columns = form.get("columns").and_then(Value::as_u64).unwrap_or(1);
+    let fields = form
+        .get("fields")
+        .and_then(Value::as_array)
+        .map(|items| mirror_nodes(items))
+        .unwrap_or_default();
+    json!({
+        "columns": columns,
+        "fields": fields,
+    })
+}
+
+fn mirror_nodes(nodes: &[Value]) -> Vec<Value> {
+    let mut out = Vec::new();
+    for node in nodes {
+        let Some(obj) = node.as_object() else {
+            continue;
+        };
+        let kind = obj.get("kind").and_then(Value::as_str).unwrap_or("text");
+        if LAYOUT_KINDS.contains(&kind) {
+            let mut cloned = obj.clone();
+            if let Some(children) = obj.get("schema").and_then(Value::as_array) {
+                cloned.insert("schema".to_owned(), Value::Array(mirror_nodes(children)));
+            }
+            out.push(Value::Object(cloned));
+            continue;
+        }
+        if kind == "password" || kind == "hidden" {
+            continue;
+        }
+        let name = obj.get("name").and_then(Value::as_str).unwrap_or("");
+        if name.is_empty() {
+            continue;
+        }
+        let label = obj
+            .get("label")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+            .unwrap_or_else(|| crate::headline(name));
+        let format = match kind {
+            "toggle" | "checkbox" => json!({ "type": "boolean" }),
+            "date" => json!({ "type": "date" }),
+            "date_time" => json!({ "type": "date_time" }),
+            "number" | "slider" => json!({ "type": "number" }),
+            "color_picker" => json!({ "type": "color" }),
+            _ => json!({ "type": "text" }),
+        };
+        out.push(json!({
+            "kind": "entry",
+            "name": name,
+            "label": label,
+            "columnSpan": obj.get("columnSpan").cloned().unwrap_or_else(|| json!(1)),
+            "format": format,
+        }));
+    }
+    out
+}
+
+pub(crate) async fn render_index(
+    panel: &Panel,
+    schema: &SchemaRecord,
+    query: &ListQuery,
+    request: &Request,
+) -> Result<Page> {
+    let viewer = panel.viewer(request).await?;
+    let slug = DynamicModuleResolver::slug_for(schema);
+    let soft_deletes = schema_soft_deletes(schema);
+    let trashed = soft_deletes && query.filters.get("trashed").map(String::as_str) == Some("only");
+
+    let sort = query.sort.clone().unwrap_or_else(|| "id".to_owned());
+    let descending = query.direction.as_deref().unwrap_or("desc") == "desc";
+    let per_page = query.per_page.unwrap_or(10).max(1);
+    let page = query.page.unwrap_or(1).max(1);
+
+    let store = DynamicRecordStore::new(panel.schema_engine());
+    let records = store
+        .paginate(
+            schema,
+            &DynamicQuery {
+                search: query.search.clone(),
+                sort: Some(sort.clone()),
+                descending,
+                per_page,
+                page,
+                filters: query.filters.clone(),
+            },
+        )
+        .await?;
+
+    let table = dynamic_table_schema(panel, viewer.locale(), schema, soft_deletes);
+    Ok(inertia::render(
+        "PolyPanel/ListRecords",
+        props! {
+            panel => panel.shell(Some(&slug), &viewer).await?,
+            resource => dynamic_resource_props(panel, schema, trashed),
+            subNavigation => Value::Null,
+            table,
+            indicators => json!([]),
+            records,
+            summaries => json!({}),
+            createForm => Value::Null,
+            query => json!({
+                "search": query.search,
+                "sort": sort,
+                "direction": if descending { "desc" } else { "asc" },
+                "perPage": per_page,
+                "filters": query.filters,
+                "columnSearch": query.column_search,
+                "group": Value::Null,
+                "groupDirection": "asc",
+            }),
+        },
+    ))
+}
+
+pub(crate) async fn render_create(panel: &Panel, schema: &SchemaRecord, request: &Request) -> Result<Response> {
+    let viewer = panel.viewer(request).await?;
+    let slug = DynamicModuleResolver::slug_for(schema);
+    let form = schema
+        .schema
+        .get("form")
+        .cloned()
+        .unwrap_or_else(|| json!({ "columns": 1, "fields": [] }));
+    let defaults = SchemaValidatorNormalizer::defaults(&schema.schema);
+
+    Ok(inertia::render(
+        "PolyPanel/CreateRecord",
+        props! {
+            panel => panel.shell(Some(&slug), &viewer).await?,
+            resource => dynamic_resource_props(panel, schema, false),
+            subNavigation => Value::Null,
+            form,
+            record => defaults,
+        },
+    )
+    .into_response())
+}
+
+pub(crate) async fn handle_store(panel: &Panel, schema: &SchemaRecord, request: &Request) -> Result<Response> {
+    let viewer = panel.viewer(request).await?;
+    let slug = DynamicModuleResolver::slug_for(schema);
+    let input: Map<String, Value> = request.parse()?;
+    let payload = SchemaValidatorNormalizer::validate_and_normalize(schema, &input, false, None)?;
+    let store = DynamicRecordStore::new(panel.schema_engine());
+    store.create(schema, &payload, None, None, None).await?;
+
+    notify(say(panel, &viewer, ":label created.", &schema_label(schema), None))?;
+    Ok(Redirect::to(panel.url(&[&slug])).into_response())
+}
+
+pub(crate) async fn render_view(panel: &Panel, schema: &SchemaRecord, id: &str, request: &Request) -> Result<Page> {
+    let viewer = panel.viewer(request).await?;
+    let slug = DynamicModuleResolver::slug_for(schema);
+    let record_id: i64 = id.parse().map_err(|_| laravel::abort(404))?;
+    let store = DynamicRecordStore::new(panel.schema_engine());
+    let record = store.find(&schema.key, record_id, true).await?.or_abort(404)?;
+    let trashed = record
+        .get("_can")
+        .and_then(|c| c.get("trashed"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+
+    let infolist = match schema.schema.get("infolist") {
+        Some(existing) if existing.is_object() => existing.clone(),
+        _ => mirror_form_to_infolist(
+            schema
+                .schema
+                .get("form")
+                .unwrap_or(&json!({ "columns": 1, "fields": [] })),
+        ),
+    };
+    let title = dynamic_record_title(schema, &record);
+
+    Ok(inertia::render(
+        "PolyPanel/ViewRecord",
+        props! {
+            panel => panel.shell(Some(&slug), &viewer).await?,
+            resource => dynamic_resource_props(panel, schema, trashed),
+            subNavigation => Value::Null,
+            relationGroups => json!([]),
+            infolist,
+            actions => json!([]),
+            hiddenActions => json!([]),
+            record,
+            recordTitle => title,
+            recordUrl => panel.url(&[&slug, id]),
+            relationManagers => json!([]),
+        },
+    ))
+}
+
+pub(crate) async fn render_edit(panel: &Panel, schema: &SchemaRecord, id: &str, request: &Request) -> Result<Response> {
+    let viewer = panel.viewer(request).await?;
+    let slug = DynamicModuleResolver::slug_for(schema);
+    let record_id: i64 = id.parse().map_err(|_| laravel::abort(404))?;
+    let store = DynamicRecordStore::new(panel.schema_engine());
+    let mut record = store.find(&schema.key, record_id, false).await?.or_abort(404)?;
+
+    if let Some(obj) = record.as_object_mut() {
+        for field in SchemaValidatorNormalizer::flatten_form_fields(&schema.schema) {
+            if field.get("kind").and_then(Value::as_str) == Some("password")
+                && let Some(name) = field.get("name").and_then(Value::as_str)
+            {
+                obj.insert(name.to_owned(), Value::String(String::new()));
+            }
+        }
+    }
+
+    let form = schema
+        .schema
+        .get("form")
+        .cloned()
+        .unwrap_or_else(|| json!({ "columns": 1, "fields": [] }));
+    let title = dynamic_record_title(schema, &record);
+
+    Ok(inertia::render(
+        "PolyPanel/EditRecord",
+        props! {
+            panel => panel.shell(Some(&slug), &viewer).await?,
+            resource => dynamic_resource_props(panel, schema, false),
+            subNavigation => Value::Null,
+            relationGroups => json!([]),
+            form,
+            record,
+            recordTitle => title,
+            recordUrl => panel.url(&[&slug, id]),
+            relationManagers => json!([]),
+        },
+    )
+    .into_response())
+}
+
+pub(crate) async fn handle_update(
+    panel: &Panel,
+    schema: &SchemaRecord,
+    id: &str,
+    request: &Request,
+) -> Result<Response> {
+    let viewer = panel.viewer(request).await?;
+    let slug = DynamicModuleResolver::slug_for(schema);
+    let record_id: i64 = id.parse().map_err(|_| laravel::abort(404))?;
+    let store = DynamicRecordStore::new(panel.schema_engine());
+    let existing = store.find(&schema.key, record_id, false).await?.or_abort(404)?;
+
+    let input: Map<String, Value> = request.parse()?;
+    let payload = SchemaValidatorNormalizer::validate_and_normalize(schema, &input, true, existing.as_object())?;
+    store.update(schema, record_id, &payload).await?.or_abort(404)?;
+
+    notify(say(panel, &viewer, ":label saved.", &schema_label(schema), None))?;
+    Ok(Redirect::to(panel.url(&[&slug])).into_response())
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DynamicRemoval {
+    Delete,
+    Restore,
+    ForceDelete,
+}
+
+pub(crate) async fn handle_remove_one(
+    panel: &Panel,
+    schema: &SchemaRecord,
+    id: &str,
+    request: &Request,
+    removal: DynamicRemoval,
+) -> Result<Redirect> {
+    let soft_deletes = schema_soft_deletes(schema);
+    if removal != DynamicRemoval::Delete && !soft_deletes {
+        return Err(laravel::abort(404));
+    }
+    let viewer = panel.viewer(request).await?;
+    let slug = DynamicModuleResolver::slug_for(schema);
+    let record_id: i64 = id.parse().map_err(|_| laravel::abort(404))?;
+    let store = DynamicRecordStore::new(panel.schema_engine());
+
+    let ok = match removal {
+        DynamicRemoval::Delete => store.delete(&schema.key, record_id, soft_deletes).await?,
+        DynamicRemoval::Restore => store.restore(&schema.key, record_id).await?,
+        DynamicRemoval::ForceDelete => store.force_delete(&schema.key, record_id).await?,
+    };
+    if !ok {
+        return Err(laravel::abort(404));
+    }
+
+    let msg = match removal {
+        DynamicRemoval::Delete => ":label deleted.",
+        DynamicRemoval::Restore => ":label restored.",
+        DynamicRemoval::ForceDelete => ":label deleted for good.",
+    };
+    notify(say(panel, &viewer, msg, &schema_label(schema), None))?;
+    Ok(match removal {
+        DynamicRemoval::Restore => Redirect::back(),
+        _ => Redirect::to(panel.url(&[&slug])),
+    })
+}
+
+pub(crate) async fn handle_remove_many(
+    panel: &Panel,
+    schema: &SchemaRecord,
+    raw_ids: &[Value],
+    request: &Request,
+    removal: DynamicRemoval,
+) -> Result<Redirect> {
+    let soft_deletes = schema_soft_deletes(schema);
+    if removal != DynamicRemoval::Delete && !soft_deletes {
+        return Err(laravel::abort(404));
+    }
+    let viewer = panel.viewer(request).await?;
+    let slug = DynamicModuleResolver::slug_for(schema);
+    let ids: Vec<i64> = raw_ids
+        .iter()
+        .filter_map(|v| v.as_i64().or_else(|| v.as_str().and_then(|s| s.parse().ok())))
+        .collect();
+    let store = DynamicRecordStore::new(panel.schema_engine());
+
+    let count = match removal {
+        DynamicRemoval::Delete => store.bulk_delete(&schema.key, &ids, soft_deletes).await?,
+        DynamicRemoval::Restore => store.bulk_restore(&schema.key, &ids).await?,
+        DynamicRemoval::ForceDelete => store.bulk_force_delete(&schema.key, &ids).await?,
+    };
+
+    let msg = match removal {
+        DynamicRemoval::Delete => "Deleted :count :label.",
+        DynamicRemoval::Restore => "Restored :count :label.",
+        DynamicRemoval::ForceDelete => "Deleted :count :label for good.",
+    };
+    let label = if count == 1 {
+        schema_label(schema)
+    } else {
+        schema_plural_label(schema)
+    };
+    notify(say(panel, &viewer, msg, &label, Some(count)))?;
+    Ok(Redirect::to(panel.url(&[&slug])))
 }
 
 #[cfg(test)]
@@ -724,11 +1648,12 @@ mod tests {
         bad.insert("supplier_name".into(), json!("Bad Corp"));
         bad.insert("quality_score".into(), json!(150));
         bad.insert("status".into(), json!("rejected"));
-        let err = SchemaValidatorNormalizer::validate_and_normalize(&schema, &bad, false, None)
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("quality_score"));
-        assert!(err.contains("rejection_reason"));
+        let err = SchemaValidatorNormalizer::validate_and_normalize(&schema, &bad, false, None).unwrap_err();
+        let invalid = err
+            .downcast_ref::<InvalidInput>()
+            .expect("returns structured InvalidInput validation errors");
+        assert!(invalid.errors().contains_key("quality_score"));
+        assert!(invalid.errors().contains_key("rejection_reason"));
 
         // Valid input strips unknown keys, skips hidden rejection_reason, and normalizes "95" -> 95.
         let mut good = Map::new();

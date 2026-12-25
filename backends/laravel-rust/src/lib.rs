@@ -68,7 +68,7 @@ pub mod prelude {
     pub use crate::PolyPanelServiceProvider;
     pub use crate::actions::{Action, ActionContext, ActionGroup};
     pub use crate::auth::{HookFuture, Viewer};
-    pub use crate::dynamic::{DynamicRecordStore, SchemaValidatorNormalizer};
+    pub use crate::dynamic::{DynamicModuleResolver, DynamicQuery, DynamicRecordStore, SchemaValidatorNormalizer};
     pub use crate::engine::{
         CompileReport, DatabaseDriver, JsonDirectoryScanner, MemoryDriver, PanelResourceScanner, PutOutcome, PutStatus,
         SchemaDriver, SchemaEngine, SchemaFilter, SchemaLinter, SchemaRecord, SchemaScanner,

@@ -162,6 +162,10 @@ struct PanelInner {
     unsaved_changes_alerts: bool,
     /// Whether a new email address on the profile waits for a link sent to it.
     email_change_verification: bool,
+    /// Whether published dynamic schemas in `SchemaEngine` are served alongside traditional resources.
+    dynamic_modules: bool,
+    /// Optional custom `SchemaEngine` backing dynamic modules (defaults to `DatabaseDriver` + `SchemaLinter`).
+    schema_engine: Option<Arc<crate::engine::SchemaEngine>>,
 }
 
 /// The panel's logo and favicon.
@@ -260,6 +264,8 @@ impl Panel {
                 database_transactions: false,
                 unsaved_changes_alerts: false,
                 email_change_verification: false,
+                dynamic_modules: false,
+                schema_engine: None,
             },
         }
     }
@@ -386,6 +392,26 @@ impl Panel {
     /// says otherwise with [`Resource::database_transactions`].
     pub fn has_database_transactions(&self) -> bool {
         self.inner.database_transactions
+    }
+
+    /// Whether published dynamic schemas in [`SchemaEngine`](crate::engine::SchemaEngine) are
+    /// served alongside traditional [`Resource`]s.
+    pub fn has_dynamic_modules(&self) -> bool {
+        self.inner.dynamic_modules
+    }
+
+    /// The [`SchemaEngine`](crate::engine::SchemaEngine) backing this panel's dynamic modules.
+    ///
+    /// Returns the custom engine passed to [`PanelBuilder::schema_engine`] if set, otherwise a
+    /// default engine backed by [`DatabaseDriver`](crate::engine::DatabaseDriver) with
+    /// [`SchemaLinter`](crate::engine::SchemaLinter) attached.
+    pub fn schema_engine(&self) -> Arc<crate::engine::SchemaEngine> {
+        if let Some(engine) = &self.inner.schema_engine {
+            return Arc::clone(engine);
+        }
+        Arc::new(crate::engine::SchemaEngine::new(Arc::new(
+            crate::engine::DatabaseDriver::new(crate::engine::TABLE),
+        )))
     }
 
     /// Whether a new email address on the profile page waits for a link sent to it.
@@ -609,6 +635,23 @@ impl Panel {
                 }),
             ));
         }
+        if self.has_dynamic_modules() {
+            for module in crate::dynamic::DynamicModuleResolver::for_panel(&self.schema_engine(), self).await? {
+                let slug = crate::dynamic::DynamicModuleResolver::slug_for(&module);
+                entries.push((
+                    crate::dynamic::schema_navigation_group(&module),
+                    crate::dynamic::schema_navigation_sort(&module),
+                    json!({
+                        "label": crate::dynamic::schema_plural_label(&module),
+                        "icon": crate::dynamic::schema_navigation_icon(&module),
+                        "url": self.url(&[&slug]),
+                        "active": active == Some(slug.as_str()),
+                        "external": false,
+                        "badge": Value::Null,
+                    }),
+                ));
+            }
+        }
         for page in &self.inner.pages {
             if !page.show_in_navigation() || page.cluster().is_some() || !page.can_access(viewer) {
                 continue;
@@ -816,6 +859,23 @@ impl PanelBuilder {
     #[must_use]
     pub fn database_transactions(mut self) -> Self {
         self.inner.database_transactions = true;
+        self
+    }
+
+    /// Enable hybrid dynamic modules: published schemas in [`SchemaEngine`](crate::engine::SchemaEngine)
+    /// are served alongside traditional code-defined [`Resource`]s in the same panel and sidebar.
+    /// Traditional resources always take precedence over dynamic slugs.
+    #[must_use]
+    pub fn dynamic_modules(mut self, enabled: bool) -> Self {
+        self.inner.dynamic_modules = enabled;
+        self
+    }
+
+    /// Provide a custom [`SchemaEngine`](crate::engine::SchemaEngine) for this panel's dynamic
+    /// modules (for example, backed by [`MemoryDriver`](crate::engine::MemoryDriver) in tests).
+    #[must_use]
+    pub fn schema_engine(mut self, engine: Arc<crate::engine::SchemaEngine>) -> Self {
+        self.inner.schema_engine = Some(engine);
         self
     }
 

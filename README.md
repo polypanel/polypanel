@@ -1,20 +1,20 @@
 # PolyPanel
 
-Filament-style admin panels for [Laravel for Rust](https://github.com/laravel/rust).
+The modern, polyglot alternative to [FilamentPHP](https://filamentphp.com) for **Laravel (PHP)** and
+**[Laravel for Rust](https://github.com/laravel/rust)** (with **Go** on the roadmap).
 
-PolyPanel's pages are rendered by one React package that only reads JSON sent through Inertia, so
-the same panels can be served by more than one backend. Rust comes first; Go and PHP backends and a
-Vue package are on the [roadmap](docs/roadmap.md#phase-7-more-languages).
-
-Declare a resource's **form** and **table** in Rust with a fluent API you already know from
-[Filament](https://filamentphp.com). PolyPanel serves the list, create, and edit pages through
-[Inertia](https://inertiajs.com) and renders them with a set of React + Tailwind components.
+PolyPanel keeps Filament's expressive, fluent server-side developer experience (`Form`, `Table`,
+`Infolist`, `Action`, `RelationManager`, `Widgets`) and replaces Livewire + Blade with a single
+**Inertia.js + React 19 + Tailwind** renderer driven by one declarative JSON protocol — adding
+**Hybrid Dynamic Modules (`SchemaEngine`)** and **first-class Arabic & RTL** out of the box.
 
 ![List page](docs/screenshots/list.png)
 
-> **Status:** `0.1`. Panels, resources, forms with reactive fields, tables, view pages, actions, authorization, soft
+> **Status:** `0.1`. Read [`DNA.md`](DNA.md) for the project constitution and [`docs/PLAN.md`](docs/PLAN.md)
+> for the master roadmap (Compile Engine, Dynamic Data Engine, Visual Module Builder, and AI Co-Pilot).
+> Panels, resources, forms with reactive fields, tables, view pages, actions, authorization, soft
 > deletes, dashboard widgets, global search, custom pages, generators, dark mode, and Arabic with
-> right-to-left layouts all work and are tested. See the [roadmap](#roadmap) for what's next.
+> right-to-left layouts all work and are tested.
 
 | | |
 | --- | --- |
@@ -24,22 +24,26 @@ Declare a resource's **form** and **table** in Rust with a fluent API you alread
 ## Documentation
 
 Read the [guides](docs/README.md): [getting started](docs/getting-started.md),
-[panels](docs/panels.md), [resources](docs/resources.md), [forms](docs/forms.md),
-[tables](docs/tables.md), [view pages](docs/infolists.md), [actions](docs/actions.md),
-[notifications](docs/notifications.md), [dashboard](docs/dashboard.md), [custom pages](docs/custom-pages.md), and
-[the React package](docs/frontend.md).
+[Laravel PHP guides](docs/php/README.md), [canonical JSON protocol](docs/protocol.md),
+[SchemaEngine](docs/engine.md), [panels](docs/panels.md), [resources](docs/resources.md),
+[forms](docs/forms.md), [tables](docs/tables.md), [view pages](docs/infolists.md),
+[actions](docs/actions.md), [notifications](docs/notifications.md), [dashboard](docs/dashboard.md),
+[custom pages](docs/custom-pages.md), and [the React package](docs/frontend.md).
 
-## Why not Filament itself?
+## Why PolyPanel instead of FilamentPHP?
 
-Filament is built on Livewire and Blade, which run on PHP. Laravel for Rust has neither: its UI
-layer is Inertia. PolyPanel keeps Filament's developer experience and moves the rendering to React.
+Filament is built on Livewire and Blade, tying your admin UI to PHP-only server round-trips and
+making RTL inconsistent across plugins. PolyPanel brings Filament's fluent server-side API to a
+modern **Inertia + React** (and planned Vue) frontend shared across **Laravel PHP**, **Laravel Rust**,
+and future **Go**, plus a hybrid **SchemaEngine** for zero-migration dynamic modules.
 
-| | Filament (PHP) | PolyPanel (Rust) |
+| | FilamentPHP | PolyPanel |
 | --- | --- | --- |
-| Resource definition | PHP classes | Rust `impl Resource` |
-| Rendering | Livewire + Blade | Inertia + React |
-| Validation | Laravel rules | `laravel::validation::Rules`, built from your fields |
-| Database access | Eloquent | `laravel::db::table` query builder |
+| Rendering | Livewire + Blade + Alpine.js | **Inertia.js + React 19 + Tailwind** (`@polypanel/vue` planned) |
+| Backends | PHP only | **Laravel PHP (`polypanel/laravel`)**, **Laravel Rust (`polypanel`)**, future **Go** |
+| Resource authoring | Code-First only | **Hybrid:** Code-First `Resource`s + **Dynamic Modules** (`SchemaEngine`) + `Eject to Code` |
+| Arabic & RTL | Patchwork across themes/plugins | **RTL-Native:** logical CSS (`start`/`end`) and mirrored charts built in |
+| Validation & DB | Laravel rules + Eloquent | Eloquent + Laravel rules (PHP) / `laravel::db` + derived rules (Rust) |
 
 ## Example
 
@@ -387,18 +391,23 @@ t('Showing :count products', { count: 5 });
 
 ## Repository layout
 
-```
-crates/polypanel/            The Rust crate: panel, resources, forms, tables, widgets, handlers
-packages/polypanel-react/    The React pages and components
-demo/                  A Laravel for Rust app (SQLite) with an admin panel (products, categories,
-                       customers), a support panel, and a workspace panel with teams
+```text
+backends/laravel-rust/     The Rust crate (`polypanel`): panel, resources, forms, tables, widgets, SchemaEngine, Dynamic Data Engine
+backends/laravel-php/      The Laravel PHP package (`polypanel/laravel`): Eloquent resources, SchemaEngine, Dynamic Data Engine
+backends/laravel-go/       Planned Go backend (shares the same Canonical JSON Protocol)
+packages/polypanel-react/  The shared Inertia + React 19 + Tailwind pages and components (`@polypanel/react`)
+demos/laravel-rust/        A Laravel for Rust app (SQLite) with admin, support, and multi-tenant workspace panels
+demos/laravel-php/         A Laravel PHP demo app showcasing PHP resources and dynamic modules
+website/                   Custom documentation website
 ```
 
-## Running the demo
+## Running the demos
+
+### Laravel for Rust demo
 
 ```shell
 npm install
-cd demo
+cd demos/laravel-rust
 cp .env.example .env
 cargo run -- key:generate
 cargo run -- migrate --seed
@@ -406,21 +415,38 @@ npm run build
 cargo run -- serve   # http://localhost:8000/admin, as test@example.com / password
 ```
 
+### Laravel PHP demo
+
+```shell
+cd demos/laravel-php
+composer install
+npm install && npm run build
+php artisan migrate --seed
+php artisan serve
+```
+
 ## Tests
 
 ```shell
+# Rust workspace (crate + demo integration tests)
 cargo test --workspace --features polypanel/sqlite
-npm run types:check --workspace demo
+
+# Laravel PHP package
+composer --working-dir=backends/laravel-php test
+
+# Frontend TypeScript check & build
+npm run types:check --workspace demos/laravel-rust
 ```
 
-The demo's HTTP tests (`demo/tests/admin.rs`) cover the dashboard, searching, sorting, filtering,
-validation, creating, editing, deleting, bulk deleting, view pages, actions, policies, hooks,
-login, soft deletes, dashboard widgets, global search, table extras, custom pages, reactive fields,
-relation managers, plugins, file uploads, relationships, and localization in Arabic, French, and Spanish;
-`demo/tests/tenancy.rs` and `demo/tests/tenant_pages.rs` cover multi-tenancy,
-`demo/tests/mfa.rs` and `demo/tests/email_codes.rs` multi-factor authentication,
-`demo/tests/live_notifications.rs` notifications pushed as they are saved, and `demo/tests/plugins.rs` plugin routes, migrations, and themes;
-`demo/tests/resource_testing.rs` uses PolyPanel's testing helpers.
+The Rust demo's HTTP tests (`demos/laravel-rust/tests/admin.rs`) cover the dashboard, searching,
+sorting, filtering, validation, creating, editing, deleting, bulk deleting, view pages, actions,
+policies, hooks, login, soft deletes, dashboard widgets, global search, table extras, custom pages,
+reactive fields, relation managers, plugins, file uploads, relationships, and localization in
+Arabic, French, and Spanish; `demos/laravel-rust/tests/tenancy.rs` and `tenant_pages.rs` cover
+multi-tenancy, `mfa.rs` and `email_codes.rs` multi-factor authentication, `live_notifications.rs`
+notifications pushed as they are saved, `plugins.rs` plugin routes, migrations, and themes, and
+`resource_testing.rs` uses PolyPanel's testing helpers. PHP feature tests live in
+`backends/laravel-php/tests/Feature/`.
 
 ## Roadmap
 

@@ -42,6 +42,9 @@ pub struct ListQuery {
     /// Comma-separated keys of the selected rows, for an export of only those.
     #[serde(skip_serializing)]
     pub(crate) ids: Option<String>,
+    /// Requested page number for paginated endpoints.
+    #[serde(skip_serializing)]
+    pub(crate) page: Option<u64>,
 }
 
 impl ListQuery {
@@ -87,6 +90,19 @@ pub(crate) fn find(panel: &Panel, slug: &str) -> laravel::Result<Arc<dyn Resourc
         .filter(|resource| crate::structure::serves(resource.as_ref()))
         .cloned()
         .or_abort(404)
+}
+
+/// Resolve a published dynamic module when `panel.has_dynamic_modules()` is enabled and no
+/// traditional resource, cluster, or nested scope claims `slug`.
+async fn find_dynamic(panel: &Panel, slug: &str) -> laravel::Result<Option<crate::engine::SchemaRecord>> {
+    if !panel.has_dynamic_modules()
+        || panel.resource(slug).is_some()
+        || crate::structure::cluster().is_some()
+        || crate::structure::nesting().is_some()
+    {
+        return Ok(None);
+    }
+    crate::dynamic::DynamicModuleResolver::find_by_slug(&panel.schema_engine(), panel, slug).await
 }
 
 /// The resource's labels and URL, with what `viewer` may do: to `record` on a record's own
@@ -233,6 +249,9 @@ pub async fn index(
         && crate::structure::nesting().is_none()
     {
         return custom_page(&panel, page.as_ref(), &request).await;
+    }
+    if let Some(schema) = find_dynamic(&panel, &slug).await? {
+        return crate::dynamic::render_index(&panel, &schema, &query, &request).await;
     }
     let resource = find(&panel, &slug)?;
     let viewer = panel.viewer(&request).await?;
@@ -395,6 +414,9 @@ fn create_defaults(form: &Form) -> Map<String, Value> {
 /// `GET /{panel}/{resource}/create`: the create page, or for a simple resource, the list page
 /// with the create modal open.
 pub async fn create(panel: CurrentPanel, Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
+    if let Some(schema) = find_dynamic(&panel, &slug).await? {
+        return crate::dynamic::render_create(&panel, &schema, &request).await;
+    }
     let resource = find(&panel, &slug)?;
     let viewer = panel.viewer(&request).await?;
     deny(resource.can_create(&viewer))?;
@@ -432,6 +454,9 @@ const MODAL_HEADER: &str = "x-polypanel-modal";
 
 /// `POST /{panel}/{resource}`
 pub async fn store(panel: CurrentPanel, Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
+    if let Some(schema) = find_dynamic(&panel, &slug).await? {
+        return crate::dynamic::handle_store(&panel, &schema, &request).await;
+    }
     let resource = find(&panel, &slug)?;
     let viewer = panel.viewer(&request).await?;
     deny(resource.can_create(&viewer))?;
@@ -592,6 +617,9 @@ pub async fn view(
     Params((slug, id)): Params<(String, String)>,
     request: Request,
 ) -> laravel::Result<Page> {
+    if let Some(schema) = find_dynamic(&panel, &slug).await? {
+        return crate::dynamic::render_view(&panel, &schema, &id, &request).await;
+    }
     let resource = find(&panel, &slug)?;
     let viewer = panel.viewer(&request).await?;
     let mut infolist = resource.infolist(Infolist::make());
@@ -671,6 +699,9 @@ pub async fn edit(
     Params((slug, id)): Params<(String, String)>,
     request: Request,
 ) -> laravel::Result<Response> {
+    if let Some(schema) = find_dynamic(&panel, &slug).await? {
+        return crate::dynamic::render_edit(&panel, &schema, &id, &request).await;
+    }
     let resource = find(&panel, &slug)?;
     let viewer = panel.viewer(&request).await?;
     let form = resource.form(Form::make());
@@ -801,6 +832,9 @@ pub async fn update(
     Params((slug, id)): Params<(String, String)>,
     request: Request,
 ) -> laravel::Result<Response> {
+    if let Some(schema) = find_dynamic(&panel, &slug).await? {
+        return crate::dynamic::handle_update(&panel, &schema, &id, &request).await;
+    }
     let resource = find(&panel, &slug)?;
     let viewer = panel.viewer(&request).await?;
     let current = find_record(resource.as_ref(), &id).await?;
@@ -862,6 +896,14 @@ enum Removal {
 }
 
 impl Removal {
+    fn to_dynamic(self) -> crate::dynamic::DynamicRemoval {
+        match self {
+            Self::Delete => crate::dynamic::DynamicRemoval::Delete,
+            Self::Restore => crate::dynamic::DynamicRemoval::Restore,
+            Self::ForceDelete => crate::dynamic::DynamicRemoval::ForceDelete,
+        }
+    }
+
     /// Whether the operation applies to `record` and `viewer` may do it.
     fn allowed(self, resource: &dyn Resource, viewer: &Viewer, record: &Map<String, Value>) -> bool {
         let trashed = resource.soft_deletes() && record.get("deleted_at").is_some_and(|value| !value.is_null());
@@ -938,6 +980,9 @@ async fn remove_one(
     request: &Request,
     removal: Removal,
 ) -> laravel::Result<Redirect> {
+    if let Some(schema) = find_dynamic(panel, slug).await? {
+        return crate::dynamic::handle_remove_one(panel, &schema, id, request, removal.to_dynamic()).await;
+    }
     let resource = find(panel, slug)?;
     if removal != Removal::Delete && !resource.soft_deletes() {
         return Err(laravel::abort(404));
@@ -968,6 +1013,10 @@ async fn remove_one(
 
 /// The selected records: delete, restore, or force delete those the viewer may.
 async fn remove_many(panel: &Panel, slug: &str, request: &Request, removal: Removal) -> laravel::Result<Redirect> {
+    if let Some(schema) = find_dynamic(panel, slug).await? {
+        let selection: BulkSelection = request.parse()?;
+        return crate::dynamic::handle_remove_many(panel, &schema, &selection.ids, request, removal.to_dynamic()).await;
+    }
     let resource = find(panel, slug)?;
     if removal != Removal::Delete && !resource.soft_deletes() {
         return Err(laravel::abort(404));
