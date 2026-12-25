@@ -13,6 +13,7 @@ use crate::dynamic::{DynamicModuleResolver, SchemaValidatorNormalizer};
 use crate::engine::{PutStatus, SchemaRecord};
 use crate::logic::DeclarativeLogic;
 use crate::panel::{CurrentPanel, Panel};
+use crate::params::Params;
 
 fn ensure_builder(panel: &Panel) -> laravel::Result<()> {
     if !panel.has_builder() {
