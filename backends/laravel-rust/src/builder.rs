@@ -341,7 +341,12 @@ pub async fn destroy(
     let _viewer = panel.viewer(&request).await?;
     let engine = panel.schema_engine();
     engine.get(&schema_key, None).await?.or_abort(404)?;
+    let before = engine.versions(&schema_key).await?.len();
     engine.forget(&schema_key).await?;
+    if engine.versions(&schema_key).await?.len() == before {
+        // Shared by every tenant, so one of them can't delete it.
+        return Err(laravel::abort(409));
+    }
 
     Ok(Json(json!({ "deleted": true, "schema_key": schema_key })).into_response())
 }

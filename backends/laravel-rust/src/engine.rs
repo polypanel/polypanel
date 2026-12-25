@@ -155,9 +155,45 @@ pub fn sha256_json(value: &Value) -> String {
 }
 
 /// Thread-safe in-memory [`SchemaDriver`] for tests and lightweight runtimes.
+///
+/// Schemas saved while a tenant is active belong to that tenant. Schemas compiled from code
+/// outside a tenant are shared: tenants read them until they save their own version of the key.
 #[derive(Default)]
 pub struct MemoryDriver {
-    store: RwLock<HashMap<String, Vec<SchemaRecord>>>,
+    /// Versions, oldest first, by tenant scope and key.
+    store: RwLock<HashMap<(String, String), Vec<SchemaRecord>>>,
+}
+
+/// Storage scope of the active tenant, or an empty string outside a tenant or an application.
+fn tenant_scope() -> String {
+    if laravel::context::Context::current().is_none() {
+        return String::new();
+    }
+    crate::tenancy::current()
+        .map(|tenant| format!("{}:{}", tenant.mode.as_str(), tenant.id_string().unwrap_or_default()))
+        .unwrap_or_default()
+}
+
+/// Versions of `key` that `scope` can read, oldest first: its own, preceded by the shared
+/// versions they were based on.
+fn visible_versions(store: &HashMap<(String, String), Vec<SchemaRecord>>, scope: &str, key: &str) -> Vec<SchemaRecord> {
+    let versions = |scope: &str| {
+        store
+            .get(&(scope.to_owned(), key.to_owned()))
+            .cloned()
+            .unwrap_or_default()
+    };
+    let own = versions(scope);
+    if scope.is_empty() {
+        return own;
+    }
+    let oldest = own.first().map_or(u32::MAX, |record| record.version);
+    let mut visible: Vec<SchemaRecord> = versions("")
+        .into_iter()
+        .filter(|record| record.source == "code" && record.version < oldest)
+        .collect();
+    visible.extend(own);
+    visible
 }
 
 impl MemoryDriver {
@@ -181,20 +217,22 @@ impl SchemaDriver for MemoryDriver {
                 .store
                 .write()
                 .map_err(|_| Error::msg("schema store lock poisoned"))?;
-            let versions = store.entry(key.to_owned()).or_default();
+            let scope = tenant_scope();
+            let latest = visible_versions(&store, &scope, key).pop();
+            let versions = store.entry((scope, key.to_owned())).or_default();
 
-            if let Some(latest) = versions.last() {
+            if let Some(latest) = latest {
                 if source == "code" && latest.source != "code" && !force {
                     return Ok(PutOutcome {
                         status: PutStatus::Skipped,
-                        record: latest.clone(),
+                        record: latest,
                     });
                 }
 
                 if latest.hash == hash && latest.status == status {
                     return Ok(PutOutcome {
                         status: PutStatus::Unchanged,
-                        record: latest.clone(),
+                        record: latest,
                     });
                 }
 
@@ -235,12 +273,10 @@ impl SchemaDriver for MemoryDriver {
                 .store
                 .read()
                 .map_err(|_| Error::msg("schema store lock poisoned"))?;
-            let Some(versions) = store.get(key) else {
-                return Ok(None);
-            };
+            let mut versions = visible_versions(&store, &tenant_scope(), key);
             Ok(match version {
-                Some(v) => versions.iter().find(|r| r.version == v).cloned(),
-                None => versions.last().cloned(),
+                Some(v) => versions.into_iter().find(|r| r.version == v),
+                None => versions.pop(),
             })
         })
     }
@@ -251,9 +287,15 @@ impl SchemaDriver for MemoryDriver {
                 .store
                 .read()
                 .map_err(|_| Error::msg("schema store lock poisoned"))?;
-            let mut records: Vec<SchemaRecord> = store
-                .values()
-                .filter_map(|versions| versions.last().cloned())
+            let scope = tenant_scope();
+            let keys: std::collections::HashSet<&String> = store
+                .keys()
+                .filter(|(owner, _)| owner.is_empty() || *owner == scope)
+                .map(|(_, key)| key)
+                .collect();
+            let mut records: Vec<SchemaRecord> = keys
+                .into_iter()
+                .filter_map(|key| visible_versions(&store, &scope, key).pop())
                 .filter(|record| source.is_none_or(|s| record.source == s))
                 .collect();
             records.sort_by(|a, b| a.key.cmp(&b.key));
@@ -267,7 +309,7 @@ impl SchemaDriver for MemoryDriver {
                 .store
                 .read()
                 .map_err(|_| Error::msg("schema store lock poisoned"))?;
-            let mut list = store.get(key).cloned().unwrap_or_default();
+            let mut list = visible_versions(&store, &tenant_scope(), key);
             list.reverse();
             Ok(list)
         })
@@ -279,7 +321,7 @@ impl SchemaDriver for MemoryDriver {
                 .store
                 .write()
                 .map_err(|_| Error::msg("schema store lock poisoned"))?;
-            store.remove(key);
+            store.remove(&(tenant_scope(), key.to_owned()));
             Ok(())
         })
     }
@@ -287,6 +329,9 @@ impl SchemaDriver for MemoryDriver {
 
 /// Database-backed [`SchemaDriver`] persisting versioned schemas in `polypanel_schemas` with
 /// in-memory read memoization.
+///
+/// In a single-database tenant, schemas compiled from code outside a tenant (`tenant_id` null) are
+/// shared: the tenant reads them until it saves its own version of the key.
 pub struct DatabaseDriver {
     table: String,
     memo: RwLock<HashMap<String, SchemaRecord>>,
@@ -343,6 +388,50 @@ impl DatabaseDriver {
             }
         }
         query
+    }
+
+    /// Code-compiled schemas shared with the active tenant, or `None` outside a tenant.
+    async fn shared_query(&self) -> Option<laravel::db::Builder> {
+        if Self::active_tenant_id().is_none() || !self.has_tenant_column().await {
+            return None;
+        }
+        Some(
+            laravel::db::table(self.table.as_str())
+                .filter(col("tenant_id").is_null())
+                .filter(col("source").eq("code")),
+        )
+    }
+
+    /// The oldest version of `key` the active tenant saved itself.
+    async fn oldest_own_version(&self, key: &str) -> Result<Option<i64>> {
+        let row = self
+            .scoped_query()
+            .await
+            .filter(col("schema_key").eq(key))
+            .order_by(col("schema_version"))
+            .first::<crate::record::Record>()
+            .await?;
+        Ok(row.and_then(|row| row.0.get("schema_version").and_then(Value::as_i64)))
+    }
+
+    /// The shared version of `key` a tenant falls back to: the latest one while the tenant has
+    /// none of its own, or a specific one its own versions were based on.
+    async fn shared_row(&self, key: &str, version: Option<u32>) -> Result<Option<crate::record::Record>> {
+        let Some(query) = self.shared_query().await else {
+            return Ok(None);
+        };
+        let mut query = query.filter(col("schema_key").eq(key));
+        if let Some(version) = version.map(i64::from) {
+            if self
+                .oldest_own_version(key)
+                .await?
+                .is_some_and(|oldest| version >= oldest)
+            {
+                return Ok(None);
+            }
+            query = query.filter(col("schema_version").eq(version));
+        }
+        query.order_by(col("schema_version").desc()).first().await
     }
 
     fn hydrate(row: &crate::record::Record) -> Result<SchemaRecord> {
@@ -445,6 +534,10 @@ impl SchemaDriver for DatabaseDriver {
 
             let prefix = Self::memo_prefix();
             if let Ok(mut memo) = self.memo.write() {
+                if Self::active_tenant_id().is_none() {
+                    // Tenants may have memoized the shared version this one replaces.
+                    memo.clear();
+                }
                 memo.insert(format!("{prefix}{key}:latest"), record.clone());
                 memo.insert(format!("{prefix}{key}:{version}"), record.clone());
             }
@@ -476,7 +569,11 @@ impl SchemaDriver for DatabaseDriver {
                 query = query.order_by(col("schema_version").desc());
             }
 
-            let Some(row) = query.first::<crate::record::Record>().await? else {
+            let row = match query.first::<crate::record::Record>().await? {
+                Some(row) => Some(row),
+                None => self.shared_row(key, version).await?,
+            };
+            let Some(row) = row else {
                 return Ok(None);
             };
             let record = Self::hydrate(&row)?;
@@ -491,13 +588,22 @@ impl SchemaDriver for DatabaseDriver {
 
     fn all<'a>(&'a self, source: Option<&'a str>) -> EngineFuture<'a, Vec<SchemaRecord>> {
         Box::pin(async move {
-            let rows = self
+            let mut rows = self
                 .scoped_query()
                 .await
                 .order_by(col("schema_key"))
                 .order_by(col("schema_version").desc())
                 .get::<crate::record::Record>()
                 .await?;
+            if let Some(shared) = self.shared_query().await {
+                // After the tenant's own rows, so those win for the keys it has.
+                rows.extend(
+                    shared
+                        .order_by(col("schema_version").desc())
+                        .get::<crate::record::Record>()
+                        .await?,
+                );
+            }
 
             let mut latest_by_key: Vec<SchemaRecord> = Vec::new();
             let mut seen = std::collections::HashSet::new();
@@ -511,6 +617,7 @@ impl SchemaDriver for DatabaseDriver {
                 }
                 latest_by_key.push(record);
             }
+            latest_by_key.sort_by(|a, b| a.key.cmp(&b.key));
 
             Ok(latest_by_key)
         })
@@ -518,13 +625,25 @@ impl SchemaDriver for DatabaseDriver {
 
     fn versions<'a>(&'a self, key: &'a str) -> EngineFuture<'a, Vec<SchemaRecord>> {
         Box::pin(async move {
-            let rows = self
+            let mut rows = self
                 .scoped_query()
                 .await
                 .filter(col("schema_key").eq(key))
                 .order_by(col("schema_version").desc())
                 .get::<crate::record::Record>()
                 .await?;
+            if let Some(shared) = self.shared_query().await {
+                let mut shared = shared.filter(col("schema_key").eq(key));
+                if let Some(oldest) = self.oldest_own_version(key).await? {
+                    shared = shared.filter(col("schema_version").lt(oldest));
+                }
+                rows.extend(
+                    shared
+                        .order_by(col("schema_version").desc())
+                        .get::<crate::record::Record>()
+                        .await?,
+                );
+            }
             rows.iter().map(Self::hydrate).collect()
         })
     }
@@ -538,6 +657,10 @@ impl SchemaDriver for DatabaseDriver {
                 .await?;
             let prefix = format!("{}{key}:", Self::memo_prefix());
             if let Ok(mut memo) = self.memo.write() {
+                if Self::active_tenant_id().is_none() {
+                    // Tenants may have memoized the shared version that is gone now.
+                    memo.clear();
+                }
                 memo.retain(|k, _| !k.starts_with(&prefix));
             }
             Ok(())
