@@ -128,7 +128,7 @@ Each item waits for the one before it.
 | 53 | PHP | A Composer package for Laravel that serves panels with Inertia, for React or Vue |
 
 Each language lives in this repository and is copied to its own read-only repository for
-installing: `polypanel/go` for the Go module and `polypanel/laravel` for Packagist, beside
+installing: `polypanel/go` for the Go module and `polypanel/php` for Packagist, beside
 `polypanel/rust`, `polypanel/react`, and later `polypanel/vue`.
 
 ## Done
