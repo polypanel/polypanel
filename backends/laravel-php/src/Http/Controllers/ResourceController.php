@@ -1270,6 +1270,11 @@ class ResourceController
 
         $record = $this->engine->get("{$panel->id()}.{$resource->slug()}");
 
+        // Schemas compiled from code hold the relationship options of every tenant sharing the database.
+        if ($record?->source === 'code' && app(TenantContext::class)->isSingleDatabase()) {
+            return null;
+        }
+
         return $record?->schema;
     }
 

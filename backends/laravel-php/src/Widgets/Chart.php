@@ -205,7 +205,7 @@ class Chart extends Widget
             default => DB::raw('COUNT(*) as agg_value'),
         };
 
-        $rows = DB::table($this->table)
+        $rows = self::rows($this->table)
             ->select([$groupCol, $aggExpr])
             ->groupBy($groupCol)
             ->orderBy($groupCol)

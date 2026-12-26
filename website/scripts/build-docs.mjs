@@ -1,5 +1,5 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Marked } from 'marked';
 
@@ -34,7 +34,7 @@ function escapeHtml(str) {
 
 /**
  * Lightweight zero-dependency build-time syntax highlighter.
- * Produces clean <span class="tok-*"> markup for Rust, TS/JS/TSX, Shell, TOML, CSS, JSON.
+ * Produces clean <span class="tok-*"> markup for Rust, PHP, TS/JS/TSX, Shell, TOML, CSS, JSON.
  */
 function highlightCode(code, lang) {
     const l = (lang || 'text').toLowerCase();
@@ -104,6 +104,21 @@ function getPatterns(lang) {
         ];
     }
 
+    if (lang === 'php') {
+        return [
+            { type: 'comment', regex: /\/\/[^\n]*|\/\*[\s\S]*?\*\// },
+            { type: 'string', regex: /'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"/ },
+            { type: 'attr', regex: /\$[a-zA-Z_][a-zA-Z0-9_]*/ },
+            {
+                type: 'keyword',
+                regex: /\b(?:array|bool|class|else|extends|false|float|fn|foreach|function|if|implements|int|namespace|new|null|object|private|protected|public|return|static|string|true|use|void)\b/,
+            },
+            { type: 'type', regex: /\b[A-Z][A-Za-z0-9_]*\b/ },
+            { type: 'number', regex: /\b\d+(?:\.\d+)?\b/ },
+            { type: 'fn', regex: /\b[a-z_][a-zA-Z0-9_]*(?=\s*\()/ },
+        ];
+    }
+
     if (['ts', 'tsx', 'js', 'jsx', 'typescript', 'javascript'].includes(lang)) {
         return [
             { type: 'comment', regex: /\/\/[^\n]*|\/\*[\s\S]*?\*\// },
@@ -154,7 +169,7 @@ function getPatterns(lang) {
             { type: 'comment', regex: /#[^\n]*/ },
             { type: 'string', regex: /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/ },
             { type: 'attr', regex: /--?[a-zA-Z0-9_-]+/ },
-            { type: 'keyword', regex: /\b(?:cargo|npm|npx|git|cd|export|run|install|build|test|dev)\b/ },
+            { type: 'keyword', regex: /\b(?:cargo|composer|php|artisan|npm|npx|git|cd|export|run|install|build|test|dev)\b/ },
             { type: 'fn', regex: /\b(?:make:[a-z0-9-]+|polypanel:[a-z0-9-]+)\b/ },
         ];
     }
@@ -172,22 +187,36 @@ function estimateReadingMinutes(markdown) {
     return Math.max(1, Math.ceil(words / 210));
 }
 
-function renderMarkdown(raw) {
+const repoUrl = 'https://github.com/polypanel/polypanel/tree/main';
+
+/** The site's path of a page in `docs/` (Rust, and shared pages) or `docs/php/`. */
+function pagePath(tech, page) {
+    const base = `/${tech}/docs`;
+    if (page === 'README') return base;
+    if (tech === 'rust' && page === 'frontend') return '/react/docs';
+    return `${base}/${page}`;
+}
+
+/** Rewrites a relative link of a page in `docs/` or `docs/php/` to the site or to GitHub. */
+function rewriteLink(tech, href) {
+    const [target, anchor] = href.split('#');
+    const hash = anchor ? `#${anchor}` : '';
+    const fromRoot = posix.join(tech === 'php' ? 'docs/php' : 'docs', target);
+
+    const doc = fromRoot.match(/^docs\/(php\/)?([\w-]+)\.md$/);
+    if (doc) return pagePath(doc[1] ? 'php' : 'rust', doc[2]) + hash;
+
+    const shot = fromRoot.match(/^(?:docs\/)?screenshots\/(.+)$/);
+    if (shot) return `/screenshots/${shot[1]}`;
+
+    return `${repoUrl}/${fromRoot}${hash}`;
+}
+
+function renderMarkdown(raw, tech) {
     const headings = [];
     const seenIds = new Map();
 
-    // Temporarily strip lines linking to the PHP documentation so there are no broken links.
-    let md = raw
-        .split('\n')
-        .filter((line) => !/\]\(php\/[^)]+\)/.test(line))
-        .join('\n')
-        // Rewrite screenshot paths and internal markdown links to clean /rust/docs/<slug> URLs.
-        .replace(/\]\((?:\.\.\/)?screenshots\/([^)]+)\)/g, '](/screenshots/$1)')
-        .replace(/\]\((?!https?:|#|\/)([\w-]+)\.md(#[\w-]+)?\)/g, (_, page, anchor = '') => {
-            if (page === 'README') return `](/rust/docs${anchor})`;
-            if (page === 'frontend') return `](/react/docs${anchor})`;
-            return `](/rust/docs/${page}${anchor})`;
-        });
+    let md = raw.replace(/\r\n/g, '\n');
 
     let title = 'Documentation';
     const h1Match = md.match(/^#\s+(.+)$/m);
@@ -213,6 +242,16 @@ function renderMarkdown(raw) {
                     headings.push({ id, text: plain, level: depth });
                 }
                 return `<h${depth} id="${id}"><a class="heading-anchor" href="#${id}" aria-hidden="true">#</a>${text}</h${depth}>\n`;
+            },
+            link({ href, title: linkTitle, tokens }) {
+                const url = /^(?:[a-z]+:|#|\/)/i.test(href) ? href : rewriteLink(tech, href);
+                const titleAttr = linkTitle ? ` title="${escapeHtml(linkTitle)}"` : '';
+                return `<a href="${escapeHtml(url)}"${titleAttr}>${this.parser.parseInline(tokens)}</a>`;
+            },
+            image({ href, title: imageTitle, text }) {
+                const url = /^(?:[a-z]+:|\/)/i.test(href) ? href : rewriteLink(tech, href);
+                const titleAttr = imageTitle ? ` title="${escapeHtml(imageTitle)}"` : '';
+                return `<img src="${escapeHtml(url)}" alt="${escapeHtml(text)}"${titleAttr}>`;
             },
             code({ text, lang }) {
                 const language = (lang || 'text').trim().toLowerCase();
@@ -256,26 +295,27 @@ function renderMarkdown(raw) {
     return { title, html, headings, excerpt, readingMinutes };
 }
 
-function collectPages(dir) {
+function collectPages(dir, tech) {
     if (!existsSync(dir)) return [];
     const pages = [];
     for (const file of readdirSync(dir)) {
         if (!file.endsWith('.md')) continue;
         const slug = file === 'README.md' ? 'introduction' : file.replace(/\.md$/, '');
         const raw = readFileSync(join(dir, file), 'utf8');
-        const rendered = renderMarkdown(raw);
+        const rendered = renderMarkdown(raw, tech);
         pages.push({
-            id: slug,
+            id: `${tech}/${slug}`,
+            tech,
             slug,
-            sourcePath: `docs/${file}`,
+            path: pagePath(tech, file.replace(/\.md$/, '')),
+            sourcePath: tech === 'php' ? `docs/php/${file}` : `docs/${file}`,
             ...rendered,
         });
     }
     return pages;
 }
 
-// Note: PHP documentation (`docs/php`) is temporarily excluded from the docs site.
-const pages = collectPages(docsDir);
+const pages = [...collectPages(docsDir, 'rust'), ...collectPages(join(docsDir, 'php'), 'php')];
 
 const payload = {
     generatedAt: new Date().toISOString(),

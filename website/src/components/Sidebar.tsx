@@ -1,18 +1,14 @@
-import type { NavGroup, NavIconName } from '../navigation';
+import { docPath, type NavGroup, type NavIconName } from '../navigation';
+import type { DocsTech } from '../types';
 
 type Props = {
+    tech: DocsTech;
     groups: NavGroup[];
     activeId: string;
     bannerLabel: string;
     bannerPath: string;
     onNavigate: (path: string) => void;
 };
-
-export function rustDocPath(slug: string): string {
-    if (slug === 'introduction') return '/rust/docs';
-    if (slug === 'frontend') return '/react/docs';
-    return `/rust/docs/${slug}`;
-}
 
 function GroupIcon({ name }: { name: NavIconName }) {
     switch (name) {
@@ -63,7 +59,7 @@ function GroupIcon({ name }: { name: NavIconName }) {
 }
 
 /** The documentation links, shared by the desktop sidebar and the mobile navigation drawer. */
-export function DocsNavGroups({ groups, activeId, onNavigate }: Pick<Props, 'groups' | 'activeId' | 'onNavigate'>) {
+export function DocsNavGroups({ tech, groups, activeId, onNavigate }: Pick<Props, 'tech' | 'groups' | 'activeId' | 'onNavigate'>) {
     return groups.map((group) => (
         <div key={group.id} className="sidebar-group">
             <div className="sidebar-group-header">
@@ -74,7 +70,7 @@ export function DocsNavGroups({ groups, activeId, onNavigate }: Pick<Props, 'gro
             </div>
             <ul className="sidebar-list">
                 {group.items.map((item) => {
-                    const href = rustDocPath(item.slug);
+                    const href = docPath(tech, item.slug);
                     const active = activeId === item.slug;
                     return (
                         <li key={item.slug}>
@@ -98,7 +94,7 @@ export function DocsNavGroups({ groups, activeId, onNavigate }: Pick<Props, 'gro
     ));
 }
 
-export function Sidebar({ groups, activeId, bannerLabel, bannerPath, onNavigate }: Props) {
+export function Sidebar({ tech, groups, activeId, bannerLabel, bannerPath, onNavigate }: Props) {
     return (
         <aside className="docs-sidebar" aria-label="Documentation navigation">
             <div className="sidebar-backend-banner">
@@ -106,7 +102,7 @@ export function Sidebar({ groups, activeId, bannerLabel, bannerPath, onNavigate 
                 <span className="sidebar-backend-path">{bannerPath}</span>
             </div>
 
-            <DocsNavGroups groups={groups} activeId={activeId} onNavigate={onNavigate} />
+            <DocsNavGroups tech={tech} groups={groups} activeId={activeId} onNavigate={onNavigate} />
         </aside>
     );
 }

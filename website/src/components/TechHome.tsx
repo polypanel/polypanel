@@ -292,17 +292,18 @@ registerWidget('revenue-forecast', ({ data }) => (
         name: 'Laravel PHP',
         shortName: 'PHP',
         role: 'Backend Adapter · polypanel/laravel',
-        live: false,
-        statusLabel: 'Coming Soon',
+        live: true,
+        statusLabel: 'Available Now · v0.1',
         routePath: '/php',
         docsPath: '/php/docs',
+        installCmd: 'php artisan polypanel:install',
         accentClass: 'tech-accent-php',
         headlinePrefix: 'Filament DX for ',
         headlineAccent: 'Laravel PHP + Inertia.',
         subtitle:
-            'Write familiar Eloquent-backed Resources, Forms, Tables, and Infolists in PHP — rendered with React or Vue through Inertia instead of Livewire. Dedicated PHP docs are coming soon.',
-        primaryCta: { label: 'View PHP Status', path: '/php/docs' },
-        secondaryCta: { label: 'Explore Rust Today', path: '/rust' },
+            'Write familiar Eloquent-backed Resources, Forms, Tables, Actions, and Infolists in PHP — rendered with React through Inertia instead of Livewire.',
+        primaryCta: { label: 'Get Started with PHP', path: '/php/docs/getting-started' },
+        secondaryCta: { label: 'Browse PHP Docs', path: '/php/docs' },
         slides: [
             {
                 id: 'php-resource',
@@ -336,11 +337,13 @@ registerWidget('revenue-forecast', ({ data }) => (
         highlights: [
             {
                 title: 'Native Eloquent Integration',
-                desc: 'Use your existing Laravel models, relationships, policies, validation rules, and queues directly.',
+                desc: 'Use your existing Laravel models, relationships, validation rules, and policies directly.',
+                path: '/php/docs/resources',
             },
             {
                 title: 'Zero Livewire Lock-In',
-                desc: 'Keep your Inertia + React or Vue frontend stack while enjoying Filament’s clean server-side resource API.',
+                desc: 'Keep your Inertia + React frontend stack while enjoying Filament’s clean server-side resource API.',
+                path: '/php/docs/getting-started',
             },
             {
                 title: 'Shared Canonical JSON Contract',
@@ -350,7 +353,7 @@ registerWidget('revenue-forecast', ({ data }) => (
             {
                 title: 'Hybrid SchemaEngine',
                 desc: 'Compile PHP resources alongside runtime JSON schemas via php artisan polypanel:compile.',
-                path: '/rust/docs/engine',
+                path: '/php/docs/modules',
             },
         ],
     },
@@ -477,7 +480,7 @@ const props = defineProps<ListPageProps>();
 
 const ALL_TECHS: { id: TechId; label: string; path: string; live: boolean }[] = [
     { id: 'rust', label: 'Rust', path: '/rust', live: true },
-    { id: 'php', label: 'PHP', path: '/php', live: false },
+    { id: 'php', label: 'PHP', path: '/php', live: true },
     { id: 'go', label: 'Go', path: '/go', live: false },
     { id: 'react', label: 'React', path: '/react', live: true },
     { id: 'vue', label: 'Vue', path: '/vue', live: false },

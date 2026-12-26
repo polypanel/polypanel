@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { NavGroup } from '../navigation';
+import type { DocsTech } from '../types';
 import type { ActiveSection } from './Header';
 import { DocsNavGroups } from './Sidebar';
 import { TechLogo, type TechId } from './TechLogo';
@@ -8,6 +9,7 @@ type Props = {
     open: boolean;
     section: ActiveSection;
     docsHref: string;
+    docsTech: DocsTech;
     /** Documentation groups, only passed while a docs page is showing. */
     groups?: NavGroup[];
     activeId?: string;
@@ -19,7 +21,7 @@ type TechLink = { id: TechId; label: string; soon?: boolean };
 
 const BACKENDS: TechLink[] = [
     { id: 'rust', label: 'Rust' },
-    { id: 'php', label: 'PHP', soon: true },
+    { id: 'php', label: 'PHP' },
     { id: 'go', label: 'Go', soon: true },
 ];
 
@@ -32,7 +34,7 @@ const FRONTENDS: TechLink[] = [
 const DESKTOP_QUERY = '(min-width: 1101px)';
 
 /** Navigation drawer for small screens. A native modal dialog traps focus and closes on Escape. */
-export function MobileNav({ open, section, docsHref, groups, activeId, onNavigate, onClose }: Props) {
+export function MobileNav({ open, section, docsHref, docsTech, groups, activeId, onNavigate, onClose }: Props) {
     const dialogRef = useRef<HTMLDialogElement>(null);
 
     useEffect(() => {
@@ -107,7 +109,12 @@ export function MobileNav({ open, section, docsHref, groups, activeId, onNavigat
 
                         {groups ? (
                             <nav aria-label="Documentation">
-                                <DocsNavGroups groups={groups} activeId={activeId ?? ''} onNavigate={onNavigate} />
+                                <DocsNavGroups
+                                    tech={docsTech}
+                                    groups={groups}
+                                    activeId={activeId ?? ''}
+                                    onNavigate={onNavigate}
+                                />
                             </nav>
                         ) : (
                             <a href={docsHref} className="btn-primary mobile-nav-docs" onClick={go(docsHref)}>

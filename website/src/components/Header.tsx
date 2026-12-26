@@ -83,7 +83,6 @@ export function Header({
                             >
                                 <TechLogo tech="php" size={16} />
                                 <span>PHP</span>
-                                <span className="soon-tag">Soon</span>
                             </a>
                             <a
                                 href="/go"

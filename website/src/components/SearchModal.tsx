@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { findNavGroupForSlug } from '../navigation';
-import type { DocPage } from '../types';
+import { findNavGroup } from '../navigation';
+import type { DocPage, DocsTech } from '../types';
 
 type Props = {
     open: boolean;
     pages: DocPage[];
+    /** The documentation being read, whose pages come first. */
+    tech: DocsTech;
     onClose: () => void;
     onSelect: (page: DocPage, anchor?: string) => void;
 };
@@ -15,7 +17,12 @@ type SearchMatch = {
     matchedHeading?: { id: string; text: string };
 };
 
-export function SearchModal({ open, pages, onClose, onSelect }: Props) {
+function groupTitle(page: DocPage): string {
+    const language = page.tech === 'php' ? 'PHP' : 'Rust';
+    return `${language} · ${findNavGroup(page.tech, page.slug)?.title ?? 'Documentation'}`;
+}
+
+export function SearchModal({ open, pages, tech, onClose, onSelect }: Props) {
     const [query, setQuery] = useState('');
     const [selectedIdx, setSelectedIdx] = useState(0);
     const inputRef = useRef<HTMLInputElement>(null);
@@ -31,9 +38,9 @@ export function SearchModal({ open, pages, onClose, onSelect }: Props) {
     const results = useMemo<SearchMatch[]>(() => {
         const q = query.trim().toLowerCase();
         if (!q) {
-            return pages.slice(0, 8).map((page) => ({
+            return pages.filter((page) => page.tech === tech).slice(0, 8).map((page) => ({
                 page,
-                groupTitle: findNavGroupForSlug(page.slug)?.title ?? 'Documentation',
+                groupTitle: groupTitle(page),
             }));
         }
 
@@ -52,11 +59,12 @@ export function SearchModal({ open, pages, onClose, onSelect }: Props) {
             else if (excerptLower.includes(q)) score = 30;
 
             if (score > 0) {
+                if (page.tech === tech) score += 5;
                 scored.push({
                     score,
                     match: {
                         page,
-                        groupTitle: findNavGroupForSlug(page.slug)?.title ?? 'Documentation',
+                        groupTitle: groupTitle(page),
                         matchedHeading,
                     },
                 });
@@ -67,7 +75,7 @@ export function SearchModal({ open, pages, onClose, onSelect }: Props) {
             .sort((a, b) => b.score - a.score)
             .slice(0, 12)
             .map((s) => s.match);
-    }, [pages, query]);
+    }, [pages, query, tech]);
 
     useEffect(() => {
         setSelectedIdx(0);

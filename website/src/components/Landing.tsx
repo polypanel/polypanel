@@ -194,9 +194,9 @@ const BACKENDS: {
         name: 'Laravel PHP',
         homePath: '/php',
         docsPath: '/php/docs',
-        status: 'Coming Soon',
-        live: false,
-        desc: 'Eloquent-backed admin panels rendered with Inertia using the exact same canonical JSON schema.',
+        status: 'Available Now',
+        live: true,
+        desc: 'Eloquent-backed panels for Laravel 11, 12, and 13: resources, forms, tables, actions, tenancy, and a visual module builder.',
     },
     {
         id: 'go',
@@ -495,8 +495,8 @@ export function Landing({ onNavigate }: Props) {
                         <div className="section-eyebrow">Multi-Backend · Multi-Frontend</div>
                         <h2 className="section-title">Choose your stack documentation.</h2>
                         <p className="section-desc">
-                            Every PolyPanel backend and frontend speaks the same canonical JSON protocol. Rust and React
-                            are ready today; PHP, Go, and Vue are coming soon.
+                            Every PolyPanel backend and frontend speaks the same canonical JSON protocol. Rust, PHP,
+                            and React are ready today; Go and Vue are coming soon.
                         </p>
                     </div>
 
@@ -686,7 +686,8 @@ export function Landing({ onNavigate }: Props) {
                             <ul>
                                 <li><a href="/rust" onClick={go('/rust')}>Laravel Rust</a></li>
                                 <li><a href="/rust/docs" onClick={go('/rust/docs')}>Rust Documentation</a></li>
-                                <li><a href="/php" onClick={go('/php')}>Laravel PHP (Soon)</a></li>
+                                <li><a href="/php" onClick={go('/php')}>Laravel PHP</a></li>
+                                <li><a href="/php/docs" onClick={go('/php/docs')}>PHP Docs</a></li>
                                 <li><a href="/go" onClick={go('/go')}>Laravel Go (Soon)</a></li>
                             </ul>
                         </div>
