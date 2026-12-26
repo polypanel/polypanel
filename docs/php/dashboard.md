@@ -39,9 +39,9 @@ Stat::make('Open orders', fn (): int => Order::where('status', 'open')->count())
 
 `prefix('$')` puts text before the number.
 
-> **Important:** `count`, `sum`, and `avg` read the whole table. They include soft-deleted rows, and in a
-> [tenant panel](tenancy.md#dashboard-widgets) the rows of every tenant. Use `Stat::make` with your own
-> query when that matters. The same goes for charts and table widgets.
+> **Important:** `count`, `sum`, and `avg` read the whole table. They include soft-deleted rows. Use
+> `Stat::make` with your own query when that matters. The same goes for charts and table widgets. In a
+> [tenant panel](tenancy.md#dashboard-widgets), they only read the tenant's rows.
 
 ## Charts
 

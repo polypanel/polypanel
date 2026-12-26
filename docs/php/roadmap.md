@@ -22,7 +22,6 @@ what comes next. The plan for the whole project, Rust included, is in the
 | Item | Scope |
 | --- | --- |
 | Release | publish `polypanel/laravel` on Packagist, and `@polypanel/core` and `@polypanel/react` on npm |
-| Tenant scoping | keep built-in widgets and relationship filters to the current tenant |
 | Server checks | accepted file types of uploads, and the rules of fields inside repeaters and builders |
 | Imports and queued exports | CSV files read and written in queued jobs |
 | Notifications | database notifications under a bell |

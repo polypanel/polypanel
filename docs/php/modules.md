@@ -297,8 +297,9 @@ from code.
 
 The stored form is as it was when you compiled it. Options that `Select::relationship()` loads with the
 page are stored too, so new related records don't show until you compile again. Use `remote()` for those.
-Don't use compiled schemas in a single-database [tenant panel](tenancy.md) with such selects: the stored
-options are the rows of every tenant.
+
+In a single-database [tenant panel](tenancy.md), resources are always built from code, because the stored
+options would be the rows of every tenant.
 
 ## Turning a module into code
 

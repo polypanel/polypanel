@@ -66,8 +66,9 @@ In a single database:
   tenant answers `404`, and so do edits, deletes, and actions on it;
 - new rows get the tenant's key, whatever the request says, and so do records made with a select's
   `createOptionForm()`;
-- selects and relation managers only offer and accept the tenant's rows, when the related table has the
-  ownership column.
+- selects, relation managers, and relationship filters only offer the tenant's rows, and selects and
+  relation managers only accept them, when the related table has the ownership column;
+- [dashboard widgets](#dashboard-widgets) on a table only read the tenant's rows.
 
 A table that every tenant shares, such as a list of countries, opts out:
 
@@ -85,12 +86,8 @@ A resource that overrides `query()` must start from `parent::query()`, or it los
 
 ### What isn't
 
-These read the whole table in a single database, so scope them yourself:
+These look at every tenant's rows in a single database, so scope them yourself:
 
-- **Widgets.** See [below](#dashboard-widgets).
-- **The options of `SelectFilter::relationship()`.** The filter lists the related rows of every tenant,
-  although the records it finds are the tenant's own. For a table with an ownership column, use
-  `options()` with your own query.
 - **`unique()`.** Two tenants can't use the same value. To allow it, use a rule of your own:
 
 ```php
@@ -104,24 +101,20 @@ TextInput::make('code')->rules([
 ])
 ```
 
-- **Queries you write**, in actions, hooks, and your own code.
+- **Queries you write**, in actions, hooks, widget closures, and your own code.
 
 ### Dashboard widgets
 
-`Stat::count`, `sum`, and `avg`, charts on a table, and `TableWidget` count the rows of every tenant.
-Use a closure with the tenant's key instead:
+`Stat::count`, `sum`, and `avg`, charts on a table, and `TableWidget` read the tenant's rows when the
+table has the ownership column. A table without it, or one that a resource shares with every tenant, is
+read whole.
+
+The closures of `Stat::make` and `Chart::using` run your own query, so scope it:
 
 ```php
-Stat::make('Tasks', fn (): int => Task::where('team_id', app(TenantContext::class)->id())->count()),
-
-Chart::bar('Tasks by status')->using(function (): array {
-    $counts = Task::where('team_id', app(TenantContext::class)->id())
-        ->selectRaw('status, count(*) as total')
-        ->groupBy('status')
-        ->pluck('total', 'status');
-
-    return ['labels' => $counts->keys()->all(), 'data' => $counts->values()->all()];
-}),
+Stat::make('Open tasks', fn (): int => Task::where('team_id', app(TenantContext::class)->id())
+    ->where('status', 'open')
+    ->count())
 ```
 
 In multi-database mode they read the tenant's own database, so there is nothing to do.
