@@ -1,6 +1,6 @@
 import { TechLogo } from './TechLogo';
 
-export type ComingSoonTarget = 'php' | 'go' | 'vue';
+export type ComingSoonTarget = 'go' | 'vue';
 
 type Props = {
     target: ComingSoonTarget;
@@ -21,22 +21,6 @@ const TARGET_INFO: Record<
         secondaryCta: { label: string; path: string };
     }
 > = {
-    php: {
-        name: 'Laravel PHP',
-        category: 'Backend Adapter',
-        slugPath: '/php/docs',
-        pkg: 'polypanel/laravel',
-        tagline: 'Filament-style admin panels for Laravel PHP with Inertia & React — no Livewire required.',
-        description:
-            'Dedicated documentation for the Laravel PHP adapter is currently being finalized. It shares the exact same Canonical JSON Protocol and frontend renderers as Laravel Rust.',
-        highlights: [
-            'Fluent Resource, Form, Table, and Infolist PHP builders backed by Eloquent models.',
-            'Native Laravel validation, policies, relationships, and queued CSV imports/exports.',
-            'Hybrid SchemaEngine compilation (php artisan polypanel:compile) with runtime module support.',
-        ],
-        primaryCta: { label: 'Explore Rust Documentation', path: '/rust/docs' },
-        secondaryCta: { label: 'View JSON Protocol', path: '/rust/docs/protocol' },
-    },
     go: {
         name: 'Laravel Go',
         category: 'Backend Adapter',

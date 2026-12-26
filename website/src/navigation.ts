@@ -1,3 +1,5 @@
+import type { DocsTech } from './types';
+
 export type NavIconName = 'rocket' | 'panel' | 'form' | 'table' | 'bolt' | 'cpu' | 'map';
 
 export type NavItem = {
@@ -13,7 +15,7 @@ export type NavGroup = {
     items: NavItem[];
 };
 
-export const DOCS_NAV: NavGroup[] = [
+const RUST_NAV: NavGroup[] = [
     {
         id: 'getting-started',
         title: 'Getting Started',
@@ -79,6 +81,63 @@ export const DOCS_NAV: NavGroup[] = [
     },
 ];
 
-export function findNavGroupForSlug(slug: string): NavGroup | undefined {
-    return DOCS_NAV.find((group) => group.items.some((item) => item.slug === slug));
+const PHP_NAV: NavGroup[] = [
+    {
+        id: 'getting-started',
+        title: 'Getting Started',
+        icon: 'rocket',
+        items: [
+            { slug: 'introduction', label: 'Introduction' },
+            { slug: 'getting-started', label: 'Installation' },
+        ],
+    },
+    {
+        id: 'panel-builder',
+        title: 'Panel Builder',
+        icon: 'panel',
+        items: [
+            { slug: 'panels', label: 'Configuration & Auth' },
+            { slug: 'tenancy', label: 'Multi-Tenancy' },
+            { slug: 'resources', label: 'Resources' },
+            { slug: 'dashboard', label: 'Dashboard & Widgets' },
+        ],
+    },
+    {
+        id: 'forms-tables',
+        title: 'Forms & Tables',
+        icon: 'table',
+        items: [
+            { slug: 'forms', label: 'Form Builder' },
+            { slug: 'tables', label: 'Table Builder' },
+            { slug: 'infolists', label: 'Infolist Builder' },
+            { slug: 'actions', label: 'Actions & Modals' },
+        ],
+    },
+    {
+        id: 'architecture',
+        title: 'Engine & Testing',
+        icon: 'cpu',
+        items: [
+            { slug: 'modules', label: 'Dynamic Modules' },
+            { slug: 'testing', label: 'Testing' },
+        ],
+    },
+    {
+        id: 'project',
+        title: 'Project',
+        icon: 'map',
+        items: [{ slug: 'roadmap', label: 'Roadmap' }],
+    },
+];
+
+export const DOCS_NAV: Record<DocsTech, NavGroup[]> = { rust: RUST_NAV, php: PHP_NAV };
+
+export function docPath(tech: DocsTech, slug: string): string {
+    if (slug === 'introduction') return `/${tech}/docs`;
+    if (tech === 'rust' && slug === 'frontend') return '/react/docs';
+    return `/${tech}/docs/${slug}`;
+}
+
+export function findNavGroup(tech: DocsTech, slug: string): NavGroup | undefined {
+    return DOCS_NAV[tech].find((group) => group.items.some((item) => item.slug === slug));
 }

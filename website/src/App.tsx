@@ -5,12 +5,12 @@ import { ComingSoon, type ComingSoonTarget } from './components/ComingSoon';
 import { Header, type ActiveSection } from './components/Header';
 import { Landing } from './components/Landing';
 import { SearchModal } from './components/SearchModal';
-import { Sidebar, rustDocPath } from './components/Sidebar';
+import { Sidebar } from './components/Sidebar';
 import { TechHome } from './components/TechHome';
 import type { TechId } from './components/TechLogo';
 import { Toc } from './components/Toc';
-import { DOCS_NAV, findNavGroupForSlug } from './navigation';
-import type { DocPage, DocsManifest } from './types';
+import { DOCS_NAV, docPath, findNavGroup } from './navigation';
+import type { DocPage, DocsManifest, DocsTech } from './types';
 
 const manifest = docsData as DocsManifest;
 
@@ -18,8 +18,15 @@ type Route =
     | { mode: 'landing' }
     | { mode: 'tech-home'; tech: TechId }
     | { mode: 'rust-docs'; slug: string }
+    | { mode: 'php-docs'; slug: string }
     | { mode: 'react-docs' }
     | { mode: 'coming-soon'; target: ComingSoonTarget };
+
+const DOCS_SECTIONS = {
+    'rust-docs': { tech: 'rust', label: 'Rust', banner: 'Laravel Rust', home: '/rust', docs: '/rust/docs' },
+    'php-docs': { tech: 'php', label: 'PHP', banner: 'Laravel PHP', home: '/php', docs: '/php/docs' },
+    'react-docs': { tech: 'rust', label: 'React', banner: 'React UI', home: '/react', docs: '/react/docs' },
+} satisfies Record<string, { tech: DocsTech; label: string; banner: string; home: string; docs: string }>;
 
 function normalizeLegacyHash(): string | null {
     const hash = window.location.hash;
@@ -30,7 +37,8 @@ function normalizeLegacyHash(): string | null {
     const suffix = anchor ? `#${anchor}` : '';
 
     if (pathPart === '/' || pathPart === '') return '/';
-    if (/^\/docs\/php(?:\/.*)?$/.test(pathPart)) return `/php/docs${suffix}`;
+    const phpMatch = pathPart.match(/^\/docs\/php(?:\/([^/?#]+))?/);
+    if (phpMatch) return `${docPath('php', phpMatch[1] || 'introduction')}${suffix}`;
     if (/^\/docs\/go(?:\/.*)?$/.test(pathPart)) return `/go/docs${suffix}`;
     if (/^\/docs\/vue(?:\/.*)?$/.test(pathPart)) return `/vue/docs${suffix}`;
     if (/^\/docs\/react(?:\/.*)?$/.test(pathPart)) return `/react/docs${suffix}`;
@@ -38,7 +46,7 @@ function normalizeLegacyHash(): string | null {
     const rustMatch = pathPart.match(/^\/docs\/(?:rust\/)?([^/?#]+)/);
     if (rustMatch) {
         const slug = rustMatch[1];
-        return `${rustDocPath(slug)}${suffix}`;
+        return `${docPath('rust', slug)}${suffix}`;
     }
     return '/';
 }
@@ -58,9 +66,6 @@ function parsePathname(pathname: string): Route {
     if (trimmed === '/vue') return { mode: 'tech-home', tech: 'vue' };
 
     // Coming soon documentation routes
-    if (trimmed === '/php/docs' || trimmed.startsWith('/php/docs/')) {
-        return { mode: 'coming-soon', target: 'php' };
-    }
     if (trimmed === '/go/docs' || trimmed.startsWith('/go/docs/')) {
         return { mode: 'coming-soon', target: 'go' };
     }
@@ -71,6 +76,12 @@ function parsePathname(pathname: string): Route {
     // React documentation
     if (trimmed === '/react/docs' || trimmed.startsWith('/react/docs/')) {
         return { mode: 'react-docs' };
+    }
+
+    // PHP documentation
+    const phpMatch = trimmed.match(/^\/php\/docs(?:\/([^/?#]+))?$/);
+    if (phpMatch) {
+        return { mode: 'php-docs', slug: phpMatch[1] || 'introduction' };
     }
 
     // Rust documentation
@@ -165,20 +176,27 @@ export function App() {
 
     const activePage = useMemo(() => {
         if (route.mode === 'react-docs') {
-            return pagesById.get('frontend') ?? null;
+            return pagesById.get('rust/frontend') ?? null;
         }
-        if (route.mode === 'rust-docs') {
-            return pagesById.get(route.slug) ?? pagesById.get('introduction') ?? null;
+        if (route.mode === 'rust-docs' || route.mode === 'php-docs') {
+            const { tech } = DOCS_SECTIONS[route.mode];
+            return pagesById.get(`${tech}/${route.slug}`) ?? pagesById.get(`${tech}/introduction`) ?? null;
         }
         return null;
     }, [pagesById, route]);
 
     const activeGroup = useMemo(
-        () => (activePage ? findNavGroupForSlug(activePage.slug) : undefined),
+        () => (activePage ? findNavGroup(activePage.tech, activePage.slug) : undefined),
         [activePage]
     );
 
-    const isDocsMode = route.mode === 'rust-docs' || route.mode === 'react-docs';
+    const docsSection =
+        route.mode === 'rust-docs' || route.mode === 'php-docs' || route.mode === 'react-docs'
+            ? DOCS_SECTIONS[route.mode]
+            : null;
+    const isDocsMode = docsSection !== null;
+    const docsTech: DocsTech =
+        docsSection?.tech ?? (route.mode === 'tech-home' && route.tech === 'php' ? 'php' : 'rust');
 
     // Scroll to initial heading anchor if present in URL hash on page load.
     useEffect(() => {
@@ -193,12 +211,12 @@ export function App() {
     // Update document title dynamically per route.
     useEffect(() => {
         if (route.mode === 'landing') {
-            document.title = 'PolyPanel — Accelerated Admin Panels for Laravel Rust & React';
+            document.title = 'PolyPanel — Accelerated Admin Panels for Laravel Rust, PHP & React';
         } else if (route.mode === 'tech-home') {
             const titles: Record<TechId, string> = {
                 rust: 'PolyPanel for Laravel Rust — Admin Panels in Rust',
                 react: 'PolyPanel React (@polypanel/react) — Inertia Admin UI',
-                php: 'PolyPanel for Laravel PHP (Coming Soon)',
+                php: 'PolyPanel for Laravel PHP — Filament-Style Panels with Inertia',
                 go: 'PolyPanel for Laravel Go (Coming Soon)',
                 vue: 'PolyPanel Vue (@polypanel/vue) (Coming Soon)',
             };
@@ -207,13 +225,12 @@ export function App() {
             document.title = 'React Package (@polypanel/react) — PolyPanel Docs';
         } else if (route.mode === 'coming-soon') {
             const names: Record<ComingSoonTarget, string> = {
-                php: 'Laravel PHP Docs (Coming Soon) — PolyPanel',
                 go: 'Laravel Go Docs (Coming Soon) — PolyPanel',
                 vue: 'Vue Renderer Docs (Coming Soon) — PolyPanel',
             };
             document.title = names[route.target];
         } else if (activePage) {
-            document.title = `${activePage.title} — PolyPanel Rust Docs`;
+            document.title = `${activePage.title} — PolyPanel ${activePage.tech === 'php' ? 'PHP' : 'Rust'} Docs`;
         }
     }, [activePage, route]);
 
@@ -264,14 +281,14 @@ export function App() {
 
     const flatNav = useMemo(
         () =>
-            DOCS_NAV.flatMap((g) =>
+            DOCS_NAV[docsTech].flatMap((g) =>
                 g.items.map((item) => ({
                     slug: item.slug,
                     label: item.label,
                     groupTitle: g.title,
                 }))
             ),
-        []
+        [docsTech]
     );
 
     const currentIdx = activePage ? flatNav.findIndex((item) => item.slug === activePage.slug) : -1;
@@ -283,8 +300,8 @@ export function App() {
             ? 'landing'
             : route.mode === 'tech-home'
               ? route.tech
-              : route.mode === 'rust-docs'
-                ? 'rust'
+              : route.mode === 'rust-docs' || route.mode === 'php-docs'
+                ? docsTech
                 : route.mode === 'react-docs'
                   ? 'react'
                   : route.target;
@@ -307,13 +324,14 @@ export function App() {
                 <TechHome key={route.tech} tech={route.tech} onNavigate={navigate} />
             ) : route.mode === 'coming-soon' ? (
                 <ComingSoon target={route.target} onNavigate={navigate} />
-            ) : activePage ? (
+            ) : activePage && docsSection ? (
                 <div className="docs-shell">
                     <Sidebar
-                        groups={DOCS_NAV}
+                        tech={docsSection.tech}
+                        groups={DOCS_NAV[docsSection.tech]}
                         activeId={activePage.slug}
-                        bannerLabel={route.mode === 'react-docs' ? 'React UI' : 'Laravel Rust'}
-                        bannerPath={route.mode === 'react-docs' ? '/react/docs' : '/rust/docs'}
+                        bannerLabel={docsSection.banner}
+                        bannerPath={docsSection.docs}
                         mobileOpen={mobileNavOpen}
                         onNavigate={navigate}
                         onCloseMobile={() => setMobileNavOpen(false)}
@@ -323,20 +341,20 @@ export function App() {
                         <article className="docs-article" ref={articleRef}>
                             <nav className="docs-breadcrumb" aria-label="Breadcrumb">
                                 <a
-                                    href={route.mode === 'react-docs' ? '/react' : '/rust'}
+                                    href={docsSection.home}
                                     onClick={(e) => {
                                         e.preventDefault();
-                                        navigate(route.mode === 'react-docs' ? '/react' : '/rust');
+                                        navigate(docsSection.home);
                                     }}
                                 >
-                                    {route.mode === 'react-docs' ? 'React' : 'Rust'}
+                                    {docsSection.label}
                                 </a>
                                 <span className="docs-breadcrumb-sep">/</span>
                                 <a
-                                    href={route.mode === 'react-docs' ? '/react/docs' : '/rust/docs'}
+                                    href={docsSection.docs}
                                     onClick={(e) => {
                                         e.preventDefault();
-                                        navigate(route.mode === 'react-docs' ? '/react/docs' : '/rust/docs');
+                                        navigate(docsSection.docs);
                                     }}
                                 >
                                     Docs
@@ -381,11 +399,11 @@ export function App() {
                             <nav className="docs-pager" aria-label="Pagination">
                                 {prevItem ? (
                                     <a
-                                        href={rustDocPath(prevItem.slug)}
+                                        href={docPath(docsSection.tech, prevItem.slug)}
                                         className="pager-card"
                                         onClick={(e) => {
                                             e.preventDefault();
-                                            navigate(rustDocPath(prevItem.slug));
+                                            navigate(docPath(docsSection.tech, prevItem.slug));
                                         }}
                                     >
                                         <span className="pager-label">← Previous</span>
@@ -398,11 +416,11 @@ export function App() {
 
                                 {nextItem ? (
                                     <a
-                                        href={rustDocPath(nextItem.slug)}
+                                        href={docPath(docsSection.tech, nextItem.slug)}
                                         className="pager-card next"
                                         onClick={(e) => {
                                             e.preventDefault();
-                                            navigate(rustDocPath(nextItem.slug));
+                                            navigate(docPath(docsSection.tech, nextItem.slug));
                                         }}
                                     >
                                         <span className="pager-label">Next →</span>
@@ -423,10 +441,10 @@ export function App() {
             <SearchModal
                 open={searchOpen}
                 pages={manifest.pages}
+                tech={docsTech}
                 onClose={() => setSearchOpen(false)}
                 onSelect={(page, anchor) => {
-                    const base = page.slug === 'frontend' ? '/react/docs' : rustDocPath(page.slug);
-                    navigate(anchor ? `${base}#${anchor}` : base);
+                    navigate(anchor ? `${page.path}#${anchor}` : page.path);
                 }}
             />
 

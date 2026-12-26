@@ -1,6 +1,8 @@
-import type { NavGroup, NavIconName } from '../navigation';
+import { docPath, type NavGroup, type NavIconName } from '../navigation';
+import type { DocsTech } from '../types';
 
 type Props = {
+    tech: DocsTech;
     groups: NavGroup[];
     activeId: string;
     bannerLabel: string;
@@ -9,12 +11,6 @@ type Props = {
     onNavigate: (path: string) => void;
     onCloseMobile: () => void;
 };
-
-export function rustDocPath(slug: string): string {
-    if (slug === 'introduction') return '/rust/docs';
-    if (slug === 'frontend') return '/react/docs';
-    return `/rust/docs/${slug}`;
-}
 
 function GroupIcon({ name }: { name: NavIconName }) {
     switch (name) {
@@ -65,6 +61,7 @@ function GroupIcon({ name }: { name: NavIconName }) {
 }
 
 export function Sidebar({
+    tech,
     groups,
     activeId,
     bannerLabel,
@@ -90,7 +87,7 @@ export function Sidebar({
                     </div>
                     <ul className="sidebar-list">
                         {group.items.map((item) => {
-                            const href = rustDocPath(item.slug);
+                            const href = docPath(tech, item.slug);
                             const active = activeId === item.slug;
                             return (
                                 <li key={item.slug}>
