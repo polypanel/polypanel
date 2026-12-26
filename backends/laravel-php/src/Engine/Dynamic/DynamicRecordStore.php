@@ -511,7 +511,13 @@ class DynamicRecordStore
             return null;
         }
 
-        $currentPayload = $this->decodeRowPayload($existing);
+        // Both payloads may predate field renames and defaults of later schema versions.
+        $snapshot = DeclarativeLogic::upcastPayload($schema->schema, $snapshot, (int) $revRow->schema_version);
+        $currentPayload = DeclarativeLogic::upcastPayload(
+            $schema->schema,
+            $this->decodeRowPayload($existing),
+            (int) $existing->schema_version,
+        );
         $restoredPayload = FieldRbac::mergeProtectedValues($schema->schema, $snapshot, $currentPayload, $roles);
         $restoredPayload = DeclarativeLogic::applyComputedFields($schema->schema, $restoredPayload);
         $rowTenantId = $existing->tenant_id !== null ? (string) $existing->tenant_id : $tenantId;
@@ -542,6 +548,16 @@ class DynamicRecordStore
         });
 
         return $this->find($schema->key, $recordId, false, $schema);
+    }
+
+    /**
+     * The column `paginate()` sorts by when asked for `$sort`: `id` unless it is sortable.
+     */
+    public function resolveSort(SchemaRecord $schema, string $sort): string
+    {
+        $sortable = ['id', 'created_at', 'updated_at', ...$this->sortableColumns($schema->schema)];
+
+        return in_array($sort, $sortable, true) ? $sort : 'id';
     }
 
     /**
@@ -858,7 +874,7 @@ class DynamicRecordStore
                 return [];
             }
 
-            $rows = DB::table($table)
+            $rows = app(TenantContext::class)->scope(DB::table($table), $table)
                 ->select([$valueCol, $titleCol])
                 ->limit($limit)
                 ->get();

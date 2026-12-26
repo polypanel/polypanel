@@ -41,6 +41,14 @@ class Infolist
     /**
      * @return array<int, Field>
      */
+    public function getEntries(): array
+    {
+        return $this->fields;
+    }
+
+    /**
+     * @return array<int, Field>
+     */
     public function flattenEntries(): array
     {
         return self::flatten($this->fields);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PolyPanel\Tables;
 
+use Closure;
 use PolyPanel\Actions\Action;
 use PolyPanel\Actions\ActionGroup;
 
@@ -226,6 +227,23 @@ class Table
     public function isExportable(): bool
     {
         return $this->exportable;
+    }
+
+    /**
+     * A copy without the columns, filters, and default sort that `$hides` matches by column name.
+     *
+     * @param  Closure(string): bool  $hides
+     */
+    public function without(Closure $hides): static
+    {
+        $copy = clone $this;
+        $copy->columns = array_values(array_filter($this->columns, static fn (Column $column): bool => ! $hides($column->getName())));
+        $copy->filters = array_values(array_filter($this->filters, static fn (Filter $filter): bool => ! $hides($filter->getColumn())));
+        if ($this->defaultSortColumn !== null && $hides($this->defaultSortColumn)) {
+            $copy->defaultSortColumn = null;
+        }
+
+        return $copy;
     }
 
     /**

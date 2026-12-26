@@ -1102,7 +1102,10 @@ impl DynamicRecordStore {
             return Ok(None);
         };
 
-        let current_payload = Self::decode_row_payload(&existing_row);
+        // Both payloads may predate field renames and defaults of later schema versions.
+        let mut current_payload = Self::decode_row_payload(&existing_row);
+        DeclarativeLogic::upcast_payload(&schema.schema, &mut snapshot, stored_version(&rev_row));
+        DeclarativeLogic::upcast_payload(&schema.schema, &mut current_payload, stored_version(&existing_row));
         let row_tenant = Self::row_tenant_id(&existing_row, tenant_id.as_deref());
         FieldRbac::merge_protected_values(&schema.schema, &mut snapshot, Some(&current_payload), roles);
         DeclarativeLogic::apply_computed_fields(&schema.schema, &mut snapshot);
@@ -1435,11 +1438,14 @@ impl DynamicRecordStore {
             if !valid_ident(table) || !valid_ident(title_col) || !valid_ident(value_col) {
                 return Ok(Vec::new());
             }
-            let rows = laravel::db::table(table)
-                .select([value_col, title_col])
-                .limit(limit)
-                .get::<Record>()
-                .await?;
+            let mut query = laravel::db::table(table).select([value_col, title_col]);
+            if let Some(tenant) = crate::tenancy::current()
+                && tenant.owns_rows_of(table).await?
+            {
+                let (column, key) = tenant.ownership();
+                query = query.filter(col(column).eq(key));
+            }
+            let rows = query.limit(limit).get::<Record>().await?;
             let mut options = Vec::with_capacity(rows.len());
             for row in &rows {
                 let Some(val) = row.0.get(value_col).filter(|v| !v.is_null()) else {
@@ -1672,6 +1678,15 @@ fn searchable_columns(schema: &Value) -> Vec<String> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// The schema version a record or revision row was written with.
+fn stored_version(row: &Record) -> u32 {
+    row.0
+        .get("schema_version")
+        .and_then(Value::as_i64)
+        .and_then(|version| u32::try_from(version).ok())
+        .unwrap_or(1)
 }
 
 fn sortable_columns(schema: &Value) -> Vec<String> {
@@ -1986,7 +2001,27 @@ pub(crate) async fn render_index(
     let soft_deletes = schema_soft_deletes(schema);
     let trashed = soft_deletes && query.filters.get("trashed").map(String::as_str) == Some("only");
 
-    let sort = query.sort.clone().unwrap_or_else(|| "id".to_owned());
+    // Searching, sorting, or filtering by a hidden field would reveal its values, so the query only
+    // knows the columns and filters this viewer can see.
+    let read_schema = FieldRbac::schema_for_read(schema, roles);
+    let sort = query
+        .sort
+        .clone()
+        .filter(|sort| {
+            matches!(sort.as_str(), "created_at" | "updated_at") || sortable_columns(&read_schema.schema).contains(sort)
+        })
+        .unwrap_or_else(|| "id".to_owned());
+    let filter_names: HashSet<&str> = read_schema
+        .schema
+        .pointer("/table/filters")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|filter| filter.get("name").and_then(Value::as_str))
+        .chain(["trashed"])
+        .collect();
+    let mut filters = query.filters.clone();
+    filters.retain(|name, _| filter_names.contains(name.as_str()));
     let descending = query.direction.as_deref().unwrap_or("desc") == "desc";
     let per_page = query.per_page.unwrap_or(10).max(1);
     let page = query.page.unwrap_or(1).max(1);
@@ -1994,14 +2029,14 @@ pub(crate) async fn render_index(
     let store = DynamicRecordStore::new(panel.schema_engine());
     let mut records = store
         .paginate(
-            schema,
+            &read_schema,
             &DynamicQuery {
                 search: query.search.clone(),
                 sort: Some(sort.clone()),
                 descending,
                 per_page,
                 page,
-                filters: query.filters.clone(),
+                filters: filters.clone(),
             },
         )
         .await?;
@@ -2034,7 +2069,7 @@ pub(crate) async fn render_index(
                 "sort": sort,
                 "direction": if descending { "desc" } else { "asc" },
                 "perPage": per_page,
-                "filters": query.filters,
+                "filters": filters,
                 "columnSearch": query.column_search,
                 "group": Value::Null,
                 "groupDirection": "asc",

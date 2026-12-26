@@ -472,6 +472,9 @@ pub struct Tenant {
     ownership: String,
     /// The tables scoped to the tenant.
     scoped: Vec<String>,
+    /// The tables of resources that every tenant shares.
+    #[serde(default)]
+    shared: Vec<String>,
 }
 
 impl Tenant {
@@ -501,6 +504,22 @@ impl Tenant {
         self.is_single_database() && self.scoped.iter().any(|scoped| scoped == table)
     }
 
+    /// Whether rows of `table` belong to this tenant, for a table that may have no resource: it
+    /// has the ownership column, and no resource shares it with every tenant.
+    pub(crate) async fn owns_rows_of(&self, table: &str) -> laravel::Result<bool> {
+        if self.scopes(table) {
+            return Ok(true);
+        }
+        if !self.is_single_database() || self.shared.iter().any(|shared| shared == table) {
+            return Ok(false);
+        }
+        let columns = laravel::db::default_connection()?
+            .schema()
+            .columns(table.to_owned())
+            .await?;
+        Ok(columns.iter().any(|column| column.name == self.ownership))
+    }
+
     /// The column that holds the tenant's key, and the key.
     pub(crate) fn ownership(&self) -> (&str, DbValue<'static>) {
         (
@@ -521,6 +540,26 @@ pub fn set(tenant: Option<&Tenant>) {
     match tenant {
         Some(tenant) => laravel::context::add_hidden(KEY, tenant),
         None => laravel::context::forget_hidden(KEY),
+    }
+}
+
+/// Run `future` on the landlord's connection when the current tenant has its own database, such as
+/// to queue a job where workers look for it.
+pub(crate) async fn on_landlord<F: Future>(future: F) -> F::Output {
+    match current() {
+        Some(tenant) if tenant.is_multi_database() && !tenant.landlord_connection.is_empty() => {
+            laravel::db::using_connection(tenant.landlord_connection, future).await
+        }
+        _ => future.await,
+    }
+}
+
+/// Run the work of a job that `panel` queued on the database of the tenant it was queued for. The
+/// job's context brings the tenant back, but not its connection.
+pub(crate) async fn in_job<F: Future<Output = laravel::Result<()>>>(panel: &Panel, future: F) -> laravel::Result<()> {
+    match (panel.tenancy(), current()) {
+        (Some(tenancy), Some(tenant)) if tenancy.is_multi_database() => tenancy.run_for_tenant(&tenant, future).await?,
+        _ => future.await,
     }
 }
 
@@ -573,6 +612,12 @@ async fn find(panel: &Panel, tenancy: &Tenancy, slug: &str, user: &Value) -> lar
             .resources()
             .iter()
             .filter(|resource| resource.scoped_to_tenant())
+            .map(|resource| resource.model_table().to_owned())
+            .collect(),
+        shared: panel
+            .resources()
+            .iter()
+            .filter(|resource| !resource.scoped_to_tenant())
             .map(|resource| resource.model_table().to_owned())
             .collect(),
     }))

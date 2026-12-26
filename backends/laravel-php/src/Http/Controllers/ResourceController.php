@@ -22,6 +22,7 @@ use PolyPanel\Engine\Dynamic\DynamicModuleResolver;
 use PolyPanel\Engine\SchemaEngine;
 use PolyPanel\Engine\SchemaRecord;
 use PolyPanel\Forms\Field;
+use PolyPanel\Forms\FieldAccess;
 use PolyPanel\Forms\FileUpload;
 use PolyPanel\Forms\Form;
 use PolyPanel\Forms\RichEditor;
@@ -33,6 +34,7 @@ use PolyPanel\RelationManagers\RelationManager;
 use PolyPanel\Resource;
 use PolyPanel\Tables\ImageColumn;
 use PolyPanel\Tables\Table;
+use PolyPanel\Tenancy\TenantContext;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 class ResourceController
@@ -56,7 +58,8 @@ class ResourceController
             abort(403);
         }
 
-        $table = $resource->table(Table::make());
+        $access = $this->fieldAccess($panel, $resource, $user);
+        $table = $access->table($resource->table(Table::make()));
         $query = $resource->query();
 
         $eagerRelations = $this->relationNamesFromPaths(
@@ -165,7 +168,7 @@ class ResourceController
 
         $rows = [];
         foreach ($paginator->items() as $record) {
-            $row = $record->toArray();
+            $row = $access->redact($record->toArray());
             $this->attachFileUrls($row, $imageColumns);
             $isTrashed = $resource->softDeletes() && method_exists($record, 'trashed') && $record->trashed();
             $row['_can'] = [
@@ -200,7 +203,7 @@ class ResourceController
         $props = [
             'panel' => $panel->toProps($request, $resource->slug()),
             'resource' => $resource->toProps($panel, $user, null, $trashed),
-            'table' => $tableSchema,
+            'table' => $access->tableSchema($tableSchema),
             'records' => [
                 'data' => $rows,
                 'current_page' => $paginator->currentPage(),
@@ -223,10 +226,9 @@ class ResourceController
         ];
 
         if ($resource->simple() && $resource->canCreate($user)) {
-            $form = $resource->form(Form::make());
             $props['createForm'] = [
-                'form' => is_array($compiled['form'] ?? null) ? $compiled['form'] : $form->toSchema(),
-                'record' => $form->defaults(),
+                'form' => $this->formSchema($access, $compiled),
+                'record' => $access->form->defaults(),
             ];
         }
 
@@ -246,14 +248,14 @@ class ResourceController
             abort(403);
         }
 
-        $form = $resource->form(Form::make());
+        $access = $this->fieldAccess($panel, $resource, $user);
         $compiled = $this->compiledSchema($panel, $resource);
 
         return Inertia::render('PolyPanel/CreateRecord', [
             'panel' => $panel->toProps($request, $resource->slug()),
             'resource' => $resource->toProps($panel, $user),
-            'form' => is_array($compiled['form'] ?? null) ? $compiled['form'] : $form->toSchema(),
-            'record' => $form->defaults(),
+            'form' => $this->formSchema($access, $compiled),
+            'record' => $access->form->defaults(),
         ]);
     }
 
@@ -270,13 +272,18 @@ class ResourceController
             abort(403);
         }
 
-        $form = $resource->form(Form::make());
+        $access = $this->fieldAccess($panel, $resource, $user);
+        $form = $access->form;
         $input = $request->all();
         $rules = $form->validationRules($input, $resource->tableName(), $resource->primaryKey(), null, false);
         $validated = $request->validate($rules);
 
         $this->verifyUploads($request, $form, $validated, null);
-        [$data, $pivots] = $this->prepareFormData($form, $validated, false);
+        [$data, $pivots] = $this->prepareFormData(
+            $resource->form(Form::make()),
+            $validated + $access->protectedDefaults(),
+            false,
+        );
         $data = $resource->mutateFormDataBeforeCreate($data);
 
         if ($resource->scopedToTenant() && function_exists('app') && app()->bound(\PolyPanel\Tenancy\TenantContext::class)) {
@@ -294,11 +301,7 @@ class ResourceController
             $record = new $modelClass();
             $record->forceFill($data);
             $record->save();
-            foreach ($pivots as $relationName => $ids) {
-                if (method_exists($record, $relationName)) {
-                    $record->{$relationName}()->sync($ids);
-                }
-            }
+            self::syncPivots($record, $pivots);
             $resource->afterCreate($record);
         });
 
@@ -322,6 +325,7 @@ class ResourceController
         }
 
         $infolist = $resource->infolist(Infolist::make());
+        $access = $this->fieldAccess($panel, $resource, $user)->withInfolist($infolist);
         $compiled = $this->compiledSchema($panel, $resource);
         $infolistSchema = is_array($compiled['infolist'] ?? null)
             ? $compiled['infolist']
@@ -329,13 +333,15 @@ class ResourceController
                 ? $infolist->toSchema()
                 : $resource->form(Form::make())->toMirroredInfolistSchema());
 
+        $infolistSchema = $access->infolistSchema($infolistSchema);
+
         $entryPaths = $this->extractEntryNames($infolistSchema['fields'] ?? []);
         $eagerRelations = $this->relationNamesFromPaths($entryPaths);
         if ($eagerRelations !== []) {
             $record->load($eagerRelations);
         }
 
-        $recordData = $record->toArray();
+        $recordData = $access->redact($record->toArray());
         $fileDisks = [];
         if ($infolist !== null) {
             foreach ($this->flattenInfolistEntries($infolist) as $entry) {
@@ -358,9 +364,11 @@ class ResourceController
             'resource' => $resource->toProps($panel, $user, $record),
             'infolist' => $infolistSchema,
             'record' => $recordData,
-            'recordTitle' => $resource->recordTitle($record),
+            'recordTitle' => $access->hides($resource->recordTitleAttribute()) ? null : $resource->recordTitle($record),
             'recordUrl' => $panel->url($resource->slug(), (string) $record->getKey()),
-            'actions' => array_map(static fn (Action $action): array => $action->toArray(), $table->getActions()),
+            'actions' => $access->actionSchemas(
+                array_map(static fn (Action $action): array => $action->toArray(), $table->getActions())
+            ),
             'hiddenActions' => $this->hiddenActionsFor($table, $record, $user),
             'relationManagers' => $this->relationManagersProps($panel, $resource, $record, $user),
         ]);
@@ -380,9 +388,10 @@ class ResourceController
             abort(403);
         }
 
-        $form = $resource->form(Form::make());
+        $access = $this->fieldAccess($panel, $resource, $user);
+        $form = $access->form;
         $compiled = $this->compiledSchema($panel, $resource);
-        $recordData = $record->toArray();
+        $recordData = $access->redact($record->toArray());
 
         $fileDisks = [];
         // Never send stored password hashes back to the edit form; load pivot IDs and file URLs.
@@ -409,9 +418,9 @@ class ResourceController
         return Inertia::render('PolyPanel/EditRecord', [
             'panel' => $panel->toProps($request, $resource->slug()),
             'resource' => $resource->toProps($panel, $user, $record),
-            'form' => is_array($compiled['form'] ?? null) ? $compiled['form'] : $form->toSchema(),
+            'form' => $this->formSchema($access, $compiled),
             'record' => $recordData,
-            'recordTitle' => $resource->recordTitle($record),
+            'recordTitle' => $access->hides($resource->recordTitleAttribute()) ? null : $resource->recordTitle($record),
             'recordUrl' => $panel->url($resource->slug(), (string) $record->getKey()),
             'relationManagers' => $this->relationManagersProps($panel, $resource, $record, $user),
         ]);
@@ -431,7 +440,7 @@ class ResourceController
             abort(403);
         }
 
-        $form = $resource->form(Form::make());
+        $form = $this->fieldAccess($panel, $resource, $user)->form;
         $input = $request->all();
         $rules = $form->validationRules(
             $input,
@@ -450,11 +459,7 @@ class ResourceController
         DB::transaction(static function () use ($record, $data, $pivots, $resource): void {
             $record->forceFill($data);
             $record->save();
-            foreach ($pivots as $relationName => $ids) {
-                if (method_exists($record, $relationName)) {
-                    $record->{$relationName}()->sync($ids);
-                }
-            }
+            self::syncPivots($record, $pivots);
             $resource->afterSave($record);
         });
 
@@ -595,10 +600,14 @@ class ResourceController
             abort(403);
         }
 
-        $table = $resource->table(Table::make());
+        $access = $this->fieldAccess($panel, $resource, $user);
+        $table = $access->table($resource->table(Table::make()));
         $column = $table->findColumn($columnName);
         if ($column === null || ! $column->isEditable()) {
             abort(404);
+        }
+        if (! $access->canEdit($column->getName())) {
+            abort(403);
         }
 
         $validated = $request->validate([
@@ -633,7 +642,7 @@ class ResourceController
         }
 
         $validatedData = [];
-        $actionForm = $action->getForm();
+        $actionForm = $action->getForm()?->forRoles($panel->rolesFor($user));
         if ($actionForm !== null) {
             $rules = $actionForm->validationRules($request->all(), $resource->tableName(), $resource->primaryKey(), null, false);
             $validatedData = $request->validate($rules);
@@ -647,6 +656,10 @@ class ResourceController
             $record = $this->findRecord($resource, (string) $recordKey, includeTrashed: true);
             if (! $resource->canView($user, $record) || ! $action->isVisible($record, $user)) {
                 abort(403);
+            }
+
+            if ($action->isReplicate()) {
+                $validatedData = $this->fieldAccess($panel, $resource, $user)->editable($validatedData);
             }
 
             DB::transaction(static function () use ($action, $record, $validatedData, $user, $scope): void {
@@ -715,7 +728,7 @@ class ResourceController
             abort(403);
         }
 
-        $table = $resource->table(Table::make());
+        $table = $this->fieldAccess($panel, $resource, $user)->table($resource->table(Table::make()));
         if (! $table->isExportable()) {
             abort(404);
         }
@@ -821,7 +834,8 @@ class ResourceController
         }
 
         $fieldName = (string) $request->input('field', '');
-        $form = $resource->form(Form::make());
+        $access = $this->fieldAccess($panel, $resource, $user);
+        $form = $access->form;
         $uploadField = null;
         foreach ($form->flattenFields() as $field) {
             if ($field instanceof FileUpload && $field->getName() === $fieldName) {
@@ -832,6 +846,9 @@ class ResourceController
 
         if ($uploadField === null) {
             abort(404);
+        }
+        if (! $access->canEdit($fieldName)) {
+            abort(403);
         }
 
         $fileRules = ['required', 'file'];
@@ -873,7 +890,7 @@ class ResourceController
             abort(403);
         }
 
-        $select = $this->findSelectField($resource, $fieldName);
+        $select = $this->findSelectField($this->fieldAccess($panel, $resource, $user)->form, $fieldName);
         if ($select === null) {
             abort(404);
         }
@@ -894,9 +911,13 @@ class ResourceController
             abort(403);
         }
 
-        $select = $this->findSelectField($resource, $fieldName);
+        $access = $this->fieldAccess($panel, $resource, $user);
+        $select = $this->findSelectField($access->form, $fieldName);
         if ($select === null || ! $select->hasRelationship() || $select->getCreateOptionForm() === null) {
             abort(404);
+        }
+        if (! $access->canEdit($fieldName)) {
+            abort(403);
         }
 
         $table = (string) $select->getRelationshipTable();
@@ -906,16 +927,17 @@ class ResourceController
         $rules = $modalForm->validationRules($request->all(), $table, $keyCol, null, false);
         $validated = $request->validate($rules);
 
+        $tenant = app(TenantContext::class);
         $modelClass = $select->getRelationshipModel();
         if ($modelClass !== null && is_subclass_of($modelClass, Model::class)) {
             /** @var Model $created */
             $created = new $modelClass();
-            $created->forceFill($validated);
+            $created->forceFill($tenant->own($validated, $table));
             $created->save();
             $id = $created->getKey();
             $label = (string) ($created->getAttribute($titleCol) ?? $id);
         } else {
-            $id = DB::table($table)->insertGetId($validated);
+            $id = DB::table($table)->insertGetId($tenant->own($validated, $table));
             $label = (string) ($validated[$titleCol] ?? $id);
         }
 
@@ -959,6 +981,25 @@ class ResourceController
         return [$panel, $resource];
     }
 
+    /**
+     * What `$user` may see and change of the resource's form fields.
+     */
+    private function fieldAccess(Panel $panel, Resource $resource, mixed $user): FieldAccess
+    {
+        return new FieldAccess($resource->form(Form::make()), $panel->rolesFor($user));
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $compiled
+     * @return array<string, mixed>
+     */
+    private function formSchema(FieldAccess $access, ?array $compiled): array
+    {
+        return is_array($compiled['form'] ?? null)
+            ? $access->formSchema($compiled['form'])
+            : $access->form->toSchema();
+    }
+
     private function findRecord(Resource $resource, string $recordId, bool $includeTrashed): Model
     {
         $query = $resource->query();
@@ -974,9 +1015,9 @@ class ResourceController
         return $record;
     }
 
-    private function findSelectField(Resource $resource, string $fieldName): ?Select
+    private function findSelectField(Form $form, string $fieldName): ?Select
     {
-        foreach ($resource->form(Form::make())->flattenFields() as $field) {
+        foreach ($form->flattenFields() as $field) {
             if ($field instanceof Select && $field->getName() === $fieldName) {
                 return $field;
             }
@@ -1031,6 +1072,23 @@ class ResourceController
         }
 
         return [$data, $pivots];
+    }
+
+    /**
+     * @param  array<string, array<int, mixed>>  $pivots
+     */
+    private static function syncPivots(Model $record, array $pivots): void
+    {
+        foreach ($pivots as $relationName => $ids) {
+            if (! method_exists($record, $relationName)) {
+                continue;
+            }
+            $relation = $record->{$relationName}();
+            if (! app(TenantContext::class)->ownsAll($relation->getRelated(), $ids)) {
+                abort(404);
+            }
+            $relation->sync($ids);
+        }
     }
 
     /**

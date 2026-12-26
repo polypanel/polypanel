@@ -19,6 +19,9 @@ cargo run -- polypanel:schemas --source ai   # filter by source (`code`, `ai`, `
   hash deduplication and in-memory read memoization.
 - `MemoryDriver`: thread-safe in-memory store for tests and lightweight runtimes.
 
+In a [tenant panel](tenancy.md), both keep each tenant's schemas apart. Schemas compiled from code
+are shared by every tenant until one saves its own version.
+
 ## Runtime & AI schemas
 
 ```rust

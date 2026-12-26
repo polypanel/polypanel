@@ -53,12 +53,11 @@ pub(crate) async fn queue(
             "id",
         )
         .await?;
-    ExportRecords {
+    let job = ExportRecords {
         export: id,
         panel: panel.id().to_owned(),
-    }
-    .dispatch()
-    .await?;
+    };
+    crate::tenancy::on_landlord(async { job.dispatch().await }).await?;
     handlers::notify(panel.translate(
         viewer.locale(),
         "Your export has started. You'll get a notification when it's ready to download.",
@@ -101,7 +100,7 @@ impl ExportRecords {
     async fn handle(self, panels: Inject<Panels>) -> laravel::Result<()> {
         // Jobs queued before panels had ids carry none: theirs is the first panel.
         let panel = panels.get(&self.panel).or_else(|| panels.all().first()).or_abort(404)?;
-        run(panel, self.export).await
+        crate::tenancy::in_job(panel, run(panel, self.export)).await
     }
 }
 

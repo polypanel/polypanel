@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PolyPanel\Forms;
 
 use Illuminate\Validation\Rule;
+use PolyPanel\Engine\Dynamic\FieldRbac;
 use PolyPanel\Support\Str;
 
 /**
@@ -177,6 +178,11 @@ abstract class Field
         return $this;
     }
 
+    public function hasDefault(): bool
+    {
+        return $this->hasDefault;
+    }
+
     public function getDefault(): mixed
     {
         if ($this->hasDefault) {
@@ -346,6 +352,22 @@ abstract class Field
     public function getPermissions(): ?array
     {
         return $this->permissions;
+    }
+
+    /**
+     * @param  array<int, string>  $roles
+     */
+    public function isViewableBy(array $roles): bool
+    {
+        return FieldRbac::canView(['permissions' => $this->permissions], $roles);
+    }
+
+    /**
+     * @param  array<int, string>  $roles
+     */
+    public function isEditableBy(array $roles): bool
+    {
+        return FieldRbac::canEdit(['permissions' => $this->permissions], $roles);
     }
 
     /**

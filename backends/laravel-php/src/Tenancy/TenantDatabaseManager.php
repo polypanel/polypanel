@@ -86,6 +86,7 @@ class TenantDatabaseManager
         $previousDefault = DB::getDefaultConnection();
         $landlord = $tenancy->getLandlordConnection();
         $connectionName = null;
+        $previousContext = $this->context->snapshot();
 
         if ($tenancy->isMultiDatabase()) {
             $connectionName = $this->configureAndSwitch($tenancy, $tenant);
@@ -105,7 +106,7 @@ class TenantDatabaseManager
         try {
             return $callback();
         } finally {
-            $this->context->clear();
+            $this->context->restore($previousContext);
             if ($tenancy->isMultiDatabase()) {
                 $this->restoreLandlord($previousDefault);
             }

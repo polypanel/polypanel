@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PolyPanel\Engine\Drivers;
 
+use PolyPanel\Engine\Drivers\Concerns\ScopesSchemasToTenant;
 use PolyPanel\Engine\SchemaRecord;
 
 /**
@@ -11,7 +12,9 @@ use PolyPanel\Engine\SchemaRecord;
  */
 class ArrayDriver implements SchemaDriver
 {
-    /** @var array<string, array<int, SchemaRecord>> */
+    use ScopesSchemasToTenant;
+
+    /** @var array<string, array<string, array<int, SchemaRecord>>> Versions by tenant scope and key. */
     private array $store = [];
 
     public function put(
@@ -34,63 +37,30 @@ class ArrayDriver implements SchemaDriver
             }
 
             $record = new SchemaRecord($key, $latest->version + 1, $hash, $source, $status, $schema);
-            $this->store[$key][$record->version] = $record;
+            $this->store[$this->tenantScope()][$key][$record->version] = $record;
 
             return ['status' => 'updated', 'record' => $record];
         }
 
         $record = new SchemaRecord($key, 1, $hash, $source, $status, $schema);
-        $this->store[$key][1] = $record;
+        $this->store[$this->tenantScope()][$key][1] = $record;
 
         return ['status' => 'created', 'record' => $record];
     }
 
-    public function get(string $key, ?int $version = null): ?SchemaRecord
+    private function versionsIn(string $scope, string $key): array
     {
-        if (! isset($this->store[$key]) || $this->store[$key] === []) {
-            return null;
-        }
-
-        if ($version !== null) {
-            return $this->store[$key][$version] ?? null;
-        }
-
-        $max = max(array_keys($this->store[$key]));
-
-        return $this->store[$key][$max];
+        return $this->store[$scope][$key] ?? [];
     }
 
-    public function all(?string $source = null): array
+    private function keysIn(string $scope): array
     {
-        $records = [];
-        foreach (array_keys($this->store) as $key) {
-            $latest = $this->get($key);
-            if ($latest === null) {
-                continue;
-            }
-            if ($source !== null && $latest->source !== $source) {
-                continue;
-            }
-            $records[] = $latest;
-        }
-
-        return $records;
-    }
-
-    public function versions(string $key): array
-    {
-        if (! isset($this->store[$key]) || $this->store[$key] === []) {
-            return [];
-        }
-        $list = $this->store[$key];
-        krsort($list);
-
-        return array_values($list);
+        return array_map('strval', array_keys($this->store[$scope] ?? []));
     }
 
     public function forget(string $key): void
     {
-        unset($this->store[$key]);
+        unset($this->store[$this->tenantScope()][$key]);
     }
 
     /**

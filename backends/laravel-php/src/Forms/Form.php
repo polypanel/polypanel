@@ -37,6 +37,50 @@ class Form
     }
 
     /**
+     * A copy for a viewer with `$roles`: without the fields they can't view, and with the ones
+     * they can't edit made read-only, so those are never validated or saved.
+     *
+     * @param  array<int, string>  $roles
+     */
+    public function forRoles(array $roles): static
+    {
+        $copy = clone $this;
+        $copy->fields = self::restrict($this->fields, $roles);
+
+        return $copy;
+    }
+
+    /**
+     * @param  array<int, Field>  $fields
+     * @param  array<int, string>  $roles
+     * @return array<int, Field>
+     */
+    private static function restrict(array $fields, array $roles): array
+    {
+        $kept = [];
+        foreach ($fields as $field) {
+            if (! $field->isViewableBy($roles)) {
+                continue;
+            }
+            $field = clone $field;
+            if ($field->isLayout()) {
+                $children = self::restrict($field->getChildFields(), $roles);
+                match (true) {
+                    $field instanceof Tabs => $field->tabs($children),
+                    $field instanceof Wizard => $field->steps($children),
+                    method_exists($field, 'schema') => $field->schema($children),
+                    default => null,
+                };
+            } elseif (! $field->isEditableBy($roles)) {
+                $field->readOnly();
+            }
+            $kept[] = $field;
+        }
+
+        return $kept;
+    }
+
+    /**
      * Returns all leaf (non-layout) fields recursively.
      *
      * @return array<int, Field>

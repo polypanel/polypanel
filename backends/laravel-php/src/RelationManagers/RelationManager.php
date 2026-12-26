@@ -9,6 +9,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use PolyPanel\Forms\FieldAccess;
 use PolyPanel\Forms\Form;
 use PolyPanel\Panel;
 use PolyPanel\Resource;
@@ -217,8 +218,9 @@ class RelationManager
         $relatedModel = $relation->getRelated();
         $isPivot = $relation instanceof BelongsToMany;
 
-        $form = $this->form(Form::make());
-        $table = $this->table(Table::make());
+        $access = new FieldAccess($this->form(Form::make()), $panel->rolesFor($user));
+        $form = $access->form;
+        $table = $access->table($this->table(Table::make()));
 
         return [
             'name' => $this->getName(),
@@ -232,7 +234,7 @@ class RelationManager
             'form' => $form->toSchema(),
             'editForm' => $form->toSchema(),
             'defaults' => $form->defaults(),
-            'table' => $table->toSchema(false),
+            'table' => $access->tableSchema($table->toSchema(false)),
         ];
     }
 }

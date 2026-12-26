@@ -74,6 +74,24 @@ Every compiled or runtime-registered schema is stored with explicit metadata:
 - **Infolist & Decorations:** `entry`, `callout`, `text_block`, `html`, `image`, `empty_state`,
   `relation_table`.
 
+### Field Permissions (`form.fields[].permissions`)
+
+Any field, and any layout in code-defined resources, can limit who sees and who changes it:
+
+```json
+{ "name": "salary", "kind": "number", "permissions": { "view": ["admin", "hr"], "edit": ["admin"] } }
+```
+
+- A missing `view` or `edit` list allows everyone; an empty list allows no one. Whoever can't view a
+  field can't edit it either.
+- The viewer's roles come from the panel: `resolveRolesUsing()` in PHP, `resolve_roles()` in Rust.
+- The backend enforces them. A hidden field is left out of forms, tables, infolists, records, and
+  revisions, and a list can't be searched, sorted, or filtered by it. A field the viewer can't edit
+  is sent with `readOnly: true`, and any submitted value for it is ignored: updates keep the stored
+  value, and new records get the field's `default`.
+- Table columns, filters, and infolist entries follow the form field with the same name (a filter's
+  `column`, when it has one).
+
 ### Allowed Column Formats (`table.columns[].format.type`)
 
 `text`, `boolean`, `badge`, `date`, `date_time`, `money`, `number`, `image`, `custom`, `toggle`,
@@ -93,7 +111,27 @@ Every compiled or runtime-registered schema is stored with explicit metadata:
 
 ---
 
-## 4. Complete Reference Sample (Supplier Evaluation Module)
+## 4. Tenancy & Revisions
+
+**Multi-tenancy.** In a single-database tenant panel, `polypanel_schemas`, `dynamic_records`, and
+`dynamic_record_revisions` rows carry the tenant's key in `tenant_id`, and each tenant only reads and
+writes its own.
+
+- Schemas with `source: "code"` and no `tenant_id`, as `polypanel:compile` saves them, are shared:
+  a tenant reads them until it saves its own version of the key, which continues their version
+  numbers. A tenant can't delete a shared schema.
+- Select relations with `"target": "table"` only offer the tenant's rows when the table has the
+  tenancy's ownership column (`team_id`, for example). Other tables are shared by every tenant.
+- In multi-database mode each tenant's database has its own copy of these tables.
+
+**Revisions.** Every change to a dynamic record appends a row to `dynamic_record_revisions` with the
+`schema_version` it was made under. Restoring a revision runs the schema's `upcast` rules from that
+version first, so renamed fields keep their values, and leaves fields the viewer can't edit as they
+are.
+
+---
+
+## 5. Complete Reference Sample (Supplier Evaluation Module)
 
 ```json
 {

@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace PolyPanel\Forms;
 
+use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use PolyPanel\Tenancy\TenantContext;
 
 /**
  * Dropdown select field with static, Eloquent relationship, remote-search,
@@ -172,6 +174,7 @@ class Select extends Field
         $query = DB::table($this->relationshipTable)
             ->select([$this->relationshipKeyColumn, $this->relationshipTitleColumn])
             ->orderBy($this->relationshipTitleColumn);
+        app(TenantContext::class)->scope($query, $this->relationshipTable);
 
         if (trim($search) !== '') {
             $query->where($this->relationshipTitleColumn, 'like', '%'.trim($search).'%');
@@ -233,12 +236,17 @@ class Select extends Field
 
     protected function kindValidationRules(): array
     {
+        $tenant = app(TenantContext::class);
+        $scoped = $this->relationshipTable !== null && $tenant->scopes($this->relationshipTable);
+
         if ($this->multiple) {
-            return ['array'];
+            return $scoped ? ['array', $this->ownedByTenantRule($tenant, $this->relationshipTable)] : ['array'];
         }
 
         if ($this->relationshipTable !== null) {
-            return [Rule::exists($this->relationshipTable, $this->relationshipKeyColumn)];
+            $exists = Rule::exists($this->relationshipTable, $this->relationshipKeyColumn);
+
+            return [$scoped ? $exists->where((string) $tenant->ownershipColumn(), $tenant->id()) : $exists];
         }
 
         $values = array_map(static fn (array $opt): string => $opt['value'], $this->options);
@@ -247,6 +255,20 @@ class Select extends Field
         }
 
         return [];
+    }
+
+    /**
+     * Rejects a list with a row of another tenant.
+     */
+    private function ownedByTenantRule(TenantContext $tenant, string $table): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) use ($tenant, $table): void {
+            $ids = is_array($value) ? array_unique(array_filter($value, is_scalar(...))) : [];
+            $owned = $tenant->scope(DB::table($table), $table)->whereIn($this->relationshipKeyColumn, $ids)->count();
+            if ($owned !== count($ids)) {
+                $fail('validation.exists')->translate();
+            }
+        };
     }
 
     public function toArray(): array
