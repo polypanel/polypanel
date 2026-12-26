@@ -15,7 +15,7 @@ Declare a resource's **form** and **table** in Rust with a fluent API you alread
 
 ```toml
 [dependencies]
-polypanel = { git = "https://github.com/polypanel/rust" }
+polypanel = { git = "https://github.com/polypanel/laravel-rust" }
 ```
 
 The crate is `polypanel`; code imports it as `polypanel`:

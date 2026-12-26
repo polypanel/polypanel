@@ -84,4 +84,4 @@ Features that work seamlessly across both Eloquent Resources and Dynamic Modules
 | 6.1 | **Governance & Security** | `tenant_id` multi-tenancy isolation, field-level RBAC in schemas, and automatic `dynamic_record_revisions` audit trail |
 | 6.2 | **Eject to Code (`polypanel:eject`)** | CLI command that converts any mature dynamic schema into a real Laravel Migration + Eloquent Model + `Resource` class and migrates its data |
 | 6.3 | **Imports, Exports & Notifications** | Queued CSV import/export, database notifications, and SSE broadcast notifications |
-| 6.4 | **CI & Packagist Release** | PHPUnit job in `.github/workflows/ci.yml`, subtree split to `polypanel/php` in `.github/workflows/split.yml`, and Packagist release |
+| 6.4 | **CI & Packagist Release** | PHPUnit job in `.github/workflows/ci.yml`, subtree split to `polypanel/laravel-php` in `.github/workflows/split.yml`, and Packagist release |

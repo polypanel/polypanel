@@ -109,8 +109,8 @@ impl Resource for ProductResource {
 ## Where things live
 
 One development repository, `polypanel/polypanel`, holds every language. Each package is copied
-to a read-only repository for installing: `polypanel/rust`, `polypanel/react`, and later
-`polypanel/vue`, `polypanel/go` (the Go module path), and `polypanel/php` (Packagist).
+to a read-only repository for installing: `polypanel/laravel-rust`, `polypanel/react`, and later
+`polypanel/vue`, `polypanel/go` (the Go module path), and `polypanel/laravel-php` (Packagist).
 
 ## Constraints
 

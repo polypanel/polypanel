@@ -17,7 +17,8 @@ These are set once, by a maintainer with access to the accounts:
 1. Own the `polypanel` crate on crates.io, and the `@polypanel` scope on npm.
 2. Turn on GitHub Pages for this repository, with "GitHub Actions" as its source, for the
    [documentation site](#the-documentation-site).
-3. Give the `SPLIT_TOKEN` secret push access to `polypanel/rust` and `polypanel/react`.
+3. Give the `SPLIT_TOKEN` secret push access to `polypanel/laravel-rust`, `polypanel/laravel-php`,
+   and `polypanel/react`.
 
 ## Cutting a release
 
