@@ -138,5 +138,5 @@ Builder** (never bypassing validation or publishing directly without review):
   field-level RBAC, and automatic `dynamic_record_revisions` audit trail.
 - [ ] **Vue 3 Support:** Extract framework-agnostic TypeScript logic into `@polypanel/core` and
   build `@polypanel/vue` on top of the exact same JSON contract.
-- [ ] **Publishing:** Subtree split `laravel/` to `polypanel/laravel` (Packagist), publish
+- [ ] **Publishing:** Subtree split `laravel/` to `polypanel/php` (`polypanel/laravel` on Packagist), publish
   `polypanel` (crates.io) and `@polypanel/react` / `@polypanel/vue` (npm), and later add `go/`.
