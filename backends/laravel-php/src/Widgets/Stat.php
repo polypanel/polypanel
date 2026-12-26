@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace PolyPanel\Widgets;
 
 use Closure;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Dashboard stat card widget: count, sum, avg, or custom value.
@@ -43,17 +42,17 @@ class Stat extends Widget
 
     public static function count(string $label, string $table): static
     {
-        return new static($label, static fn (): int => DB::table($table)->count());
+        return new static($label, static fn (): int => self::rows($table)->count());
     }
 
     public static function sum(string $label, string $table, string $column): static
     {
-        return new static($label, static fn (): float => (float) DB::table($table)->sum($column));
+        return new static($label, static fn (): float => (float) self::rows($table)->sum($column));
     }
 
     public static function avg(string $label, string $table, string $column): static
     {
-        return new static($label, static fn (): float => round((float) (DB::table($table)->avg($column) ?? 0), 2));
+        return new static($label, static fn (): float => round((float) (self::rows($table)->avg($column) ?? 0), 2));
     }
 
     public function description(string $description): static

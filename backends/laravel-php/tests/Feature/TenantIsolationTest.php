@@ -16,6 +16,7 @@ use PolyPanel\Engine\Drivers\CacheDriver;
 use PolyPanel\Engine\Drivers\DatabaseDriver;
 use PolyPanel\Engine\Drivers\SchemaDriver;
 use PolyPanel\Engine\Dynamic\DynamicRecordStore;
+use PolyPanel\Engine\SchemaEngine;
 use PolyPanel\Facades\PolyPanel;
 use PolyPanel\Forms\Form;
 use PolyPanel\Forms\Select;
@@ -23,10 +24,16 @@ use PolyPanel\Forms\TextInput;
 use PolyPanel\Panel;
 use PolyPanel\RelationManagers\RelationManager;
 use PolyPanel\Resource;
+use PolyPanel\Tables\SelectFilter;
+use PolyPanel\Tables\Table;
+use PolyPanel\Tables\TextColumn;
 use PolyPanel\Tenancy\Tenancy;
 use PolyPanel\Tenancy\TenantContext;
 use PolyPanel\Tenancy\TenantDatabaseManager;
 use PolyPanel\Tests\TestCase;
+use PolyPanel\Widgets\Chart;
+use PolyPanel\Widgets\Stat;
+use PolyPanel\Widgets\TableWidget;
 
 class IsolatedMember extends User
 {
@@ -82,6 +89,14 @@ class IsolatedTaskResource extends Resource
         ]);
     }
 
+    public function table(Table $table): Table
+    {
+        return $table->columns([TextColumn::make('title')])->filters([
+            SelectFilter::make('category_id')->relationship('isolated_categories'),
+            SelectFilter::make('country_id')->relationship('isolated_countries'),
+        ]);
+    }
+
     public function relations(): array
     {
         return [
@@ -112,6 +127,15 @@ class TenantIsolationTest extends TestCase
                 ->dynamicModules(true)
                 ->builder(true)
                 ->resource(IsolatedTaskResource::class)
+                ->widgets([
+                    Stat::count('Tags', 'isolated_tags'),
+                    Stat::sum('Tag ids', 'isolated_tags', 'id'),
+                    Stat::avg('Tag id', 'isolated_tags', 'id'),
+                    Chart::bar('Tags by name', 'isolated_tags')->groupBy('name'),
+                    Chart::bar('Tag ids by name', 'isolated_tags')->groupBy('name')->sum('id'),
+                    TableWidget::make('Latest tags', IsolatedTag::class)->columns([TextColumn::make('name')]),
+                    Stat::count('Countries', 'isolated_countries'),
+                ])
         );
     }
 
@@ -317,6 +341,54 @@ class TenantIsolationTest extends TestCase
             ->assertSessionHasNoErrors()
             ->assertRedirect('/single/cairo/tasks');
         $this->assertSame([1], DB::table('isolated_tag_task')->pluck('tag_id')->all());
+    }
+
+    public function test_relation_filters_only_offer_and_name_the_tenants_rows(): void
+    {
+        $this->actingAs($this->createTaskTables());
+
+        $response = $this->get('/single/cairo/tasks?filters[category_id]=2')->assertOk();
+
+        $this->assertStringNotContainsString('Riyadh secret', $response->getContent());
+        $filters = collect($response->viewData('page')['props']['table']['filters'])->keyBy('name');
+        $this->assertSame([['value' => '1', 'label' => 'Cairo row']], $filters['category_id']['options']);
+        $this->assertSame([['value' => '1', 'label' => 'Egypt']], $filters['country_id']['options']);
+    }
+
+    public function test_compiled_schemas_dont_carry_other_tenants_options(): void
+    {
+        $this->actingAs($this->createTaskTables());
+        PolyPanel::get('single')->useCompiledSchemas();
+        $this->artisan('polypanel:compile')->assertSuccessful();
+        $compiled = $this->app->make(SchemaEngine::class)->get('single.tasks');
+        $this->assertStringContainsString('Riyadh secret', (string) json_encode($compiled?->schema));
+
+        foreach (['tasks', 'tasks/create', 'tasks/1/edit'] as $page) {
+            $content = $this->get("/single/cairo/{$page}")->assertOk()->getContent();
+            $this->assertStringContainsString('Cairo row', $content);
+            $this->assertStringNotContainsString('Riyadh secret', $content);
+        }
+    }
+
+    public function test_dashboard_widgets_only_read_the_tenants_rows(): void
+    {
+        $this->actingAs($this->createTaskTables());
+
+        $response = $this->get('/single/cairo')->assertOk();
+        $widgets = $response->viewData('page')['props']['widgets'];
+
+        $this->assertStringNotContainsString('Riyadh secret', $response->getContent());
+        $this->assertEquals([1, 1, 1], array_column(array_slice($widgets, 0, 3), 'value'));
+        foreach ([3, 4] as $chart) {
+            $this->assertSame(['Cairo row'], $widgets[$chart]['labels']);
+            $this->assertEquals([1], $widgets[$chart]['data']);
+        }
+        $this->assertSame(['Cairo row'], array_column($widgets[5]['records'], 'name'));
+        // A table without an ownership column is shared, so its rows still count.
+        $this->assertSame(1, $widgets[6]['value']);
+
+        // Polling reloads one widget through its own route.
+        $this->getJson('/single/cairo/widgets/0')->assertOk()->assertJsonPath('value', 1);
     }
 
     public function test_options_created_from_a_select_belong_to_the_tenant(): void

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace PolyPanel\Widgets;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\DB;
 use PolyPanel\Tables\Column;
 
 /**
@@ -84,7 +83,7 @@ class TableWidget extends Widget
 
     public function resolve(int $id): array
     {
-        $rows = DB::table($this->table)
+        $rows = self::rows($this->table)
             ->orderBy($this->sortColumn, $this->sortDirection)
             ->limit($this->limit)
             ->get()

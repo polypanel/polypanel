@@ -7,6 +7,7 @@ namespace PolyPanel\Tables;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use PolyPanel\Tenancy\TenantContext;
 
 /**
  * Dropdown select filter for static options or Eloquent/table relationships.
@@ -133,7 +134,7 @@ class SelectFilter extends Filter
             return $this->options;
         }
 
-        $rows = DB::table($this->relationshipTable)
+        $rows = app(TenantContext::class)->scope(DB::table($this->relationshipTable), $this->relationshipTable)
             ->select([$this->relationshipKeyColumn, $this->relationshipTitleColumn])
             ->orderBy($this->relationshipTitleColumn)
             ->limit(200)
